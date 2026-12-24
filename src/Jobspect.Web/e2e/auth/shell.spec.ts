@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { anEmail, registerThroughTheForm } from "./support";
+import { anEmail, registerThroughTheForm, seedApplications, seedCampaign } from "./support";
 
 // The frame every signed-in screen renders inside. Reachable only with a
 // session, which is what the stack beside this file exists to provide.
@@ -99,4 +99,44 @@ test.describe("the shell", () => {
 
     expect(violations).toEqual([]);
   });
+});
+
+test("the header gives no room to the input nobody can see", async ({ page }) => {
+  // The library hides it with a style attribute, which the policy refuses.
+  await registerThroughTheForm(page, anEmail());
+  await page.goto("/board");
+
+  const hidden = page.getByRole("banner").locator('input[aria-hidden="true"]');
+  await expect(hidden).toHaveCount(1);
+  expect((await hidden.boundingBox())?.width).toBeLessThanOrEqual(1);
+});
+
+test.describe("on a narrow screen", () => {
+  // 320 is the width WCAG 1.4.10 asks a page to work at without scrolling both
+  // ways. The campaign name is long because the switcher shares the header.
+  for (const width of [390, 320]) {
+    test(`no destination scrolls sideways at ${String(width)}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedCampaign(email, "Contracting and freelance work, spring 2027");
+      await seedApplications(email, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+      for (const { path, heading } of DESTINATIONS) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect.soft(overflow, `${path} is wider than the screen`).toBe(0);
+      }
+
+      // Nothing was hidden to get there: the last link is still reachable.
+      const last = page.getByRole("navigation", { name: "Primary" }).getByRole("link").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+    });
+  }
 });

@@ -25,7 +25,9 @@ export function AppNav() {
   const scopedHref = useScopedHref();
 
   return (
-    <nav aria-label="Primary">
+    // `min-w-0` lets it be narrower than its links, which is what makes the list
+    // inside scroll. Without it the nav is as wide as all five and so is the page.
+    <nav aria-label="Primary" className="min-w-0">
       {/* One row at every width. Five labels fit a narrow phone, and the scroll
           is the escape hatch rather than the layout: a drawer for five links
           buys a focus trap and an escape key nobody needed. */}
