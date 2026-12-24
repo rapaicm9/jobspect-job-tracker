@@ -1,5 +1,7 @@
 import { toCustomFieldType, type CustomFieldType } from "@/lib/enums";
 
+import { SHOWN_SLICES } from "./breakdown";
+
 export const NOT_ANSWERED = "Not answered";
 
 /** Two years. A date field can hold any date, so the axis needs a bound. */
@@ -33,14 +35,16 @@ export interface Bucket {
   answered: boolean;
 }
 
-export type CustomFieldChart = { label: string; applications: number } & (
-  | { kind: "select"; multiple: boolean; buckets: Bucket[] }
-  /** Null when nobody answered: there is nothing to summarise. */
-  | { kind: "number"; figures: NumberFigures | null }
-  | { kind: "date"; months: MonthCount[]; recorded: MonthCount[]; earlier: number }
-  /** A type this build does not know, or a payload that disagrees with its type. */
-  | { kind: "unreadable" }
-);
+export type CustomFieldChart = { label: string; applications: number } &
+  /** `shown` is what a chart has room for; `buckets` is every option chosen. */
+  (
+    | { kind: "select"; multiple: boolean; buckets: Bucket[]; shown: Bucket[] }
+    /** Null when nobody answered: there is nothing to summarise. */
+    | { kind: "number"; figures: NumberFigures | null }
+    | { kind: "date"; months: MonthCount[]; recorded: MonthCount[]; earlier: number }
+    /** A type this build does not know, or a payload that disagrees with its type. */
+    | { kind: "unreadable" }
+  );
 
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface CustomFieldChartResponse {
@@ -95,19 +99,26 @@ export function toCustomFieldChart(response: CustomFieldChartResponse): CustomFi
 
   switch (type) {
     case "SingleSelect":
-    case "MultiSelect":
+    case "MultiSelect": {
       if (categories === null) return { ...base, kind: "unreadable" };
+
+      const buckets = categories.map(({ value, count }) => ({
+        label: value ?? NOT_ANSWERED,
+        count,
+        answered: value !== null,
+      }));
 
       return {
         ...base,
         kind: "select",
         multiple: type === "MultiSelect",
-        buckets: categories.map(({ value, count }) => ({
-          label: value ?? NOT_ANSWERED,
-          count,
-          answered: value !== null,
-        })),
+        buckets,
+        shown: [
+          ...buckets.filter(({ answered }) => answered).slice(0, SHOWN_SLICES),
+          ...buckets.filter(({ answered }) => !answered),
+        ],
       };
+    }
 
     case "Number":
       return { ...base, kind: "number", figures: numbers };

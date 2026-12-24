@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SHOWN_SLICES } from "@/features/analytics/breakdown";
 import {
   CHARTED_MONTHS,
   isChartable,
@@ -46,6 +47,20 @@ describe("a custom-field chart", () => {
       kind: "select",
       multiple: true,
     });
+  });
+
+  it("draws only as many options as there is room for, and keeps the rest", () => {
+    const categories = Array.from({ length: 12 }, (_, index) => ({
+      value: `Option ${String(index)}`,
+      count: 12 - index,
+    }));
+    const chart = toCustomFieldChart(
+      response({ categories: [...categories, { value: null, count: 1 }] }),
+    );
+
+    expect(chart.kind === "select" && chart.shown).toHaveLength(SHOWN_SLICES + 1);
+    expect(chart.kind === "select" && chart.shown.at(-1)?.label).toBe(NOT_ANSWERED);
+    expect(chart.kind === "select" && chart.buckets).toHaveLength(13);
   });
 
   it("has no figures for a number nobody answered", () => {

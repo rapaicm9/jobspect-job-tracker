@@ -1,19 +1,56 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { OverviewPanel, readOverview } from "@/features/analytics";
+import {
+  CustomFieldChartPanel,
+  GoalPanel,
+  InsightsSection,
+  OverviewPanel,
+  readAccess,
+  readGoal,
+  readInsights,
+  readOverview,
+  type Access,
+  type InsightsRead,
+} from "@/features/analytics";
 import { requireSession } from "@/server/dal";
+import { Skeleton } from "@/ui/skeleton";
 
 export const metadata: Metadata = { title: "Analytics — Jobspect" };
+
+/** Asks only when the plan says the answer would be more than a refusal. */
+async function insightsFor(
+  access: Promise<Access>,
+  campaignId: string | null,
+): Promise<InsightsRead> {
+  switch (await access) {
+    case "full":
+      return readInsights(campaignId);
+    case "free":
+      return { kind: "locked" };
+    case "unknown":
+      return { kind: "failed" };
+  }
+}
 
 export default async function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   await requireSession();
 
-  // Read straight rather than through a parser cache: one value, and threading it
-  // is cheaper than a cache nothing else reads.
-  const { campaignId } = await searchParams;
+  // Read straight rather than through a parser cache: two values, each wanted by
+  // one subtree.
+  const { campaignId, field } = await searchParams;
   const scope = typeof campaignId === "string" ? campaignId : null;
+  const wantedField = typeof field === "string" && field !== "" ? field : null;
 
-  const overview = await readOverview(scope);
+  // Each of these answers with its own failure, so one that is down costs its
+  // own panel and nothing else.
+  const entitled = readAccess();
+  const [access, goal, overview, insights] = await Promise.all([
+    entitled,
+    readGoal(),
+    readOverview(scope),
+    insightsFor(entitled, scope),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -24,7 +61,21 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
         </p>
       </div>
 
+      <GoalPanel read={goal} access={access} />
       <OverviewPanel read={overview} />
+      <InsightsSection
+        read={insights}
+        goal={goal.kind === "loaded" ? goal.goal : null}
+        scoped={scope !== null}
+      />
+
+      {/* Behind its own boundary: it has to read the definitions before it knows
+          which chart to ask for, and nothing above should wait on that. */}
+      {access === "full" && insights.kind !== "locked" && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <CustomFieldChartPanel field={wantedField} campaignId={scope} />
+        </Suspense>
+      )}
     </div>
   );
 }
