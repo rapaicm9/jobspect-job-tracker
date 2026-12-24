@@ -1,3 +1,5 @@
+import { ChevronRight } from "lucide-react";
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 export interface ChartTable {
@@ -37,8 +39,12 @@ export function ChartFrame({ summary, caption, table, children }: ChartFrameProp
         <figcaption className="max-w-prose text-sm text-muted-foreground">{caption}</figcaption>
       )}
 
-      <details>
-        <summary className="flex min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <details className="group">
+        <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-4 transition-transform group-open:rotate-90"
+          />
           Show as a table
         </summary>
         <Table aria-label={table.caption} className="tabular-nums">

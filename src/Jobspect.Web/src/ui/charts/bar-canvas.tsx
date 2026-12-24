@@ -5,6 +5,7 @@
 
 import { Bar, BarChart, LabelList, ResponsiveContainer, XAxis, YAxis } from "recharts";
 
+import { BarShape } from "./bar-shape";
 import { atLeastOne, type BarDatum } from "./types";
 
 const LONGEST_LABEL = 16;
@@ -38,7 +39,7 @@ export default function BarCanvas({ data }: { data: BarDatum[] }) {
           }
         />
         {/* Each datum carries its own `fill`, which Recharts reads per bar. */}
-        <Bar dataKey="value" isAnimationActive={false} radius={2}>
+        <Bar dataKey="value" shape={BarShape} isAnimationActive={false} radius={2}>
           <LabelList dataKey="valueLabel" position="right" fill="var(--foreground)" fontSize={13} />
         </Bar>
       </BarChart>

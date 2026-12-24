@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { BarShape } from "./bar-shape";
 import { atLeastOne, type TimeDatum } from "./types";
 
 export interface TimeCanvasProps {
@@ -55,9 +56,26 @@ export default function TimeCanvas({ data, shape, unit, reference }: TimeCanvasP
   );
 
   const values = (
-    <LabelList dataKey="value" position="top" fill="var(--foreground)" fontSize={12} />
+    <LabelList
+      dataKey="value"
+      position="top"
+      offset={8}
+      fill="var(--foreground)"
+      fontSize={12}
+      // The panel's own colour behind each figure, so a line passing under one
+      // does not strike it out.
+      stroke="var(--card)"
+      strokeWidth={4}
+      paintOrder="stroke"
+    />
   );
-  const margin = { top: 24, right: 16, bottom: 0, left: 16 };
+  const margin = {
+    top: 24,
+    // The reference is named beside the plot, where no point can land on it.
+    right: reference === undefined ? 16 : 64,
+    bottom: 0,
+    left: 16,
+  };
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -73,7 +91,7 @@ export default function TimeCanvas({ data, shape, unit, reference }: TimeCanvasP
               strokeDasharray="6 4"
               label={{
                 value: reference.label,
-                position: "insideTopLeft",
+                position: "right",
                 fill: "var(--foreground)",
                 fontSize: 12,
               }}
@@ -93,7 +111,13 @@ export default function TimeCanvas({ data, shape, unit, reference }: TimeCanvasP
       ) : (
         <BarChart data={data} accessibilityLayer={false} margin={margin}>
           {axes}
-          <Bar dataKey="value" fill="var(--chart-series)" radius={2} isAnimationActive={false}>
+          <Bar
+            dataKey="value"
+            shape={BarShape}
+            fill="var(--chart-series)"
+            radius={2}
+            isAnimationActive={false}
+          >
             {values}
           </Bar>
         </BarChart>

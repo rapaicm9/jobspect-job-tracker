@@ -43,7 +43,7 @@ const dayAndMonth = new Intl.DateTimeFormat("en-GB", {
 const monthAndYear = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
   month: "short",
-  year: "2-digit",
+  year: "numeric",
 });
 
 /** "11 Aug", for an axis with no room for a year. */
@@ -52,7 +52,7 @@ export function formatDayAndMonth(value: string): string | null {
   return at === null ? null : dayAndMonth.format(at);
 }
 
-/** "Aug 26". */
+/** "Aug 2026". */
 export function formatMonth(value: string): string | null {
   const at = midnightUtc(value);
   return at === null ? null : monthAndYear.format(at);
