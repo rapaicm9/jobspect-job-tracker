@@ -223,6 +223,9 @@ function isFailing(userId: string, call: FailableCall): boolean {
 /** Counted so a spec can assert the first page is not fetched twice. */
 const listCalls = new Map<string, number>();
 
+/** How many times each account's session has been rotated. */
+const rotations = new Map<string, number>();
+
 // Every account gets one on registration, as the real one does. A second only
 // exists where a spec asked for it, which is what makes the switcher's "hidden
 // until there is a choice" rule assertable from both sides.
@@ -980,6 +983,18 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
 
     send(response, 200, {
       count: account === undefined ? 0 : (listCalls.get(account.userId) ?? 0),
+    });
+    return;
+  }
+
+  // How many times this account's tokens were exchanged. A page that needed one
+  // looks exactly like a page that did not, so nothing on screen can say.
+  if (method === "GET" && path === "/__test/rotations") {
+    const email = new URL(url, "http://fake-api.test").searchParams.get("email") ?? "";
+    const account = accounts.get(accountKey(email));
+
+    send(response, 200, {
+      count: account === undefined ? 0 : (rotations.get(account.userId) ?? 0),
     });
     return;
   }
@@ -1838,6 +1853,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
 
     record.retired = true;
+    rotations.set(record.userId, (rotations.get(record.userId) ?? 0) + 1);
     send(response, 200, issueTokens(record.userId));
     return;
   }

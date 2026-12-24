@@ -16,7 +16,7 @@ export async function listApplicationInterviews(
 ): Promise<PanelRead<Interview>> {
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications/{applicationId}/interviews", {
       ...init,
       params: { path: { applicationId }, query: { limit: PANEL_LIMIT } },

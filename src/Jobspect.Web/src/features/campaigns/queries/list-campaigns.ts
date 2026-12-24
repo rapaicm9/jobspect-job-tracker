@@ -24,7 +24,7 @@ export const listCampaigns = cache(async (): Promise<Campaign[]> => {
   const state = await verifySession();
   if (state.status !== "active") return [];
 
-  const result = await callAuthenticated(state.session.sid, (init) =>
+  const result = await callAuthenticated(state.session, (init) =>
     api.GET("/api/v1/campaigns", init),
   );
 

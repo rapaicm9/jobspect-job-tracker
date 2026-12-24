@@ -37,7 +37,7 @@ export async function listActivity(
 ): Promise<ActivityRead> {
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications/{applicationId}/activity", {
       ...init,
       params: {

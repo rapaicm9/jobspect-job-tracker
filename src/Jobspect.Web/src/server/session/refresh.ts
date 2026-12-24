@@ -60,8 +60,14 @@ export type RefreshOutcome =
 
 export interface Refresher {
   ensureFresh(sid: string): Promise<RefreshOutcome>;
-  /** Ignores the skew. For a 401 on a token whose clock said it was still good. */
-  forceRefresh(sid: string): Promise<RefreshOutcome>;
+  /**
+   * Ignores the skew. For a 401 on a token whose clock said it was still good.
+   *
+   * Told which token was refused, because "rotate" is only the right answer while
+   * the store still holds that one. Several calls share a token and are refused
+   * together; the first rotates it and the rest want what it stored.
+   */
+  forceRefresh(sid: string, refusedToken: string): Promise<RefreshOutcome>;
 }
 
 export interface RefresherOptions {
@@ -165,13 +171,13 @@ export function createRefresher(
     return { kind: "unavailable" };
   }
 
-  async function attempt(sid: string, force: boolean): Promise<RefreshOutcome> {
+  async function attempt(
+    sid: string,
+    needsRotating: (tokens: SessionTokens) => boolean,
+  ): Promise<RefreshOutcome> {
     const current = await store.read(sid);
     if (current === null) return { kind: "no-session" };
-
-    if (!force && !isStale(current, now())) {
-      return { kind: "fresh", tokens: current };
-    }
+    if (!needsRotating(current)) return { kind: "fresh", tokens: current };
 
     const lockKey = `${LOCK_PREFIX}${hashSid(sid)}`;
     const holder = randomBytes(16).toString("base64url");
@@ -183,15 +189,23 @@ export function createRefresher(
     if (won === null) return waitForHolder(sid, current.accessToken);
 
     try {
-      return await rotate(sid, current.refreshToken);
+      // Read again now the lock is held. Another holder can have rotated and
+      // released between the read above and the claim, and exchanging the refresh
+      // token from that first read would then be the replay this lock prevents.
+      const held = await store.read(sid);
+      if (held === null) return { kind: "no-session" };
+      if (!needsRotating(held)) return { kind: "fresh", tokens: held };
+
+      return await rotate(sid, held.refreshToken);
     } finally {
       await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKey, holder);
     }
   }
 
   return {
-    ensureFresh: (sid) => attempt(sid, false),
-    forceRefresh: (sid) => attempt(sid, true),
+    ensureFresh: (sid) => attempt(sid, (tokens) => isStale(tokens, now())),
+    forceRefresh: (sid, refusedToken) =>
+      attempt(sid, (tokens) => tokens.accessToken === refusedToken),
   };
 }
 
@@ -203,8 +217,4 @@ export function sessionRefresher(): Refresher {
 
 export function ensureFreshToken(sid: string): Promise<RefreshOutcome> {
   return sessionRefresher().ensureFresh(sid);
-}
-
-export function forceRefreshToken(sid: string): Promise<RefreshOutcome> {
-  return sessionRefresher().forceRefresh(sid);
 }

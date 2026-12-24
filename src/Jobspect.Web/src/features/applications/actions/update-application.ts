@@ -79,7 +79,7 @@ export async function updateApplication(input: unknown): Promise<UpdateApplicati
   const { applicationId, body } = parsed.data;
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.PUT("/api/v1/applications/{id}", {
       ...init,
       params: { path: { id: applicationId } },
@@ -90,10 +90,8 @@ export async function updateApplication(input: unknown): Promise<UpdateApplicati
   if (result.ok) {
     // Invalidated here rather than refreshed from the component, and the
     // difference is not cosmetic: a `router.refresh()` after the action returns
-    // is a *second* render request racing this one, and two concurrent server
-    // renders sharing one session is how a read goes out unauthenticated - the
-    // token provider answers null when it cannot read the session, and the call
-    // is simply made without one. Revalidating here folds the re-render into
+    // is a *second* render request racing this one, and whichever lands last
+    // decides what the screen shows. Revalidating here folds the re-render into
     // this response, where nothing is racing it.
     revalidatePath(`/applications/${applicationId}`);
     revalidatePath("/applications");

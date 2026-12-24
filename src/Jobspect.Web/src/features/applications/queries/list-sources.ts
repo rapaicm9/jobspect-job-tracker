@@ -29,7 +29,7 @@ const LIMIT = 100;
 export async function listUsedSources(campaignId: string | null): Promise<string[]> {
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications", {
       ...init,
       params: {

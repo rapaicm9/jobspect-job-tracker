@@ -68,7 +68,7 @@ export async function listApplications({
 
   const stage = knownStages(filters.stage);
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications", {
       ...init,
       params: {

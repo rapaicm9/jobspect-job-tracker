@@ -42,7 +42,7 @@ export type DeleteApplicationResult =
 export async function requestDeletion(applicationId: string): Promise<DeleteApplicationResult> {
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.DELETE("/api/v1/applications/{id}", {
       ...init,
       params: { path: { id: applicationId } },

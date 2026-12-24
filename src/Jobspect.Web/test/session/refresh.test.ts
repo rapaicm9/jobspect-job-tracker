@@ -328,10 +328,55 @@ describe("forceRefresh", () => {
     // a token-version bump produces.
     const sid = await store.create(tokens());
 
-    const outcome = await refresher.forceRefresh(sid);
+    const outcome = await refresher.forceRefresh(sid, "access-original");
 
     expect(outcome.kind).toBe("refreshed");
     expect(exchanges).toBe(1);
+  });
+
+  it("does not rotate again when the refused token has already been replaced", async () => {
+    // Two calls refused on one token. The second arrives after the first has
+    // rotated, so what it needs is already in the store.
+    const sid = await store.create(rotated());
+
+    const outcome = await refresher.forceRefresh(sid, "access-original");
+
+    expect(outcome.kind === "fresh" && outcome.tokens.accessToken).toBe("access-rotated");
+    expect(exchanges).toBe(0);
+  });
+
+  it("does not wait on a holder that has already written its result", async () => {
+    // The gap between the holder storing the new pair and releasing the lock. A
+    // caller landing in it used to wait for a change that had already happened,
+    // and spent the whole budget before giving up.
+    const sid = await store.create(rotated());
+    await redis.set(lockKeyFor(sid), "someone-else", "PX", 5_000, "NX");
+
+    const outcome = await refresher.forceRefresh(sid, "access-original");
+
+    expect(outcome.kind).toBe("fresh");
+    expect(exchanges).toBe(0);
+  });
+});
+
+describe("a rotation finishing between the read and the lock", () => {
+  it("is used rather than repeated with the retired token", async () => {
+    // Presenting the old refresh token here is what the API reads as a replay,
+    // and it answers by revoking every session the account has.
+    const sid = await store.create(expiringTokens());
+    const racing = {
+      ...redis,
+      set: async (...args: Parameters<FakeRedis["set"]>) => {
+        if (args[0] === lockKeyFor(sid)) await store.replaceTokens(sid, rotated());
+        return redis.set(...args);
+      },
+    } as FakeRedis;
+
+    const outcome = await createRefresher(store, racing, { now }).ensureFresh(sid);
+
+    expect(outcome.kind === "fresh" && outcome.tokens.accessToken).toBe("access-rotated");
+    expect(exchanges).toBe(0);
+    expect(redis.keys()).not.toContain(lockKeyFor(sid));
   });
 });
 

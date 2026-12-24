@@ -62,7 +62,7 @@ export async function createInterview(input: unknown): Promise<CreateInterviewRe
   const session = await requireSession();
 
   const result = await withInFlightRetry(idempotencyKey, (key) =>
-    callAuthenticated(session.sid, (init) =>
+    callAuthenticated(session, (init) =>
       api.POST("/api/v1/applications/{applicationId}/interviews", {
         ...init,
         params: { path: { applicationId } },
@@ -78,10 +78,9 @@ export async function createInterview(input: unknown): Promise<CreateInterviewRe
   if (result.ok) {
     // Invalidated here rather than refreshed from the component: a
     // `router.refresh()` after the action returns is a second render request
-    // racing this one, and two concurrent server renders sharing one session is
-    // how a read goes out unauthenticated. Revalidating here folds the re-render
-    // into this response, where nothing is racing it. The list carries nothing
-    // about interviews, so it is left alone.
+    // racing this one. Revalidating here folds the re-render into this response,
+    // where nothing is racing it. The list carries nothing about interviews, so it
+    // is left alone.
     revalidatePath(`/applications/${applicationId}`);
 
     return { kind: "saved" };

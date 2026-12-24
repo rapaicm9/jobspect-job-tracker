@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { api, setAccessTokenProvider } from "@/server/api/client";
+import { api } from "@/server/api/client";
 import { createAuthenticatedCaller, type AuthenticatedCaller } from "@/server/session/call";
 import { createRefresher } from "@/server/session/refresh";
 import { createSessionStore, type SessionStore, type SessionTokens } from "@/server/session/store";
@@ -17,10 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => {
-  server.resetHandlers();
-  setAccessTokenProvider(async () => null);
-});
+afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 let clock: Date;
@@ -45,7 +42,8 @@ function tokens(overrides: Partial<SessionTokens> = {}): SessionTokens {
   };
 }
 
-const getAccount = (sid: string) => call(sid, (init) => api.GET("/api/v1/account", init));
+const getAccount = (sid: string) =>
+  call({ sid, accessToken: "access-original" }, (init) => api.GET("/api/v1/account", init));
 
 /** The bodyless 401: no code, no body, and the only one refreshing repairs. */
 const staleTokenResponse = () => new HttpResponse(null, { status: 401 });
@@ -97,7 +95,7 @@ describe("a call that succeeds", () => {
 
     expect(result.ok).toBe(true);
     expect(exchanges).toBe(0);
-    expect(bearers).toHaveLength(1);
+    expect(bearers).toEqual(["Bearer access-original"]);
   });
 });
 
@@ -118,9 +116,7 @@ describe("a stale token", () => {
 
     expect(result.ok).toBe(true);
     expect(exchanges).toBe(1);
-    // The retry carries the rotated token on the request itself. Asking the
-    // provider again would hand back the memoised token that just failed.
-    expect(bearers).toEqual([null, "Bearer access-rotated"]);
+    expect(bearers).toEqual(["Bearer access-original", "Bearer access-rotated"]);
   });
 
   it("gives up rather than looping when the retry is stale too", async () => {
@@ -172,41 +168,5 @@ describe("a failure refreshing cannot fix", () => {
     expect(!result.ok && result.failure.kind).toBe("session-destroyed");
     expect(exchanges).toBe(0);
     expect(bearers).toHaveLength(1);
-  });
-});
-
-// The refresh call is made by the access-token provider, so routing it back
-// through the provider would recurse without bound. The skip is what breaks
-// that, and it also keeps a dead token from being offered to login.
-describe("the anonymous endpoints", () => {
-  const anonymous = [
-    ["register", () => api.POST("/api/v1/identity/register", { body: {} as never })],
-    ["login", () => api.POST("/api/v1/identity/login", { body: {} as never })],
-    ["refresh", () => api.POST("/api/v1/identity/refresh", { body: {} as never })],
-  ] as const;
-
-  it.each(anonymous)("send no bearer to %s", async (name, send) => {
-    setAccessTokenProvider(async () => "must-not-be-sent");
-
-    let seen: string | null = "unset";
-    server.use(
-      http.post(`${BASE}/api/v1/identity/${name}`, ({ request }) => {
-        seen = request.headers.get("authorization");
-        return HttpResponse.json({});
-      }),
-    );
-
-    await send();
-
-    expect(seen).toBeNull();
-  });
-
-  it("do not stop an authenticated endpoint being signed", async () => {
-    setAccessTokenProvider(async () => "a-real-token");
-    respondToAccount(() => HttpResponse.json({}));
-
-    await api.GET("/api/v1/account");
-
-    expect(bearers).toEqual(["Bearer a-real-token"]);
   });
 });

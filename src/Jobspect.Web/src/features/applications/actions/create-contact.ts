@@ -65,7 +65,7 @@ export async function createContact(input: unknown): Promise<CreateContactResult
   const session = await requireSession();
 
   const result = await withInFlightRetry(idempotencyKey, (key) =>
-    callAuthenticated(session.sid, (init) =>
+    callAuthenticated(session, (init) =>
       api.POST("/api/v1/contacts", {
         ...init,
         body,
@@ -80,9 +80,8 @@ export async function createContact(input: unknown): Promise<CreateContactResult
   if (result.ok) {
     // Invalidated here rather than refreshed from the component: a
     // `router.refresh()` after the action returns is a second render request
-    // racing this one, and two concurrent server renders sharing one session is
-    // how a read goes out unauthenticated. The list carries nothing about
-    // contacts, so it is left alone.
+    // racing this one. The list carries nothing about contacts, so it is left
+    // alone.
     if (body.applicationId !== null) revalidatePath(`/applications/${body.applicationId}`);
 
     return { kind: "saved" };

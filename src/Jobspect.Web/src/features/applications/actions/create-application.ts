@@ -77,7 +77,7 @@ export async function createApplication(input: unknown): Promise<CreateApplicati
   const session = await requireSession();
 
   const result = await withInFlightRetry(idempotencyKey, (key) =>
-    callAuthenticated(session.sid, (init) =>
+    callAuthenticated(session, (init) =>
       api.POST("/api/v1/applications", {
         ...init,
         body,
@@ -96,10 +96,8 @@ export async function createApplication(input: unknown): Promise<CreateApplicati
     //
     // Both halves in one response, and that is the point. Invalidating here and
     // pushing from the browser leaves Next re-rendering the page being left at
-    // the same time as the page being arrived at, and two concurrent server
-    // renders sharing one session is how a read goes out unauthenticated: the
-    // token provider answers null when it cannot read the session and the call
-    // is simply made without one. Redirecting collapses that to a single render.
+    // the same time as the page being arrived at, which is a second set of reads
+    // for a screen nobody will see. Redirecting collapses that to a single render.
     revalidatePath("/applications");
     redirect(withCampaignScope("/applications", body.campaignId));
   }

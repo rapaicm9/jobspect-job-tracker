@@ -28,7 +28,7 @@ import { toApplicationDetail, type ApplicationDetail } from "../application-deta
 export const getApplication = cache(async (id: string): Promise<ApplicationDetail | null> => {
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications/{id}", { ...init, params: { path: { id } } }),
   );
 
