@@ -964,12 +964,11 @@ test.describe("a move made somewhere else", () => {
     const menu = await openTransitionMenu(page);
     await menu.getByRole("menuitem", { name: "Interview" }).click();
 
-    // Waited out before navigating, which is both what a user does and what
-    // keeps this deterministic: a click dispatched while the move's transition is
-    // still running is swallowed, and the symptom is a navigation that simply
-    // never happens.
-    await expect(page.getByRole("banner")).toBeVisible();
-    await expect(page.getByText("Interview").first()).toBeVisible();
+    // Waited out before navigating, because leaving mid-move is a different test.
+    // Read from the header's own stage chip: the page has an "Interviews" section
+    // whatever stage it is at, so a bare text query is satisfied before the move
+    // has been sent.
+    await expect(page.getByRole("heading", { level: 1 }).locator("..")).toContainText("Interview");
 
     // Navigated rather than reloaded: a reload would bypass the Router Cache and
     // pass however stale the cache is.
