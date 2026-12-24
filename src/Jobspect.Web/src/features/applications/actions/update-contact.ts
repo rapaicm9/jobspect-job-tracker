@@ -56,7 +56,7 @@ export async function updateContact(input: unknown): Promise<UpdateContactResult
   const { contactId, body } = parsed.data;
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.PUT("/api/v1/contacts/{id}", {
       ...init,
       params: { path: { id: contactId } },

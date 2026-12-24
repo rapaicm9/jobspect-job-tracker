@@ -62,9 +62,8 @@ export interface Plan {
  *
  * `unavailable` is the odd one out and the reason this union has four absent
  * members rather than three: it does not mean there is no session, it means the
- * store could not be asked. Every caller that treated it as "anonymous" was
- * acting on an answer nobody gave - see the token provider in
- * `instrumentation.ts`, which used to make the call anyway with no credential.
+ * store could not be asked. Treating it as "anonymous" is acting on an answer
+ * nobody gave.
  */
 export type SessionState =
   | { status: "active"; session: Session }
@@ -175,33 +174,11 @@ export async function requireSession(): Promise<Session> {
   redirect(`/login${reason}`);
 }
 
-/**
- * The credential a call should carry, given what is known about the session.
- *
- * A pure function over the state rather than three lines inside the provider,
- * because the rule it encodes is the one worth a test: `unavailable` must never
- * become an unauthenticated call. Answering null there sends the request out
- * with no credential, the API refuses it with a bodyless 401, and the client
- * reports that as a stale token - three steps that each look like something
- * else, which is how it went unnoticed.
- *
- * Genuinely absent sessions still answer null. A call made with no session is
- * not an error; it is simply anonymous, and the API says what it thinks of that.
- */
-export function accessTokenFor(state: SessionState): string | null {
-  if (state.status === "active") return state.session.accessToken;
-  if (state.status === "unavailable") throw new UpstreamError("refresh-unavailable");
-
-  return null;
-}
-
 export const getAccount = cache(async (): Promise<Account | null> => {
   const state = await verifySession();
   if (state.status !== "active") return null;
 
-  const result = await callAuthenticated(state.session.sid, (init) =>
-    api.GET("/api/v1/account", init),
-  );
+  const result = await callAuthenticated(state.session, (init) => api.GET("/api/v1/account", init));
   if (!result.ok) throw new UpstreamError(result.failure.kind);
 
   return {
@@ -228,7 +205,7 @@ export const getPlan = cache(async (): Promise<Plan | null> => {
   const state = await verifySession();
   if (state.status !== "active") return null;
 
-  const result = await callAuthenticated(state.session.sid, (init) =>
+  const result = await callAuthenticated(state.session, (init) =>
     api.GET("/api/v1/billing/plan", init),
   );
   if (!result.ok) throw new UpstreamError(result.failure.kind);

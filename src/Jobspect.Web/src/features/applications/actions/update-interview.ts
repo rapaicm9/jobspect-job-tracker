@@ -54,7 +54,7 @@ export async function updateInterview(input: unknown): Promise<UpdateInterviewRe
   const { applicationId, interviewId, body } = parsed.data;
   const session = await requireSession();
 
-  const result = await callAuthenticated(session.sid, (init) =>
+  const result = await callAuthenticated(session, (init) =>
     api.PUT("/api/v1/applications/{applicationId}/interviews/{interviewId}", {
       ...init,
       params: { path: { applicationId, interviewId } },

@@ -53,7 +53,7 @@ export async function addNote(input: unknown): Promise<AddNoteResult> {
   const session = await requireSession();
 
   const result = await withInFlightRetry(idempotencyKey, (key) =>
-    callAuthenticated(session.sid, (init) =>
+    callAuthenticated(session, (init) =>
       api.POST("/api/v1/applications/{applicationId}/activity", {
         ...init,
         params: { path: { applicationId } },

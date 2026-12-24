@@ -5,6 +5,7 @@ import {
   hashSid,
   redisClient,
   registerThroughTheForm,
+  rotationCount,
   seedAccount,
   sessionCookie,
   signedInAs,
@@ -50,6 +51,23 @@ test.describe("registering", () => {
     // it resolved out of Redis rather than out of anything in memory.
     await expect(page).toHaveURL(/\/applications$/);
     await expect(signedInAs(page, email)).toBeVisible();
+  });
+});
+
+test.describe("a session with time left", () => {
+  test("is never refreshed by ordinary browsing", async ({ page }) => {
+    // A call sent without its token still works: the API refuses it, the refresh
+    // path repairs it, and the page renders. The only trace is a rotation, and one
+    // per request is what makes unrelated screens stall on the refresh lock.
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+
+    await page.goto("/board");
+    await expect(signedInAs(page, email)).toBeVisible();
+    await page.goto("/applications");
+    await expect(signedInAs(page, email)).toBeVisible();
+
+    expect(await rotationCount(email)).toBe(0);
   });
 });
 

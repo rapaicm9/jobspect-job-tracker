@@ -135,6 +135,16 @@ export async function applicationRequestCount(email: string): Promise<number> {
   return body.count;
 }
 
+/** How many times this account's session has been rotated. */
+export async function rotationCount(email: string): Promise<number> {
+  const response = await fetch(
+    `${FAKE_API_ORIGIN}/__test/rotations?email=${encodeURIComponent(email)}`,
+  );
+  const body = (await response.json()) as { count: number };
+
+  return body.count;
+}
+
 /**
  * Opens the command palette, having first waited for it to be listening.
  *

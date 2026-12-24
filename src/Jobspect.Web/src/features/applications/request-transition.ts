@@ -61,7 +61,7 @@ export async function requestTransition(
   const session = await requireSession();
 
   const result = await withInFlightRetry(idempotencyKey, (key) =>
-    callAuthenticated(session.sid, (init) =>
+    callAuthenticated(session, (init) =>
       api.POST("/api/v1/applications/{id}/transition", {
         ...init,
         params: { path: { id: applicationId } },

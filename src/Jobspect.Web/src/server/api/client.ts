@@ -25,54 +25,6 @@ export function requireBaseUrl(): string {
 /** Nothing should take this long. Past it the user is staring at a spinner. */
 const REQUEST_BUDGET_MS = 10_000;
 
-export type AccessTokenProvider = () => Promise<string | null>;
-
-let provideAccessToken: AccessTokenProvider = async () => null;
-
-/**
- * The seam the session layer fills. Until it does, every call goes out
- * unauthenticated and the API answers with the bodyless 401 that `classify`
- * reports as `token-stale`.
- */
-export function setAccessTokenProvider(provider: AccessTokenProvider): void {
-  provideAccessToken = provider;
-}
-
-/**
- * The endpoints that take no bearer. Skipping them is not tidiness: the refresh
- * call is made *by* the access-token provider, so sending it through the
- * provider again is unbounded recursion. Naming the paths breaks that at the
- * one place it can be seen, and stops a stale token being offered to login.
- */
-const ANONYMOUS_PATHS: ReadonlySet<string> = new Set([
-  "/api/v1/identity/register",
-  "/api/v1/identity/login",
-  "/api/v1/identity/refresh",
-  // Logout identifies the session by the refresh token in its body, so it needs
-  // no bearer. Attaching one would make signing out on an aged token rotate the
-  // pair first - a round trip to obtain a credential we are about to discard,
-  // taken on the one code path where the family is most likely to be raced.
-  "/api/v1/identity/logout",
-]);
-
-/** Attach credentials. */
-const auth: Middleware = {
-  async onRequest({ request, schemaPath }) {
-    if (ANONYMOUS_PATHS.has(schemaPath)) return request;
-
-    // A caller that has already put a token on the request knows something this
-    // middleware does not - it is how a retry carries the token from a refresh
-    // that has just completed, rather than racing a memo it cannot invalidate.
-    if (request.headers.has("Authorization")) return request;
-
-    const token = await provideAccessToken();
-    if (token !== null) {
-      request.headers.set("Authorization", `Bearer ${token}`);
-    }
-    return request;
-  },
-};
-
 /** Spend the user's budget. */
 const budget: Middleware = {
   onRequest({ request }) {
@@ -122,10 +74,12 @@ export type CallRecorder = (call: ApiCall) => void;
 let recordCall: CallRecorder = () => {};
 
 /**
- * The seam the observability work fills, in the same shape as the auth one
- * above. Measuring here and exporting later means adding a recorder rather than
- * revisiting every call site - and whatever gets registered still may not read
- * a body, a token or a resolved URL.
+ * The seam the observability work fills. Measuring here and exporting later means
+ * adding a recorder rather than revisiting every call site - and whatever gets
+ * registered still may not read a body, a token or a resolved URL.
+ *
+ * Not from `instrumentation.ts`: that file is bundled with its own copy of this
+ * module, so a recorder set there is never seen by the application's calls.
  */
 export function setCallRecorder(recorder: CallRecorder): void {
   recordCall = recorder;
@@ -162,10 +116,9 @@ function build(): Client<paths> {
     fetch: (request) => globalThis.fetch(request),
   });
 
-  // Order matters on the way out: the budget wraps the Request first so the auth
-  // header lands on the object that actually gets sent, and telemetry sees the
-  // request last, closest to the wire.
-  created.use(budget, auth, telemetry, errors);
+  // Order matters on the way out: the budget replaces the Request, and telemetry
+  // keys its timings on the object that actually gets sent.
+  created.use(budget, telemetry, errors);
 
   return created;
 }

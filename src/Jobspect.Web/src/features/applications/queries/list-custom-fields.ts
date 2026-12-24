@@ -26,7 +26,7 @@ export const listCustomFieldDefinitions = cache(
   async (): Promise<PanelRead<CustomFieldDefinition>> => {
     const session = await requireSession();
 
-    const result = await callAuthenticated(session.sid, (init) =>
+    const result = await callAuthenticated(session, (init) =>
       api.GET("/api/v1/custom-fields", init),
     );
 
