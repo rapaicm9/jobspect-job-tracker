@@ -1,0 +1,103 @@
+"use client";
+
+// Client-only for the reason bar-canvas is.
+
+import {
+  Bar,
+  BarChart,
+  LabelList,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import { atLeastOne, type TimeDatum } from "./types";
+
+export interface TimeCanvasProps {
+  data: TimeDatum[];
+  shape: "line" | "columns";
+  /** What one value counts, for the tooltip. */
+  unit: string;
+  reference?: { value: number; label: string };
+}
+
+const TICK = { fill: "var(--muted-foreground)", fontSize: 12 };
+
+export default function TimeCanvas({ data, shape, unit, reference }: TimeCanvasProps) {
+  const axes = (
+    <>
+      <XAxis
+        dataKey="label"
+        axisLine={{ stroke: "var(--border-strong)" }}
+        tickLine={false}
+        tick={TICK}
+        minTickGap={16}
+      />
+      <YAxis hide allowDecimals={false} domain={[0, atLeastOne]} />
+      {/* An extra for a pointer. Every value is already on its mark. */}
+      <Tooltip
+        isAnimationActive={false}
+        cursor={{ stroke: "var(--border-strong)", fill: "var(--muted)" }}
+        formatter={(value) => [String(value), unit]}
+        contentStyle={{
+          background: "var(--popover)",
+          borderColor: "var(--border)",
+          borderRadius: 8,
+          color: "var(--popover-foreground)",
+          fontSize: 13,
+        }}
+      />
+    </>
+  );
+
+  const values = (
+    <LabelList dataKey="value" position="top" fill="var(--foreground)" fontSize={12} />
+  );
+  const margin = { top: 24, right: 16, bottom: 0, left: 16 };
+
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      {shape === "line" ? (
+        <LineChart data={data} accessibilityLayer={false} margin={margin}>
+          {axes}
+          {reference !== undefined && (
+            <ReferenceLine
+              y={reference.value}
+              ifOverflow="extendDomain"
+              stroke="var(--chart-neutral)"
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              label={{
+                value: reference.label,
+                position: "insideTopLeft",
+                fill: "var(--foreground)",
+                fontSize: 12,
+              }}
+            />
+          )}
+          <Line
+            dataKey="value"
+            type="linear"
+            stroke="var(--chart-series)"
+            strokeWidth={2}
+            dot={{ r: 3, fill: "var(--chart-series)" }}
+            isAnimationActive={false}
+          >
+            {values}
+          </Line>
+        </LineChart>
+      ) : (
+        <BarChart data={data} accessibilityLayer={false} margin={margin}>
+          {axes}
+          <Bar dataKey="value" fill="var(--chart-series)" radius={2} isAnimationActive={false}>
+            {values}
+          </Bar>
+        </BarChart>
+      )}
+    </ResponsiveContainer>
+  );
+}

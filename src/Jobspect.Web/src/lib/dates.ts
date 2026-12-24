@@ -34,6 +34,30 @@ export function formatDate(value: string | null | undefined): string | null {
   return formatter.format(parsed);
 }
 
+const dayAndMonth = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+});
+
+const monthAndYear = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "short",
+  year: "2-digit",
+});
+
+/** "11 Aug", for an axis with no room for a year. */
+export function formatDayAndMonth(value: string): string | null {
+  const at = midnightUtc(value);
+  return at === null ? null : dayAndMonth.format(at);
+}
+
+/** "Aug 26". */
+export function formatMonth(value: string): string | null {
+  const at = midnightUtc(value);
+  return at === null ? null : monthAndYear.format(at);
+}
+
 function midnightUtc(value: string | null | undefined): number | null {
   if (typeof value !== "string" || !DATE_ONLY.test(value)) return null;
 
