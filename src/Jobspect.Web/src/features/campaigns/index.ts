@@ -3,6 +3,7 @@
 export { type Campaign } from "./campaign";
 export { CampaignSwitcher } from "./components/campaign-switcher";
 export {
+  ALL_CAMPAIGNS_LABEL,
   campaignScopeOptions,
   campaignScopeParsers,
   isScopedPath,

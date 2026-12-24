@@ -102,6 +102,44 @@ test.describe("the campaign switcher", () => {
     await expect(table(page)).toContainText("Only here");
   });
 
+  test("calls no scope all campaigns, and can go back to it", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const second = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [
+      { role: "In the default campaign" },
+      { role: "In the second campaign", campaignId: second },
+    ]);
+
+    // The label has to agree with the rows: both campaigns are listed, so naming
+    // either one of them would be wrong.
+    await page.goto("/applications");
+    await expect(switcher(page).locator("option:checked")).toHaveText("All campaigns");
+    await expect(table(page)).toContainText("In the default campaign");
+    await expect(table(page)).toContainText("In the second campaign");
+
+    await page.goto(`/applications?campaignId=${second}`);
+    await expect(table(page)).not.toContainText("In the default campaign");
+    await openPalette(page);
+    await page.getByRole("option", { name: "All campaigns" }).click();
+
+    await expect(page).toHaveURL(/\/applications$/);
+    await expect(table(page)).toContainText("In the default campaign");
+  });
+
+  test("says where an application goes when no campaign is chosen", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const second = await seedCampaign(email, "Contracting");
+
+    await page.goto("/applications/new");
+    await expect(page.getByText("This will be recorded in Job search.")).toBeVisible();
+
+    await page.goto(`/applications/new?campaignId=${second}`);
+    await expect(page.getByLabel("Role")).toBeVisible();
+    await expect(page.getByText("This will be recorded in")).toHaveCount(0);
+  });
+
   test("does not offer itself where a campaign means nothing", async ({ page }) => {
     const email = anEmail();
     await registerThroughTheForm(page, email);

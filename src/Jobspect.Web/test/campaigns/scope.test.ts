@@ -12,9 +12,7 @@ describe("the campaign scope parser", () => {
   });
 
   it("answers null when the URL carries no scope", () => {
-    // Which is not the same as "no campaign": the API applies the account's
-    // default, and picking one here would mean this client deciding what an
-    // absent scope means.
+    // Every campaign, which is how the API reads a request that names none.
     expect(load("").campaignId).toBeNull();
   });
 });
@@ -39,7 +37,7 @@ describe("isScopedPath", () => {
 describe("withCampaignScope", () => {
   it("carries the scope to another scoped screen", () => {
     // The whole point: a link states every parameter it wants to arrive with,
-    // and one that does not state the campaign lands on the default.
+    // and one that does not state the campaign shows all of them.
     expect(withCampaignScope("/board", "abc-123")).toBe("/board?campaignId=abc-123");
   });
 
@@ -50,8 +48,7 @@ describe("withCampaignScope", () => {
   });
 
   it("leaves the href bare when there is no scope in the URL", () => {
-    // An absent parameter already means the default campaign, so stamping the
-    // default's id would say what the URL says and read as noise.
+    // Absent already says every campaign, so there is nothing to stamp.
     expect(withCampaignScope("/board", null)).toBe("/board");
   });
 

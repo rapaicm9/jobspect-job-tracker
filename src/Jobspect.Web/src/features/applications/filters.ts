@@ -48,7 +48,7 @@ export interface ApplicationFilters {
   stage: string[];
   sortBy: SortKey;
   sortDirection: SortDirection;
-  /** Absent means the account's default campaign, which the API applies. */
+  /** Absent means every campaign on the account. */
   campaignId: string | null;
 }
 
