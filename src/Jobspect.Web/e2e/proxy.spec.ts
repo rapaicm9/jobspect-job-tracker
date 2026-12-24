@@ -195,7 +195,7 @@ test.describe("a route that means nothing without an account", () => {
   // before the page has finished - so a redirect thrown after that point cannot
   // be an HTTP 302 and is completed by the client instead. The guarantee is the
   // same, "the user ends up at login", but only a browser can observe it.
-  const STREAMS = new Set(["/applications"]);
+  const STREAMS = new Set(["/applications", "/analytics"]);
 
   for (const path of GUARDED) {
     test(`${path} sends a visitor with no cookie to sign in`, async ({ page }) => {
