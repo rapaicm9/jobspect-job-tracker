@@ -29,6 +29,9 @@ export const campaignScopeParsers = {
  */
 export const campaignScopeOptions = { shallow: false } as const;
 
+/** What an absent scope is called, wherever a control has to name it. */
+export const ALL_CAMPAIGNS_LABEL = "All campaigns";
+
 /** The paths a campaign is a context for. Reminders and Settings are not. */
 export const SCOPED_PATHS = ["/board", "/applications", "/analytics"];
 
@@ -39,10 +42,9 @@ export function isScopedPath(pathname: string): boolean {
 /**
  * Stamps the scope onto a link, so a navigation carries the context it was made
  * in. Without it a `<Link>` drops every parameter its href does not state, and
- * moving between two scoped screens quietly reverts to the default campaign.
+ * moving between two scoped screens quietly widens to every campaign.
  *
- * A bare href when the scope is absent: an absent parameter already means the
- * default campaign, so stamping the default's id would repeat what the URL says.
+ * A bare href when the scope is absent, because absent already says every campaign.
  */
 export function withCampaignScope(href: string, campaignId: string | null): string {
   if (campaignId === null) return href;

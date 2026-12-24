@@ -1,20 +1,16 @@
 /**
- * The container every region of the detail screen sits in, and the one place the
- * "this could not be read" state is worded.
- *
- * The same three utilities `application-cards.tsx` already uses rather than a
- * vendored primitive: the forms commit vendors `card` as part of one batch, and
- * pulling half of that batch forward for a border buys nothing.
+ * The container a region of a screen sits in, and the one place the "this could
+ * not be read" state is worded.
  */
 
-export interface DetailPanelProps {
+export interface PanelProps {
   title: string;
   /** A control belonging to the panel rather than to anything inside it. */
   action?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function DetailPanel({ title, action, children }: DetailPanelProps) {
+export function Panel({ title, action, children }: PanelProps) {
   return (
     <section className="rounded-lg border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">

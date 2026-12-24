@@ -27,7 +27,9 @@ export interface BoardColumnsProps {
  */
 export function BoardColumns({ columns, campaignId }: BoardColumnsProps) {
   return (
-    <div className="flex gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0">
+    // `relative` so that the columns' visually hidden text, which is absolutely
+    // placed, is clipped here with them instead of widening the page.
+    <div className="relative flex gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0">
       {columns.map((column) => (
         <BoardColumn key={column.stage} column={column} campaignId={campaignId} />
       ))}

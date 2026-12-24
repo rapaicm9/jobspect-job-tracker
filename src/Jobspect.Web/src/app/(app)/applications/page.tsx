@@ -35,7 +35,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
           <p className="text-sm text-muted-foreground">Every application you have recorded.</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Both hidden on the same condition, and the second one matters for a
               reason the first does not: the empty state below carries its own
               call to action, and two links reading "Add application" on one

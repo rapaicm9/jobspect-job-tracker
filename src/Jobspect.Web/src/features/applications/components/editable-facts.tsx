@@ -15,7 +15,7 @@ import type { ApplicationDetail } from "../application-detail";
 import type { CustomFieldDefinition } from "../custom-field-answers";
 
 import { ApplicationForm } from "./application-form";
-import { DetailPanel } from "./detail-panel";
+import { Panel } from "@/ui/panel";
 
 export interface EditableFactsProps {
   application: ApplicationDetail;
@@ -53,7 +53,7 @@ export function EditableFacts({
 
   if (editing) {
     return (
-      <DetailPanel title="Edit details">
+      <Panel title="Edit details">
         <ApplicationForm
           application={application}
           definitions={definitions}
@@ -64,12 +64,12 @@ export function EditableFacts({
             setEditing(false);
           }}
         />
-      </DetailPanel>
+      </Panel>
     );
   }
 
   return (
-    <DetailPanel
+    <Panel
       title="Details"
       action={
         <Button type="button" variant="outline" size="sm" disabled={isOpening} onClick={open}>
@@ -78,6 +78,6 @@ export function EditableFacts({
       }
     >
       {children}
-    </DetailPanel>
+    </Panel>
   );
 }

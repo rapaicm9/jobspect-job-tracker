@@ -8,7 +8,7 @@ import {
 } from "../interview";
 import type { PanelRead } from "../panel-read";
 
-import { DetailPanel, PanelNote, PanelUnavailable } from "./detail-panel";
+import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 import { InterviewDialog } from "./interview-dialog";
 
 /** "Phone screen · Remote · Passed", skipping anything the API did not name. */
@@ -39,7 +39,7 @@ export interface InterviewsPanelProps {
  */
 export function InterviewsPanel({ applicationId, interviews, timeZoneId }: InterviewsPanelProps) {
   return (
-    <DetailPanel
+    <Panel
       title="Interviews"
       action={
         // Nothing to add against when the read failed: the panel could not show
@@ -92,6 +92,6 @@ export function InterviewsPanel({ applicationId, interviews, timeZoneId }: Inter
           })}
         </ul>
       )}
-    </DetailPanel>
+    </Panel>
   );
 }

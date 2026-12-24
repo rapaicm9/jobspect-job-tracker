@@ -125,3 +125,21 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Base UI hides the native input behind a combobox or a select with a style
+   attribute, which the content security policy drops from server HTML. Without
+   this the input is an invisible box that takes up a text field's worth of room.
+   Unlayered, and the same declarations the attribute would have set. */
+input[id$="-hidden-input"][aria-hidden="true"] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

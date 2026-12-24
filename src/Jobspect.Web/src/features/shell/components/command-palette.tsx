@@ -8,7 +8,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-import { useCampaignScope, useScopedHref, type Campaign } from "@/features/campaigns";
+import {
+  ALL_CAMPAIGNS_LABEL,
+  useCampaignScope,
+  useScopedHref,
+  type Campaign,
+} from "@/features/campaigns";
 import { cn } from "@/lib/utils";
 
 import { NAV_ITEMS } from "../nav-items";
@@ -39,7 +44,7 @@ export interface CommandPaletteProps {
 export function CommandPalette({ campaigns }: CommandPaletteProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [, setCampaignId] = useCampaignScope(campaigns);
+  const [, setCampaignId] = useCampaignScope();
   const scopedHref = useScopedHref();
 
   const items = [
@@ -48,7 +53,11 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
     // Only offered when there is a choice, for the same reason the switcher is
     // hidden then: a command that changes nothing is noise in a list meant to be
     // scanned.
-    ...(campaigns.length > 1 ? campaigns.map((c) => `${CAMPAIGN_PREFIX}${c.name}`) : []),
+    // "All campaigns" goes in unprefixed, so a campaign of that name stays a
+    // different command.
+    ...(campaigns.length > 1
+      ? [ALL_CAMPAIGNS_LABEL, ...campaigns.map((c) => `${CAMPAIGN_PREFIX}${c.name}`)]
+      : []),
   ];
 
   const run = useCallback(
@@ -58,6 +67,11 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
 
       if (label === CREATE_LABEL) {
         router.push(scopedHref(CREATE_HREF));
+        return;
+      }
+
+      if (label === ALL_CAMPAIGNS_LABEL) {
+        void setCampaignId(null);
         return;
       }
 
@@ -155,7 +169,7 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
 function hintFor(label: string): string {
   if (label === CREATE_LABEL) return "Create";
 
-  return label.startsWith(CAMPAIGN_PREFIX) ? "Campaign" : "Go to";
+  return label === ALL_CAMPAIGNS_LABEL || label.startsWith(CAMPAIGN_PREFIX) ? "Campaign" : "Go to";
 }
 
 /** The platform never changes under a session, so there is nothing to subscribe to. */

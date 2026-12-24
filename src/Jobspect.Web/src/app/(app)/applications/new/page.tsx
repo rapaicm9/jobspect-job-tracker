@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { CreateApplicationForm, listUsedSources } from "@/features/applications";
 import { withCampaignScope } from "@/features/campaigns";
+import { listCampaigns } from "@/features/campaigns/server";
 import { WORK_MODES } from "@/lib/enums";
 import { requireSession } from "@/server/dal";
 
@@ -27,7 +28,15 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
   // only to show the form, so there is no visit that pays for a read it will not
   // use. It answers with an empty list on any failure, and the field degrades to
   // an ordinary text box.
-  const sources = await listUsedSources(scope);
+  const [sources, campaigns] = await Promise.all([listUsedSources(scope), listCampaigns()]);
+
+  // Reading every campaign is a choice the header offers; an application still
+  // has to be recorded in one, and the API picks the default. Said only when
+  // there is another it could have been.
+  const landsIn =
+    scope === null && campaigns.length > 1
+      ? campaigns.find((campaign) => campaign.isDefault)?.name
+      : undefined;
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -47,6 +56,11 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
           <p className="text-sm text-muted-foreground">
             Only the role is required. Everything else can be filled in later.
           </p>
+          {landsIn !== undefined && (
+            <p className="text-sm text-muted-foreground">
+              This will be recorded in {landsIn}. Choose a campaign above to use another.
+            </p>
+          )}
         </div>
       </div>
 

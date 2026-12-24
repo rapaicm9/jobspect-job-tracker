@@ -135,6 +135,27 @@ export async function applicationRequestCount(email: string): Promise<number> {
   return body.count;
 }
 
+/** States what the read model would say. Omitted parts are empty. */
+export async function seedAnalytics(email: string, seed: Record<string, unknown>): Promise<void> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/analytics`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, ...seed }),
+  });
+
+  expect(response.status, "the fake API seeded the analytics").toBe(204);
+}
+
+/** Which analytics reads this account's screens have made, in order. */
+export async function analyticsRequests(email: string): Promise<string[]> {
+  const response = await fetch(
+    `${FAKE_API_ORIGIN}/__test/analytics-requests?email=${encodeURIComponent(email)}`,
+  );
+  const body = (await response.json()) as { paths: string[] };
+
+  return body.paths;
+}
+
 /** How many times this account's session has been rotated. */
 export async function rotationCount(email: string): Promise<number> {
   const response = await fetch(

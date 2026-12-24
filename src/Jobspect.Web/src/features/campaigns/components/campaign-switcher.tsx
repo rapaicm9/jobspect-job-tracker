@@ -9,7 +9,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 import { useCampaignScope } from "../use-campaign-scope";
-import { isScopedPath } from "../scope";
+import { ALL_CAMPAIGNS_LABEL, isScopedPath } from "../scope";
 import type { Campaign } from "../campaign";
 
 export interface CampaignSwitcherProps {
@@ -18,7 +18,7 @@ export interface CampaignSwitcherProps {
 
 export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
   const pathname = usePathname();
-  const [campaignId, setCampaignId, isPending] = useCampaignScope(campaigns);
+  const [campaignId, setCampaignId, isPending] = useCampaignScope();
 
   // Nothing to switch. Only creating a campaign is entitled, so most accounts
   // have exactly the one they were given, and a control over it would be a
@@ -31,7 +31,7 @@ export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
   if (!isScopedPath(pathname)) return null;
 
   return (
-    <div className={cn("flex items-center gap-2", isPending && "opacity-60")}>
+    <div className={cn("flex min-w-0 items-center gap-2", isPending && "opacity-60")}>
       <label htmlFor="campaign" className="text-sm text-muted-foreground">
         Campaign
       </label>
@@ -44,13 +44,17 @@ export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
         id="campaign"
         value={campaignId ?? ""}
         onChange={(event) => {
-          void setCampaignId(event.target.value);
+          void setCampaignId(event.target.value === "" ? null : event.target.value);
         }}
         className={cn(
+          // A select is as wide as its longest option, and a campaign can be
+          // called anything.
+          "max-w-64 min-w-0 truncate",
           "h-(--control-height-md) min-h-(--target-min) rounded-lg border border-border bg-background px-2 text-sm text-foreground",
           "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
       >
+        <option value="">{ALL_CAMPAIGNS_LABEL}</option>
         {campaigns.map((campaign) => (
           <option key={campaign.id} value={campaign.id}>
             {campaign.name}

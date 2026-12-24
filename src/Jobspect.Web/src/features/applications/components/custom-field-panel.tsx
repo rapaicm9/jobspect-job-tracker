@@ -7,7 +7,7 @@ import {
 } from "../custom-field-answers";
 import type { PanelRead } from "../panel-read";
 
-import { DetailPanel, PanelUnavailable } from "./detail-panel";
+import { Panel, PanelUnavailable } from "@/ui/panel";
 
 const LOCALE = "en-GB";
 
@@ -78,9 +78,9 @@ export function CustomFieldPanel({ values, definitions }: CustomFieldPanelProps)
     if (Object.keys(values).length === 0) return null;
 
     return (
-      <DetailPanel title="Your fields">
+      <Panel title="Your fields">
         <PanelUnavailable subject="Your custom fields" />
-      </DetailPanel>
+      </Panel>
     );
   }
 
@@ -92,7 +92,7 @@ export function CustomFieldPanel({ values, definitions }: CustomFieldPanelProps)
   if (answers.length === 0) return null;
 
   return (
-    <DetailPanel title="Your fields">
+    <Panel title="Your fields">
       <dl className="flex flex-col gap-3">
         {answers.map((answer) => (
           <div key={answer.definitionId} className="space-y-0.5">
@@ -108,6 +108,6 @@ export function CustomFieldPanel({ values, definitions }: CustomFieldPanelProps)
           </div>
         ))}
       </dl>
-    </DetailPanel>
+    </Panel>
   );
 }

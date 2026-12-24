@@ -2,7 +2,7 @@ import { CONTACT_ROLE_LABELS, type Contact } from "../contact";
 import type { PanelRead } from "../panel-read";
 
 import { ContactDialog } from "./contact-dialog";
-import { DetailPanel, PanelNote, PanelUnavailable } from "./detail-panel";
+import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 export interface ContactsPanelProps {
   applicationId: string;
@@ -20,7 +20,7 @@ export interface ContactsPanelProps {
  */
 export function ContactsPanel({ applicationId, contacts }: ContactsPanelProps) {
   return (
-    <DetailPanel
+    <Panel
       title="Contacts"
       action={
         // Nothing to add against when the read failed: the panel could not show
@@ -82,6 +82,6 @@ export function ContactsPanel({ applicationId, contacts }: ContactsPanelProps) {
           ))}
         </ul>
       )}
-    </DetailPanel>
+    </Panel>
   );
 }

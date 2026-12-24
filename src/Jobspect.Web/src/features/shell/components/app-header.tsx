@@ -22,7 +22,7 @@ export function AppHeader({ email, campaigns }: AppHeaderProps) {
 
         <AppNav />
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
           {/* The campaign is the context every scoped screen is read through, so
               it sits with the account rather than in any one screen's filters. */}
           <CampaignSwitcher campaigns={campaigns} />
