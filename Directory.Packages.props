@@ -16,66 +16,72 @@
 
   <ItemGroup>
     <!-- Worker host. Tracks the installed .NET 10 runtime. -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Cross-cutting infrastructure">
     <!-- Abstractions only: Infrastructure contributes DI registrations, a
          hosted service and logging to whichever host composes it, and must not
          drag a host implementation into every project that references it. -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Aspire orchestration">
-    <!-- Pinned to the installed Aspire 13.4.6 toolchain (CLI + templates). -->
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.4.6" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="13.4.6" />
+    <!-- Moves with the AppHost SDK version in Jobspect.AppHost.csproj. -->
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
     <!-- Publishes the AppHost graph to a Docker Compose topology for the VPS. -->
-    <PackageVersion Include="Aspire.Hosting.Docker" Version="13.4.6" />
+    <PackageVersion Include="Aspire.Hosting.Docker" Version="13.6.5" />
      <!-- The Next.js client as an orchestrated resource: `next dev` in the local
          loop, a standalone-output Dockerfile on publish. -->
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="13.4.6" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="13.6.5" />
+    <!-- Transitive, via Aspire.Hosting, which asks for 18.1.0 and so carries
+         GHSA-r5w3-c3gf-w53h. Pinned to the patched release until Aspire moves. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="Service defaults (shared host wiring)">
     <!-- Versions carried from the aspire-servicedefaults template shipped with
-         the 13.4.6 toolchain, so ServiceDefaults tracks the same baseline. -->
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.6.0" />
-    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.6.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.15.3" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.2" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.15.1" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.1" />
+         the 13.6.5 toolchain, so ServiceDefaults tracks the same baseline. -->
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.10.0" />
+    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.10.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.17.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.17.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.17.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.17.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.17.0" />
   </ItemGroup>
 
   <ItemGroup Label="Persistence and identity">
     <!-- EF Core 10 + Npgsql 10 against PostgreSQL 18. snake_case DB names via
          EFCore.NamingConventions, applied in the shared context-config helper. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <!-- The EF Core runtime is transitive (via Npgsql and Design); pin it so the
          whole graph resolves one version. Without this a module that pulls it
-         only through Npgsql lands on 10.0.8 while Design carries 10.0.10, which
+         only through Npgsql lands on 10.0.8 while Design carries 10.0.16, which
          RAR reports as a conflict. Transitive pinning (see below) makes it stick. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <!-- Binds the AppHost-injected connection string, adds health checks,
          retry and telemetry to the module DbContext. -->
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.4.6" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
   </ItemGroup>
 
   <ItemGroup Label="Authentication (token model)">
     <!-- Modern JsonWebTokenHandler for ES256 access-token issuance. MIT.
-         Pinned to match the 8.19.2 that JwtBearer 10.0.10 carries transitively,
+         Pinned to match the 8.19.2 that JwtBearer 10.0.16 carries transitively,
          keeping one IdentityModel version across the graph. -->
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.19.2" />
     <!-- Validates the ES256 access tokens at the API edge (public key only). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Transitive, via IdentityModel 8.19.2, which asks for 10.0.2 and so carries
+         GHSA-jhxf-6qff-p2jg. Pinned to the patched release until it moves. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="API edge">
@@ -97,7 +103,7 @@
     -->
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.1" />
     <PackageVersion Include="Asp.Versioning.OpenApi" Version="10.0.1" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!--
       The API reference UI over that document, mapped in Development only. MIT,
       licence verified at adoption per ADR-0002.
@@ -105,10 +111,10 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="2.16.17" />
     <!-- Data Protection keys live in Redis so the Api stays stateless across
          redeploys and, later, instances (§10.2 discipline). -->
-    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="10.0.16" />
     <!-- Binds the AppHost-injected "cache" connection, with health checks and
          telemetry on the multiplexer. -->
-    <PackageVersion Include="Aspire.StackExchange.Redis" Version="13.4.6" />
+    <PackageVersion Include="Aspire.StackExchange.Redis" Version="13.6.5" />
   </ItemGroup>
 
   <ItemGroup Label="Background jobs">
@@ -133,7 +139,7 @@
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.3" />
     <!-- Integration tests: in-process host + real PostgreSQL 18 and Redis in
          containers - never the EF InMemory provider (ADR-0007). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.13.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.13.0" />
     <!--
