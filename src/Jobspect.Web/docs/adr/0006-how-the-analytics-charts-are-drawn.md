@@ -1,0 +1,75 @@
+# 0006 — How the analytics charts are drawn, and what they may say
+
+- **Status:** Accepted
+- **Date:** 2026-12-24
+
+## Context
+
+Analytics is the first screen here with charts, and the first where a mistake is invisible. A board
+with a missing card looks wrong. A chart with a missing value looks like a different, plausible
+answer: a rate of 0% for an account that has no rate yet, or a funnel converting at 167%.
+
+Two constraints come from elsewhere. The Content-Security-Policy is nonce-based, so the browser drops
+any `style` attribute that arrives in server HTML. And the figures come from a read model (backend
+ADR 0016) that distinguishes null from zero and leaves out weeks and stages it has nothing for.
+
+## Decision
+
+### Drawn in the browser, readable without the drawing
+
+**Recharts, mounted on the client only.** It sizes its container with a `style` attribute. Rendered
+on the server that attribute is dropped, the container measures no height, and nothing is drawn. Set
+from script, the same style is allowed. Loading the drawing code on demand also keeps it away from
+every screen without a chart.
+
+**Every chart is one labelled image beside a table.** The image carries a sentence stating its
+figures. The table is server-rendered and holds every value, so it does not depend on the drawing
+code arriving, and a drawing that cannot be fetched says so and leaves the table standing. Recharts'
+own accessibility layer is off: it makes each chart a focusable `application`, a second and worse
+route to what the table already gives.
+
+**Every mark prints its value**, zeros included. A tooltip is an extra for a pointer and never the
+only place a figure appears.
+
+### Absent is not zero
+
+A figure that can be absent is typed as nullable from the response to the component, which has to say
+something about it by name. Zeros are supplied in exactly two places, where an absence means one: a
+stage missing from the snapshot, and a week or month missing between two known ones.
+
+Only the drawn window is filled in: 26 weeks, or 24 months. Both dates are typed by the user, and
+filling from the first of them could mean filling from the year 1. The table lists everything
+recorded.
+
+### Funnel percentages are of everything applied to
+
+Not of the stage before. The pipeline lets an application skip a stage, and the read model records
+only stages actually reached, so more can reach Interview than Screening. Conversion between the two
+would then pass 100%. The largest drop is still named, in text, counting only steps that fall.
+
+### The weekly goal is drawn only against every campaign
+
+The goal belongs to the account. Drawn across one campaign's line it would measure that campaign
+against a number nobody set for it, so with a campaign chosen the line is left out and the caption
+says why.
+
+## Consequences
+
+- A chart appears a moment after its panel. The space is held at its final height, so nothing moves.
+- Recharts brings Redux Toolkit and immer with it. They are its internals. Nothing here programs
+  against them, and this application still has no global state manager.
+- A bar of zero needs a custom shape, or Recharts drops the bar and its label with it.
+- Tests assert each of the above in a browser, against a production build: chart size, no new policy
+  violations, the zero labels, the table with the drawing refused, and no Recharts on a screen
+  without a chart.
+
+## Alternatives considered
+
+- **Hand-written SVG, rendered on the server.** No client code and no policy question, since geometry
+  goes in attributes rather than styles. Rejected in favour of a maintained library that supplies
+  axes and tooltips. If the library's weight or a major version becomes a problem, the frame, the
+  tables and the arithmetic do not depend on it.
+- **Conversion from the previous stage**, with a note wherever it passes 100%. Rejected: a figure
+  that needs an apology is the wrong figure.
+- **A date-range control on the trend.** Not built. Nobody has asked for one, and the table already
+  holds what falls outside the window.
