@@ -32,6 +32,11 @@ type ActivityPage = components["schemas"]["PagedResponseOfActivityEntryResponse"
 type ApplicationPage = components["schemas"]["PagedResponseOfApplicationSummaryResponse"];
 type ContactPage = components["schemas"]["PagedResponseOfContactResponse"];
 type InterviewPage = components["schemas"]["PagedResponseOfInterviewResponse"];
+type AnalyticsOverviewResponse = components["schemas"]["AnalyticsOverviewResponse"];
+type AnalyticsInsightsResponse = components["schemas"]["AnalyticsInsightsResponse"];
+type CustomFieldChartResponse = components["schemas"]["CustomFieldChartResponse"];
+type WeeklyGoalResponse = components["schemas"]["WeeklyGoalResponse"];
+type SetWeeklyGoalRequest = components["schemas"]["SetWeeklyGoalRequest"];
 type PlanStatusResponse = components["schemas"]["PlanStatusResponse"];
 type PlanTier = components["schemas"]["PlanTier"];
 type CreateApplicationRequest = components["schemas"]["CreateApplicationRequest"];
@@ -61,7 +66,24 @@ type FailableCall =
   | "transition-in-flight"
   | "transition-unavailable"
   | "transition-illegal"
-  | "delete-application";
+  | "delete-application"
+  | "analytics-overview"
+  | "analytics-insights"
+  | "analytics-goal"
+  | "analytics-chart"
+  | "set-goal"
+  | "clear-goal";
+
+/** The armings that outlive their first refusal. See `isFailing`. */
+const FAILING_READS: ReadonlySet<FailableCall> = new Set([
+  "custom-fields",
+  "contacts",
+  "interviews",
+  "analytics-overview",
+  "analytics-insights",
+  "analytics-goal",
+  "analytics-chart",
+]);
 
 const APPLICATION_PATH = /^\/api\/v1\/applications\/([^/]+)$/;
 const INTERVIEWS_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews$/;
@@ -214,14 +236,29 @@ function isFailing(userId: string, call: FailableCall): boolean {
   const armed = failingCalls.get(userId);
   if (armed === undefined || !armed.has(call)) return false;
 
-  if (call !== "custom-fields" && call !== "contacts" && call !== "interviews") {
-    armed.delete(call);
-  }
+  if (!FAILING_READS.has(call)) armed.delete(call);
   return true;
 }
 
 /** Counted so a spec can assert the first page is not fetched twice. */
 const listCalls = new Map<string, number>();
+
+/**
+ * What the read model would say, stated by the spec.
+ *
+ * Only the snapshot is worked out here, because it follows from the seeded rows.
+ * Everything else comes from a history of events this process does not have.
+ */
+interface AnalyticsSeed {
+  insights?: AnalyticsInsightsResponse;
+  goal?: { target: number; applied: number };
+  charts?: CustomFieldChartResponse[];
+}
+
+const analytics = new Map<string, AnalyticsSeed>();
+
+/** Which analytics reads each account made, so a spec can assert one was not. */
+const analyticsRequests = new Map<string, string[]>();
 
 /** How many times each account's session has been rotated. */
 const rotations = new Map<string, number>();
@@ -264,6 +301,42 @@ function isFailingStageRead(userId: string, stages: string[]): boolean {
   // arming for that stage; the closed count, which names four, matches only an
   // arming that covers all four.
   return stages.length > 0 && stages.every((stage) => armed.has(stage));
+}
+
+/** The Monday this week began on, in UTC, which is every seeded account's zone. */
+function currentWeek(): string {
+  const today = new Date();
+  today.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
+  return today.toISOString().slice(0, 10);
+}
+
+function weeklyGoal(userId: string): WeeklyGoalResponse {
+  const goal = analytics.get(userId)?.goal;
+
+  // No target, no progress: the count on its own is a paid figure.
+  return {
+    target: goal?.target ?? null,
+    applied: goal?.applied ?? null,
+    weekStart: currentWeek(),
+  };
+}
+
+function emptyInsights(total: number): AnalyticsInsightsResponse {
+  const none = total === 0 ? null : 0;
+
+  return {
+    funnel: { total, responded: 0, reachedScreening: 0, reachedInterview: 0, reachedOffer: 0 },
+    rates: { response: none, interview: none, offer: none },
+    timing: {
+      medianDaysToFirstResponse: null,
+      firstResponseSamples: 0,
+      medianDaysToOffer: null,
+      offerSamples: 0,
+      timeInStage: [],
+    },
+    trend: [],
+    breakdowns: { source: [], workMode: [] },
+  };
 }
 
 function accountKey(email: string): string {
@@ -987,6 +1060,31 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return;
   }
 
+  if (method === "POST" && path === "/__test/analytics") {
+    const body = await readJson<{ email: string } & AnalyticsSeed>(request);
+    const account = accounts.get(accountKey(body?.email ?? ""));
+
+    if (body === null || account === undefined) {
+      sendProblem(response, 404, "account.not_found", "Seed an account before its analytics.");
+      return;
+    }
+
+    const { insights, goal, charts } = body;
+    analytics.set(account.userId, { insights, goal, charts });
+    send(response, 204, undefined);
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/analytics-requests") {
+    const email = new URL(url, "http://fake-api.test").searchParams.get("email") ?? "";
+    const account = accounts.get(accountKey(email));
+
+    send(response, 200, {
+      paths: account === undefined ? [] : (analyticsRequests.get(account.userId) ?? []),
+    });
+    return;
+  }
+
   // How many times this account's tokens were exchanged. A page that needed one
   // looks exactly like a page that did not, so nothing on screen can say.
   if (method === "GET" && path === "/__test/rotations") {
@@ -1533,6 +1631,135 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       body: account === undefined ? null : (lastInterviewWrites.get(account.userId) ?? null),
     });
     return;
+  }
+
+  if (path.startsWith("/api/v1/analytics/")) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const resource = path.slice("/api/v1/analytics/".length);
+    const campaignId = new URL(url, "http://fake-api.test").searchParams.get("campaignId");
+    const entitled = plans.get(userId) === "Pro";
+    const mine = (applications.get(userId) ?? []).filter(
+      (application) => campaignId === null || application.campaignId === campaignId,
+    );
+
+    if (method === "GET") {
+      analyticsRequests.set(userId, [...(analyticsRequests.get(userId) ?? []), resource]);
+    }
+
+    if (method === "GET" && resource === "overview") {
+      if (isFailing(userId, "analytics-overview")) {
+        sendProblem(response, 500, "internal", "The overview read is armed to fail.");
+        return;
+      }
+
+      // Only the stages the account has. Filling in the rest is the client's job.
+      const counts = new Map<string, number>();
+      for (const { stage } of mine) counts.set(stage, (counts.get(stage) ?? 0) + 1);
+
+      send(response, 200, {
+        totalApplied: mine.length,
+        pipeline: [...counts].map(([stage, count]) => ({ stage, count })),
+      } satisfies AnalyticsOverviewResponse);
+      return;
+    }
+
+    if (resource === "goal") {
+      if (method === "GET") {
+        if (isFailing(userId, "analytics-goal")) {
+          sendProblem(response, 500, "internal", "The goal read is armed to fail.");
+          return;
+        }
+
+        send(response, 200, weeklyGoal(userId));
+        return;
+      }
+
+      if (method === "DELETE") {
+        if (isFailing(userId, "clear-goal")) {
+          sendProblem(response, 500, "internal", "Clearing the goal is armed to fail.");
+          return;
+        }
+
+        // Open to every tier: it is the way back to what a free account may hold.
+        analytics.set(userId, { ...analytics.get(userId), goal: undefined });
+        send(response, 204, undefined);
+        return;
+      }
+
+      if (method === "PUT") {
+        // The route policy's refusal, which carries no code.
+        if (!entitled) {
+          sendUncodedProblem(response, 403, "Forbidden.");
+          return;
+        }
+
+        if (isFailing(userId, "set-goal")) {
+          sendProblem(response, 500, "internal", "Setting the goal is armed to fail.");
+          return;
+        }
+
+        const body = await readJson<SetWeeklyGoalRequest>(request);
+        const target = body?.target ?? null;
+
+        if (target === null || target < 1 || target > 100) {
+          sendValidationProblem(response, {
+            target: [
+              "The weekly target must be between 1 and 100. Delete the goal to stop tracking one.",
+            ],
+          });
+          return;
+        }
+
+        const seed = analytics.get(userId);
+        analytics.set(userId, { ...seed, goal: { target, applied: seed?.goal?.applied ?? 0 } });
+        send(response, 200, weeklyGoal(userId));
+        return;
+      }
+    }
+
+    if (method === "GET" && !entitled) {
+      sendUncodedProblem(response, 403, "Forbidden.");
+      return;
+    }
+
+    if (method === "GET" && resource === "insights") {
+      if (isFailing(userId, "analytics-insights")) {
+        sendProblem(response, 500, "internal", "The insights read is armed to fail.");
+        return;
+      }
+
+      send(response, 200, analytics.get(userId)?.insights ?? emptyInsights(mine.length));
+      return;
+    }
+
+    if (method === "GET" && resource.startsWith("custom-fields/")) {
+      if (isFailing(userId, "analytics-chart")) {
+        sendProblem(
+          response,
+          503,
+          "analytics.chart_unavailable",
+          "This chart could not be built just now. The rest of the dashboard is unaffected.",
+        );
+        return;
+      }
+
+      const chart = analytics
+        .get(userId)
+        ?.charts?.find(({ definitionId }) => resource === `custom-fields/${definitionId}`);
+
+      if (chart === undefined) {
+        sendProblem(response, 404, "analytics.chart_not_found", "No chartable field of that id.");
+        return;
+      }
+
+      send(response, 200, chart);
+      return;
+    }
   }
 
   if (method === "GET" && path === "/api/v1/billing/plan") {

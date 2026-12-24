@@ -12,7 +12,7 @@ import { fetchActivityPage } from "../actions/fetch-activity-page";
 import { activityQueryKey, type TimelinePage } from "../activity-reading";
 
 import { ActivityEntryRow } from "./activity-entry-row";
-import { DetailPanel, PanelNote, PanelUnavailable } from "./detail-panel";
+import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 import { NoteComposer } from "./note-composer";
 
 export interface ActivityTimelineProps {
@@ -31,7 +31,7 @@ export function ActivityTimeline({
   // transition menu up in the header has to be able to invalidate this walk: a
   // move writes a stage-change entry that only a refetch can show.
   return (
-    <DetailPanel title="Activity">
+    <Panel title="Activity">
       <div className="flex flex-col gap-6">
         <NoteComposer applicationId={applicationId} />
 
@@ -41,7 +41,7 @@ export function ActivityTimeline({
           <Feed applicationId={applicationId} timeZoneId={timeZoneId} initialPage={initialPage} />
         )}
       </div>
-    </DetailPanel>
+    </Panel>
   );
 }
 
