@@ -897,6 +897,15 @@ function decodeCursor(cursor: string): { sort: string; offset: number } | null {
   return { sort: decoded.slice(0, separator), offset };
 }
 
+/** Unanswered last whichever way the answers run. */
+function compareAnswers(a: unknown, b: unknown, descending: boolean): number {
+  if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
+
+  const order =
+    typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+  return descending ? -order : order;
+}
+
 function compareApplications(
   a: ApplicationResponse,
   b: ApplicationResponse,
@@ -1512,13 +1521,48 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     listCalls.set(userId, (listCalls.get(userId) ?? 0) + 1);
 
     const query = new URL(url, "http://fake-api.test").searchParams;
-    const sortBy = query.get("sortBy") ?? "appliedDate";
+    const sortBy = query.get("sortCustomFieldId") ?? query.get("sortBy") ?? "appliedDate";
     const descending = (query.get("sortDirection") ?? "desc") === "desc";
     const stages = query.getAll("stage");
     const ids = query.getAll("ids");
     const campaignId = query.get("campaignId");
     const limit = Number(query.get("limit") ?? 25);
     const cursor = query.get("cursor");
+
+    const fieldId = query.get("customFieldId");
+    const fieldValue = query.get("customFieldValue");
+    const sortFieldId = query.get("sortCustomFieldId");
+
+    if ((fieldId !== null || sortFieldId !== null) && plans.get(userId) !== "Pro") {
+      sendProblem(
+        response,
+        403,
+        "custom_field.query_not_entitled",
+        "Filtering and sorting by a custom field requires Pro.",
+      );
+      return;
+    }
+
+    const definition = (customFields.get(userId) ?? []).find(({ id }) => id === fieldId);
+    if (fieldId !== null && definition === undefined) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.unknown_field",
+        `No custom field with id ${fieldId} exists.`,
+      );
+      return;
+    }
+
+    if (definition?.type === "Number" && Number.isNaN(Number(fieldValue))) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.value_invalid",
+        `The value for '${definition.label}' must be a number.`,
+      );
+      return;
+    }
 
     if (
       isFailingStageRead(userId, stages) ||
@@ -1559,7 +1603,19 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       .filter((application) => ids.length === 0 || ids.includes(application.id))
       .filter((application) => campaignId === null || application.campaignId === campaignId)
       .filter((application) => stages.length === 0 || stages.includes(application.stage))
-      .sort((a, b) => compareApplications(a, b, sortBy, descending));
+      .filter(
+        ({ customFields: answers }) =>
+          fieldId === null ||
+          [answers[fieldId]]
+            .flat()
+            .map(String)
+            .includes(fieldValue ?? ""),
+      )
+      .sort((a, b) =>
+        sortFieldId === null
+          ? compareApplications(a, b, sortBy, descending)
+          : compareAnswers(a.customFields[sortFieldId], b.customFields[sortFieldId], descending),
+      );
 
     const items = all.slice(offset, offset + limit);
     const next = offset + items.length;

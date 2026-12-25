@@ -20,6 +20,8 @@ export { ViewPreferencesForm } from "./components/view-preferences-form";
 export {
   applicationsQueryKey,
   DEFAULT_FILTERS,
+  isNarrowed,
+  withoutCustomFields,
   type ApplicationFilters,
   type SortDirection,
   type SortKey,

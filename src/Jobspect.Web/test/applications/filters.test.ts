@@ -5,6 +5,8 @@ import {
   applicationsQueryKey,
   DEFAULT_FILTERS,
   filterParsers,
+  isNarrowed,
+  withoutCustomFields,
 } from "@/features/applications/filters";
 
 // The parsers are exercised through a loader rather than called by hand, so what
@@ -21,6 +23,9 @@ describe("the filter parsers", () => {
       stage: ["Applied", "Offer"],
       sortBy: "applicationDeadline",
       sortDirection: "asc",
+      customFieldId: null,
+      customFieldValue: null,
+      sortCustomFieldId: null,
       // Absent from the URL, and absent means the account's default campaign.
       campaignId: null,
     });
@@ -57,11 +62,43 @@ describe("applicationsQueryKey", () => {
     );
   });
 
+  it.each([
+    { customFieldId: "f", customFieldValue: "a" },
+    { customFieldId: "f", customFieldValue: "b" },
+    { sortCustomFieldId: "f" },
+  ])("separates a walk through one of the account's own fields: %o", (change) => {
+    expect(applicationsQueryKey({ ...DEFAULT_FILTERS, ...change })).not.toEqual(
+      applicationsQueryKey(DEFAULT_FILTERS),
+    );
+  });
+
   it("treats the same stages in a different order as one walk", () => {
     // The API answers both identically, so two cache entries would only fetch
     // the same rows twice.
     expect(applicationsQueryKey({ ...DEFAULT_FILTERS, stage: ["Offer", "Applied"] })).toEqual(
       applicationsQueryKey({ ...DEFAULT_FILTERS, stage: ["Applied", "Offer"] }),
     );
+  });
+});
+
+describe("withoutCustomFields", () => {
+  it("drops the paid half and keeps the rest", () => {
+    const asked = load(
+      "?stage=Offer&campaignId=c&customFieldId=f&customFieldValue=a&sortCustomFieldId=f",
+    );
+
+    expect(withoutCustomFields(asked)).toEqual({
+      ...DEFAULT_FILTERS,
+      stage: ["Offer"],
+      campaignId: "c",
+    });
+  });
+});
+
+describe("isNarrowed", () => {
+  it("counts either kind of filter, and not a sort", () => {
+    expect(isNarrowed({ ...DEFAULT_FILTERS, stage: ["Offer"] })).toBe(true);
+    expect(isNarrowed({ ...DEFAULT_FILTERS, customFieldId: "f" })).toBe(true);
+    expect(isNarrowed({ ...DEFAULT_FILTERS, sortCustomFieldId: "f" })).toBe(false);
   });
 });

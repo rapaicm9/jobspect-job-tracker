@@ -32,6 +32,8 @@ export type ApplicationPage =
    * than to tell the user something they did not do went wrong.
    */
   | { kind: "reset" }
+  /** A custom-field filter the API would not take, and its sentence saying why. */
+  | { kind: "refused"; detail: string }
   | { kind: "failed" };
 
 /**
@@ -74,10 +76,16 @@ export async function listApplications({
       params: {
         query: {
           limit,
-          // Both or neither: the endpoint refuses a direction with nothing to
-          // order by, and it names that error after the parameter it is missing.
-          sortBy: filters.sortBy,
+          // One order, and always a direction with it: the endpoint refuses two
+          // orders at once, and refuses a direction with nothing to apply to.
+          ...(filters.sortCustomFieldId === null
+            ? { sortBy: filters.sortBy }
+            : { sortCustomFieldId: filters.sortCustomFieldId }),
           sortDirection: filters.sortDirection,
+          // Both or neither, which the endpoint insists on.
+          ...(filters.customFieldId !== null && filters.customFieldValue !== null
+            ? { customFieldId: filters.customFieldId, customFieldValue: filters.customFieldValue }
+            : {}),
           // Omitted entirely when empty. An empty repeated parameter is not the
           // same request as an absent one, and only one of them means "every
           // stage".
@@ -92,7 +100,17 @@ export async function listApplications({
   );
 
   if (!result.ok) {
-    return result.failure.kind === "cursor-reset" ? { kind: "reset" } : { kind: "failed" };
+    switch (result.failure.kind) {
+      case "cursor-reset":
+        return { kind: "reset" };
+      case "field-error":
+        return {
+          kind: "refused",
+          detail: result.failure.problem.detail ?? "That filter could not be used.",
+        };
+      default:
+        return { kind: "failed" };
+    }
   }
 
   return {
@@ -111,12 +129,16 @@ export async function listApplications({
  */
 export async function listFirstPage(
   filters: ApplicationFilters,
-): Promise<{ rows: ApplicationRow[]; nextCursor: string | null }> {
+): Promise<{ rows: ApplicationRow[]; nextCursor: string | null; refused: string | null }> {
   const page = await listApplications({ filters });
+
+  // A refused filter is the reader's to change, and the bar that changes it is
+  // on this page rather than behind its error boundary.
+  if (page.kind === "refused") return { rows: [], nextCursor: null, refused: page.detail };
 
   if (page.kind !== "page") {
     throw new Error(`The applications list could not be read: ${page.kind}.`);
   }
 
-  return { rows: page.rows, nextCursor: page.nextCursor };
+  return { rows: page.rows, nextCursor: page.nextCursor, refused: null };
 }

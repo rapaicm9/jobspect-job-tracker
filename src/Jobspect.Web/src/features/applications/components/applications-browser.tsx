@@ -3,18 +3,25 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { FormError } from "@/ui/fields/form-actions";
+
+import type { CustomFieldDefinition } from "../custom-field-answers";
 import type { ApplicationFilters } from "../filters";
 import type { ApplicationRow } from "../to-application-row";
 import type { ViewPreferences } from "../view-preferences";
 
 import { ApplicationsList } from "./applications-list";
+import { CustomFieldFilter } from "./custom-field-filter";
 import { FilterBar } from "./filter-bar";
 
 export interface ApplicationsBrowserProps {
   filters: ApplicationFilters;
   preferences: ViewPreferences;
   stages: readonly string[];
-  initialPage: { rows: ApplicationRow[]; nextCursor: string | null };
+  /** Null when they could not be read. */
+  definitions: readonly CustomFieldDefinition[] | null;
+  canUseCustomFields: boolean;
+  initialPage: { rows: ApplicationRow[]; nextCursor: string | null; refused: string | null };
 }
 
 /**
@@ -30,6 +37,8 @@ export function ApplicationsBrowser({
   filters,
   preferences,
   stages,
+  definitions,
+  canUseCustomFields,
   initialPage,
 }: ApplicationsBrowserProps) {
   // Created once per mount rather than at module scope, which on the server
@@ -50,7 +59,11 @@ export function ApplicationsBrowser({
 
   return (
     <QueryClientProvider client={queryClient}>
-      <FilterBar stages={stages} />
+      <div className="flex flex-col gap-3">
+        <FilterBar stages={stages} definitions={canUseCustomFields ? (definitions ?? []) : []} />
+        <CustomFieldFilter definitions={definitions} entitled={canUseCustomFields} />
+      </div>
+      <FormError message={initialPage.refused} />
       <ApplicationsList filters={filters} preferences={preferences} initialPage={initialPage} />
     </QueryClientProvider>
   );
