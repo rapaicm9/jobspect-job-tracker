@@ -28,7 +28,7 @@ export function ClosedChip({ closed, campaignId }: ClosedChipProps) {
   return (
     <Link
       href={closedListHref(campaignId)}
-      className="inline-flex h-8 items-center rounded-4xl border border-border px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+      className="inline-flex h-8 min-h-(--target-min) items-center rounded-4xl border border-border px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
     >
       {label}
     </Link>
