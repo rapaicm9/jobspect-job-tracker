@@ -190,13 +190,6 @@ test.describe("a route that means nothing without an account", () => {
   // no longer guarded.
   const GUARDED = ["/applications", "/board", "/analytics", "/reminders", "/settings"];
 
-  // A route with a loading.tsx answers differently, and it is worth knowing why.
-  // Next wraps such a page in Suspense and starts streaming the shell at 200
-  // before the page has finished - so a redirect thrown after that point cannot
-  // be an HTTP 302 and is completed by the client instead. The guarantee is the
-  // same, "the user ends up at login", but only a browser can observe it.
-  const STREAMS = new Set(["/applications", "/analytics"]);
-
   for (const path of GUARDED) {
     test(`${path} sends a visitor with no cookie to sign in`, async ({ page }) => {
       await page.goto(path);
@@ -204,10 +197,7 @@ test.describe("a route that means nothing without an account", () => {
       await expect(page).toHaveURL(/\/login$/);
     });
 
-    test(`${path} fails closed when the session store cannot be reached`, async ({
-      browser,
-      request,
-    }) => {
+    test(`${path} fails closed when the session store cannot be reached`, async ({ browser }) => {
       // A cookie gets past the proxy, which holds no signature and reads no
       // Redis. The page then asks the DAL, and the DAL cannot reach Redis here -
       // no session store runs in this suite. Landing on the login page is the
@@ -218,13 +208,9 @@ test.describe("a route that means nothing without an account", () => {
       // cookie cannot be added through CDP.
       const cookie = `${SESSION_COOKIE}=not-a-real-session`;
 
-      if (!STREAMS.has(path)) {
-        const response = await request.get(path, { headers: { Cookie: cookie } });
-
-        expect(new URL(response.url()).pathname).toBe("/login");
-        return;
-      }
-
+      // In a browser, because every one of these has a loading screen. Next sends
+      // that at 200 before the page has finished, so the redirect that follows is
+      // the browser's to complete rather than a status a request could read.
       const context = await browser.newContext({ extraHTTPHeaders: { Cookie: cookie } });
       try {
         const page = await context.newPage();

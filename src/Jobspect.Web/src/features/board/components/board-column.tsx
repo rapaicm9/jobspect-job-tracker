@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import { withCampaignScope } from "@/features/campaigns";
 import { cn } from "@/lib/utils";
+import { RefreshButton } from "@/ui/refresh-button";
 
 import type { BoardColumn as Column } from "../board";
 import { stagesAcceptedBy } from "../drag";
@@ -69,9 +70,10 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
         // One column, not the page. The other three are still the answer to what
         // the reader came for, and blanking the board to report one outage would
         // take away the ones that work.
-        <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-          {column.stage} could not be loaded.
-        </p>
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+          <p>{column.stage} could not be loaded.</p>
+          <RefreshButton />
+        </div>
       ) : column.cards.length === 0 ? (
         // One line, not an illustration. A job search legitimately has nothing in
         // Offer, and dressing that up as an event would be wrong about it.
