@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 
 import { DeleteAccountDialog, ExportPanel, ThemeForm, TimeZoneForm } from "@/features/account";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
-import { timeZoneOptions } from "@/lib/time-zones";
+import { listCountries } from "@/lib/time-zones";
 import { getAccount, hasEntitlement, requireSession } from "@/server/dal";
 import { Panel, PanelNote } from "@/ui/panel";
 
@@ -27,10 +27,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       </Panel>
 
       <Panel title="Where you are">
-        <TimeZoneForm
-          timeZoneId={account.timeZoneId}
-          options={timeZoneOptions(account.timeZoneId)}
-        />
+        <TimeZoneForm timeZoneId={account.timeZoneId} countries={listCountries()} />
       </Panel>
 
       <Panel title="Theme">

@@ -1,23 +1,17 @@
 "use client";
 
-// Client-owned for the clock, which has to follow what is being typed, and for
-// the device's own zone, which only the browser knows.
+// Client-owned for the clock, for the device's own zone, which only the browser
+// knows, and because the second list depends on the first.
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useState, useSyncExternalStore, useTransition } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
 
-import { requiredText } from "@/lib/form-schema";
-import { clockIn } from "@/lib/time-zones";
+import { clockIn, countryOf, currentName, placeName, type Country } from "@/lib/time-zones";
 import { Button } from "@/ui/button";
+import { FieldShell } from "@/ui/fields/field-shell";
 import { FormActions, FormError } from "@/ui/fields/form-actions";
-import { applyFieldErrors } from "@/ui/fields/server-errors";
-import { TextField } from "@/ui/fields/text-field";
+import { NativeSelect } from "@/ui/native-select";
 
 import { updateTimeZone } from "../actions/update-time-zone";
-
-const schema = z.object({ timeZoneId: requiredText("A timezone is required.") });
 
 const MINUTE = 60_000;
 
@@ -38,89 +32,161 @@ function neverChanges(): () => void {
 }
 
 function deviceZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return currentName(Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
 
 export interface TimeZoneFormProps {
   timeZoneId: string;
-  options: readonly string[];
+  /** From the server: a browser may not hold the data they come from. */
+  countries: readonly Country[];
 }
 
-export function TimeZoneForm({ timeZoneId, options }: TimeZoneFormProps) {
+/**
+ * Asks for the country rather than the zone. Most have one zone, and nobody
+ * outside its namesake city should have to know which city that is.
+ */
+export function TimeZoneForm({ timeZoneId, countries }: TimeZoneFormProps) {
+  const stored = currentName(timeZoneId);
+
   // Null on the server, which has neither the reader's clock nor their zone.
   const now = useSyncExternalStore<number | null>(onEachMinute, thisMinute, () => null);
   const device = useSyncExternalStore<string | null>(neverChanges, deviceZone, () => null);
 
+  const [code, setCode] = useState(() => countryOf(stored, countries)?.code ?? "");
+  /** Null while a country with several zones is waiting for one of them. */
+  const [zone, setZone] = useState<string | null>(stored);
+  const [missing, setMissing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [isSaving, startSaving] = useTransition();
 
-  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
-    resolver: standardSchemaResolver(schema),
-    criteriaMode: "all",
-    defaultValues: { timeZoneId },
-  });
+  const country = countries.find((candidate) => candidate.code === code);
+  const several = country !== undefined && country.timeZoneIds.length > 1;
+  const clock = now === null || zone === null ? null : clockIn(zone, now);
 
-  const typed = useWatch({ control: form.control, name: "timeZoneId" });
-  const clock = now === null ? null : clockIn(typed.trim(), now);
-
-  const save = (values: z.output<typeof schema>) => {
+  const choose = (next: string | null) => {
+    setZone(next);
+    setMissing(false);
     setProblem(null);
     setSaved(false);
+  };
+
+  const chooseCountry = (next: string) => {
+    const zones = countries.find((candidate) => candidate.code === next)?.timeZoneIds ?? [];
+    setCode(next);
+    choose(zones.length === 1 ? (zones[0] ?? null) : null);
+  };
+
+  const save = (chosen: string | null) => {
+    if (chosen === null) {
+      setMissing(true);
+      return;
+    }
 
     startSaving(async () => {
-      const result = await updateTimeZone(values);
+      const result = await updateTimeZone({ timeZoneId: chosen });
 
-      switch (result.kind) {
-        case "saved":
-          setSaved(true);
-          return;
-
-        case "invalid": {
-          const unplaced = applyFieldErrors(form.setError, result.fieldErrors, ["timeZoneId"]);
-          if (unplaced.length > 0) setProblem(unplaced.join(" "));
-          return;
-        }
-
-        case "failed":
-          setProblem("The timezone was not changed. Try again in a moment.");
+      if (result.kind === "saved") {
+        setSaved(true);
+      } else {
+        setProblem(
+          result.kind === "invalid"
+            ? Object.values(result.fieldErrors).flat().join(" ")
+            : "The timezone was not changed. Try again in a moment.",
+        );
       }
     });
   };
 
   return (
     <form
-      onSubmit={(event) => void form.handleSubmit(save)(event)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(zone);
+      }}
       className="flex max-w-md flex-col gap-4"
       noValidate
     >
-      <TextField
-        control={form.control}
-        name="timeZoneId"
-        label="Timezone"
-        suggestions={options}
-        autoComplete="off"
-        description="Decides when every reminder reaches you. Start typing a city to find yours."
-      />
+      {device !== null && device !== stored && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSaving}
+          className="h-auto min-h-8 max-w-full self-start py-1 text-left whitespace-normal"
+          onClick={() => {
+            setCode(countryOf(device, countries)?.code ?? "");
+            choose(device);
+            save(device);
+          }}
+        >
+          Use this device&apos;s timezone, {placeName(device)}
+        </Button>
+      )}
 
-      <p className="text-sm text-muted-foreground">
-        {clock === null ? "Choose a timezone from the list." : `It is ${clock} there now.`}
-      </p>
-
-      {device !== null && device !== typed.trim() && (
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
-            onClick={() => {
-              form.setValue("timeZoneId", device, { shouldDirty: true, shouldValidate: true });
+      <FieldShell
+        label="Country"
+        description="Sets your timezone, which decides when every reminder reaches you."
+        messages={[]}
+      >
+        {(binding) => (
+          <NativeSelect
+            {...binding}
+            className="w-full max-w-none border-input"
+            value={code}
+            onChange={(event) => {
+              chooseCountry(event.target.value);
             }}
           >
-            Use this device&apos;s timezone, {device}
-          </Button>
-        </div>
+            {code === "" && (
+              <option value="" disabled>
+                Choose a country
+              </option>
+            )}
+            {countries.map((candidate) => (
+              <option key={candidate.code} value={candidate.code}>
+                {candidate.name}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+      </FieldShell>
+
+      {several && (
+        <FieldShell
+          label="Timezone"
+          description={`${country.name} has more than one. Choose the place that shares your time.`}
+          messages={missing ? ["Choose a timezone."] : []}
+        >
+          {(binding) => (
+            <NativeSelect
+              {...binding}
+              className="w-full max-w-none border-input"
+              value={zone ?? ""}
+              onChange={(event) => {
+                choose(event.target.value);
+              }}
+            >
+              <option value="" disabled>
+                Choose a timezone
+              </option>
+              {country.timeZoneIds.map((id) => {
+                const time = now === null ? null : clockIn(id, now);
+
+                return (
+                  <option key={id} value={id}>
+                    {time === null ? placeName(id) : `${placeName(id)}, ${time}`}
+                  </option>
+                );
+              })}
+            </NativeSelect>
+          )}
+        </FieldShell>
+      )}
+
+      {zone !== null && (
+        <p className="text-sm text-muted-foreground">
+          {placeName(zone)} time{clock !== null && `. It is ${clock} there now.`}
+        </p>
       )}
 
       <p className="text-sm text-muted-foreground">
@@ -131,7 +197,7 @@ export function TimeZoneForm({ timeZoneId, options }: TimeZoneFormProps) {
       <FormError message={problem} />
       <FormActions submitLabel="Save timezone" pendingLabel="Saving…" pending={isSaving} />
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {saved && typed.trim() === timeZoneId ? "Timezone saved." : ""}
+        {saved ? "Timezone saved." : ""}
       </p>
     </form>
   );

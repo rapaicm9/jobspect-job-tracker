@@ -8,6 +8,7 @@ import {
   anEmail,
   failCalls,
   registerThroughTheForm,
+  seedAccount,
   seedApplications,
   seedPlan,
   sessionCookie,
@@ -23,40 +24,61 @@ async function openSettings(page: Page, tier: "Free" | "Pro" = "Free"): Promise<
 }
 
 test.describe("the timezone", () => {
-  test("shows the time there, saves, and is still set after a reload", async ({ page }) => {
+  test("follows from the country, saves, and is still set after a reload", async ({ page }) => {
     await openSettings(page);
-    const zone = page.getByLabel("Timezone");
+    const country = page.getByLabel("Country");
+    await expect(country).toHaveValue("UTC");
 
-    await zone.fill("Asia/Tok");
-    await expect(page.getByText("Choose a timezone from the list.")).toBeVisible();
-
-    await zone.fill("Asia/Tokyo");
-    await expect(page.getByText(/^It is \w+ \d\d:\d\d there now\.$/)).toBeVisible();
+    await country.selectOption({ label: "Serbia" });
+    await expect(page.getByLabel("Timezone")).toHaveCount(0);
+    await expect(page.getByText(/^Belgrade time\. It is \w+ \d\d:\d\d there now\.$/)).toBeVisible();
     await page.getByRole("button", { name: "Save timezone" }).click();
 
     await expect(page.getByText("Timezone saved.")).toBeVisible();
     await page.reload();
-    await expect(zone).toHaveValue("Asia/Tokyo");
+    await expect(country).toHaveValue("RS");
   });
 
-  test("puts the API's refusal on the field", async ({ page }) => {
+  test("asks which one only where a country has several", async ({ page }) => {
     await openSettings(page);
 
-    await page.getByLabel("Timezone").fill("Nowhere/Special");
+    await page.getByLabel("Country").selectOption({ label: "United States" });
     await page.getByRole("button", { name: "Save timezone" }).click();
+    const zone = page.getByLabel("Timezone");
+    await expect(zone).toHaveAccessibleDescription(/^Choose a timezone\./);
 
-    await expect(page.getByLabel("Timezone")).toHaveAccessibleDescription(/valid IANA id/);
+    await zone.selectOption("America/New_York");
+    await page.getByRole("button", { name: "Save timezone" }).click();
+    await expect(page.getByText("Timezone saved.")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByLabel("Country")).toHaveValue("US");
+    await expect(zone).toHaveValue("America/New_York");
   });
 
-  test("offers the zone this device is in", async ({ browser }) => {
+  test("takes the zone this device is in, in one click", async ({ browser }) => {
     const context = await browser.newContext({ timezoneId: "Europe/Belgrade" });
     const page = await context.newPage();
     await openSettings(page);
 
-    await page.getByRole("button", { name: "Use this device's timezone, Europe/Belgrade" }).click();
+    const device = page.getByRole("button", { name: "Use this device's timezone, Belgrade" });
+    await device.click();
 
-    await expect(page.getByLabel("Timezone")).toHaveValue("Europe/Belgrade");
+    await expect(page.getByText("Timezone saved.")).toBeVisible();
+    await expect(page.getByLabel("Country")).toHaveValue("RS");
+    await expect(device).toHaveCount(0);
     await context.close();
+  });
+
+  test("names a zone that belongs to no country, and leaves the country open", async ({ page }) => {
+    const email = anEmail();
+    await seedAccount(email, "Etc/GMT-3");
+    await signInThroughTheForm(page, email);
+    await expect(page).toHaveURL(/\/applications$/);
+    await page.goto("/settings");
+
+    await expect(page.getByLabel("Country")).toHaveValue("");
+    await expect(page.getByText(/^GMT-3 time/)).toBeVisible();
   });
 });
 
