@@ -82,7 +82,14 @@ function smallTargets(page: Page): Promise<string[]> {
 }
 
 test.describe("under a finger", () => {
-  test.use({ viewport: { width: 412, height: 839 }, hasTouch: true, isMobile: true });
+  test.use({
+    viewport: { width: 412, height: 839 },
+    hasTouch: true,
+    isMobile: true,
+    // Not the account's, so that Settings offers to take it. A machine on UTC
+    // would never draw that button.
+    timezoneId: "Europe/Belgrade",
+  });
 
   test("every control on every page is 44px", async ({ page }) => {
     test.slow();
