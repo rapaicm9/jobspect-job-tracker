@@ -8,10 +8,16 @@ pipeline and carries its context with it: the company, the people you spoke to, 
 rounds, the notes, the deadlines. On top of that sit trends and analytics, reminders that fire
 in your own timezone, and fields you define yourself.
 
-The backend is a .NET 10 modular monolith. Five bounded contexts share one Postgres database
-and nothing else: a schema each, a `DbContext` each, and no module reading another's tables.
-It runs as two hosts, an HTTP API and a background worker, orchestrated by Aspire locally and
-published as a Docker Compose topology.
+The repository holds the whole system:
+
+- **A .NET 10 backend**, built as a modular monolith. Five bounded contexts share one Postgres
+  database and nothing else: a schema each, a `DbContext` each, and no module reading another's
+  tables. It runs as an HTTP API and a background worker.
+- **A Next.js web client**, which keeps the API tokens on its server and gives the browser only a
+  session cookie. Its API types are generated from the contract the backend publishes.
+
+Aspire starts everything locally with one command. Both halves are feature-complete and run on a
+developer's machine; [nothing is deployed yet](#deployment).
 
 ---
 
@@ -19,6 +25,7 @@ published as a Docker Compose topology.
 
 - [The product](#the-product)
 - [Architecture](#architecture)
+- [The web client](#the-web-client)
 - [Repository layout](#repository-layout)
 - [Stack](#stack)
 - [API surface](#api-surface)
@@ -37,25 +44,25 @@ published as a Docker Compose topology.
 
 ### The pipeline
 
-An application sits in exactly one stage. The first four are **active** and ordered; the last
-four are **terminal** outcomes with no order among themselves.
+An application sits in exactly one stage. Four stages are **active** and ordered. The other four
+are **terminal**: outcomes, with no order among themselves.
 
 ```
-Applied → Screening → Interview → Offer     ┐
-                                            ├→ Accepted | Rejected | Withdrawn | Ghosted
-        (skips forward are allowed)         ┘
+Active     Applied → Screening → Interview → Offer
+Terminal   Accepted | Rejected | Withdrawn | Ghosted
 ```
 
 A move is a `POST /applications/{id}/transition` rather than a patch of a stage field, and the
-aggregate validates it against the state machine. Four kinds of legal move are distinguished
-and logged as such:
+aggregate checks it against the state machine. There are five kinds of legal move, and the
+activity log records which one happened:
 
 | Kind | Move |
 | --- | --- |
-| **advance** | To a strictly later active stage. |
-| **terminal** | To an outcome. |
-| **reopen** | A closed application brought back to life. |
-| **reclassify** | One outcome corrected to another, for the ghost that finally sends the rejection. |
+| **Advance** | To any later active stage. Skipping stages is allowed. |
+| **Step back** | To any earlier active stage, for a move made by mistake. |
+| **Terminal** | From an active stage to an outcome. Accepted is reachable from Offer only. |
+| **Reopen** | From an outcome back to any active stage. |
+| **Reclassify** | From one outcome to another, for the ghost that finally sends a rejection. Never to Accepted. |
 
 Anything else is a `422`.
 
@@ -63,112 +70,218 @@ Anything else is a `422`.
 
 | | |
 | --- | --- |
-| **Applications** | Role, company, compensation (amount and currency), location, work mode, posting URL, source, application deadline, applied date, CV and cover-letter labels. Every one is a first-class column, so every one filters, sorts and charts. |
-| **Companies** | Created inline when you file an application, or picked from a type-ahead over the ones you already have. |
-| **Contacts** | People at a company, with a role, reachable from the applications they relate to. |
-| **Interviews** | Rounds with a scheduled instant, attached to an application. |
-| **Activity** | Notes you write, plus an automatic log of every stage change, merged into one timeline per application. |
-| **Custom fields** | Fields you define: text, number, date, checkbox, single-select, multi-select, URL. Answers filter and sort, and the chartable types chart. |
-| **Campaigns** | Separate searches with separate figures. Every account gets one; more than one is a Pro capability. |
-| **Analytics** | An overview, an insights breakdown, per-custom-field charts, and a weekly application goal. |
-| **Reminders** | Interview alerts (the morning before, an hour before), application-deadline alerts (three days before, the morning of), offer-decision alerts (three days before, the day before, the morning of), and the Pro follow-up rule for an application that has sat in Applied for *n* days with no answer. |
+| **Applications** | Role, company, compensation (amount and currency), location, work mode, posting URL, source, applied date, application and offer-decision deadlines, CV and cover-letter labels. Lists filter by stage, campaign and custom field, and sort by applied date, deadline or custom field. |
+| **Companies** | Created as you file an application, or chosen from the ones you already have. |
+| **Contacts** | People, with a role, linked to a company, an application or both. |
+| **Interviews** | Rounds on an application, each with a type, a format, a scheduled time and an outcome. |
+| **Activity** | Your notes and an automatic log of every stage change, in one timeline per application. |
+| **Custom fields** | Fields you define: text, number, date, checkbox, single-select, multi-select, URL. Number, date and select fields can be charted. |
+| **Campaigns** | Separate searches with separate figures. Every account starts with one. |
+| **Analytics** | A pipeline overview, then a funnel, response rates, time in stage, a weekly trend, breakdowns by source and work mode, custom-field charts, and a weekly goal. |
+| **Reminders** | For an interview: the morning before and an hour before. For an application deadline: three days before and that morning. For an offer decision: three days before, the day before and that morning. Optionally, a follow-up for an application still in Applied after the number of days you choose. |
 
 ### Free and Pro
 
-Freemium, no ads. Free covers core tracking and is generous about it. Pro is a **one-time
-unlock** over five named capabilities: `CustomFields`, `FullAnalytics`, `FollowUpRules`,
-`MultipleCampaigns`, `Export`. The payment provider is mocked behind an `IBillingProvider`
-seam and no real money moves. Billing is here to demonstrate the seam; there are no plans to
-commercialize this app.
+Freemium, no ads. Free covers unlimited applications with their contacts, interviews, notes and
+reminders, and the pipeline overview. Pro is a **one-time unlock** of five capabilities:
 
-Entitlements are named for the feature rather than the tier. They resolve as server-side
-authorization policies (`Feature:*`) through a Billing contract, and each handler re-checks its
-own as defence in depth.
+| Entitlement | Unlocks |
+| --- | --- |
+| `CustomFields` | Defining custom fields and answering them. |
+| `FullAnalytics` | Everything in analytics beyond the overview, including the weekly goal. |
+| `FollowUpRules` | Automatic follow-up reminders. |
+| `MultipleCampaigns` | More than one campaign. |
+| `Export` | Downloading the whole account as one JSON file. |
 
-They gate **acquisition, not possession**. An entitlement guards the act that creates or grows
-what it pays for. It never guards reading data the account already holds, and never the
-operations that reduce or maintain it. An account whose Pro lapses can still read, rename,
-archive and delete everything it recorded. Account deletion and data erasure are free and
-always available.
+Payment is mocked behind an `IBillingProvider` interface and no real money moves. Billing is here
+to demonstrate the design; there are no plans to commercialize the app.
+
+Entitlements are named for the feature rather than the tier. The server checks them twice, once as
+a `Feature:*` authorization policy on the endpoint and again inside the handler.
+
+They gate creating things, not getting at what is already there. An account without Pro can still
+read the custom fields and answers it holds, rename or delete its campaigns, and clear a goal or a
+follow-up rule. Deleting an account, and all its data with it, is free on every plan.
 
 ---
 
 ## Architecture
 
-**One module = one bounded context = one Postgres schema = one `DbContext`.** No module reads
-another module's tables; there are no cross-schema queries and no joins across a boundary.
-Everything synchronous crosses through a module's `Contracts` assembly, where the
-implementations are `internal`. Everything asynchronous crosses as an event.
+```
+Browser ──session cookie──▶ Jobspect.Web ──bearer token──▶ Jobspect.Api ──▶ PostgreSQL
+                                 │                              │               ▲
+                                 └────────▶  Redis  ◀───────────┘               │
+                                                                         Jobspect.Worker
+```
+
+### Modules
+
+**One module = one bounded context = one Postgres schema = one `DbContext`.** No query or join
+crosses a schema. A module's implementation is `internal`; other modules see only its `Contracts`
+assembly, or the events it publishes.
 
 | Module | Schema | Owns |
 | --- | --- | --- |
-| **Identity** | `identity` | Accounts, credentials, the refresh-token store, timezone, account export and erasure. |
+| **Identity** | `identity` | Accounts, credentials, refresh tokens, timezone, account export and erasure. |
 | **Applications** | `applications` | The core aggregate and its pipeline, plus campaigns, companies, contacts, interviews, activity and custom fields. |
-| **Analytics** | `analytics` | A read model built from Applications' events. Consumer only. |
-| **Notifications** | `notifications` | The reminder engine: arming, sweeping, retracting, the feed, the follow-up rule. Consumer only. |
+| **Analytics** | `analytics` | A read model built from Applications' events. |
+| **Notifications** | `notifications` | The reminder engine, the reminder feed and the follow-up rule. |
 | **Billing** | `billing` | Plans and entitlements, the `Feature:*` policies, the mocked provider. |
 
-Inside a module the unit of work is a **vertical slice**: one folder per feature holding the
+Inside a module, code is organised in **vertical slices**: one folder per feature holding the
 endpoint, its request and response, the handler and the validator. There is no MediatR and no
-AutoMapper. Handlers are plain DI-registered types, and mapping is hand-written extension
-methods.
+AutoMapper. Handlers are plain DI-registered classes, and mapping is hand-written.
 
 ### How modules talk
 
-Nothing calls Analytics or Notifications; both consume. Applications publishes integration
-events through a **transactional outbox**: written in the same transaction as the state change,
-dispatched afterwards, marked processed once every handler has succeeded, retried with backoff
-otherwise. Events whose loss costs nothing take the in-process path instead. Which path an
-event took is invisible to its handlers.
+**By event, where nothing has to wait for the answer.** Applications never calls Analytics or
+Notifications; they consume what it publishes. Events go through a **transactional outbox**: each
+is written in the same transaction as the change it describes, dispatched afterwards, and marked
+processed only once every handler has succeeded. A failure is retried with backoff. An event that
+is safe to lose skips the outbox and is dispatched in process.
 
-Delivery is **at-least-once and unordered**. Events therefore state whole facts rather than
-deltas, so a stage change carries both ends of the move. Consumers dedupe on the event's own
-id, and per-aggregate state resolves conflicts on the domain instant the publisher stamped
-rather than on arrival order.
+Delivery is **at-least-once and unordered**, so events state whole facts rather than deltas: a
+stage change names both the stage it left and the stage it reached. Consumers apply an event by
+when it happened, not when it arrived, so a late or repeated one cannot overwrite newer state.
 
-Three synchronous reads cross a boundary, all narrow and all through `Contracts`: Billing's
-entitlement query, Identity's profile query (the worker reads a timezone and nothing else),
-and Applications' custom-field bucket query, which returns *aggregates* so that no individual
-answer leaves the module.
+**By a narrow query, where something does.** Apart from the identity of the caller, three
+synchronous reads cross a module boundary:
 
-### Hosts
+- whether an account holds an entitlement, from Billing;
+- an account's timezone, from Identity;
+- the figures behind a custom-field chart, from Applications. It returns aggregates, so no
+  individual answer leaves the module.
 
-| Host | Role |
+### Services
+
+| Project | Role |
 | --- | --- |
-| `Jobspect.Api` | The HTTP surface. Composes all five modules, owns the cross-cutting middleware, runs the outbox dispatcher, issues and validates tokens. |
-| `Jobspect.Worker` | Background work. Runs the Quartz schedule that fires reminders. No HTTP surface and no dispatcher: one table, one writer, one reader. |
-| `Jobspect.MigrationService` | A one-shot that applies every module's migrations and exits. Both hosts wait for it, so neither can start against a database a migration behind. Nothing migrates on startup. |
-| `Jobspect.AppHost` | Aspire orchestration for the dev loop, and the source of the published Compose topology. |
+| `Jobspect.Web` | The Next.js web client and its server. The only service a browser talks to. |
+| `Jobspect.Api` | The HTTP API. Hosts all five modules, issues and validates tokens, dispatches the outbox. |
+| `Jobspect.Worker` | Runs the Quartz schedule that fires reminders and looks for overdue follow-ups. It serves no HTTP. |
+| `Jobspect.MigrationService` | Applies every module's migrations, then exits. The API and the worker wait for it to succeed. |
+| `Jobspect.AppHost` | Aspire orchestration: starts all of the above for development and renders the Docker Compose topology. |
 
 ### The boundaries are tested
 
-An ArchUnitNET suite asserts the rules above on every CI run: module implementations stay
-internal, no module references another module's implementation assembly, no `DbContext` reaches
-outside its schema, the banned libraries stay banned. A change that cannot pass it needs a
-different design, not a relaxed rule.
+An ArchUnitNET suite runs in CI and fails the build when:
+
+- a module depends on another module's implementation, or on a host;
+- a `Contracts` assembly depends on any implementation;
+- a module's `DbContext` is reachable from outside it;
+- anything but Notifications refers to the scheduler;
+- the shared kernel depends on anything else in the solution.
+
+A change that cannot pass needs a different design, not a relaxed rule.
+
+---
+
+## The web client
+
+`src/Jobspect.Web` is a Next.js App Router application, and it covers the whole product. Two things
+the API offers have no control on screen yet: signing out of every device at once, and picking a
+company from the ones already recorded. Companies are typed by name instead.
+
+| Screen | What it does |
+| --- | --- |
+| **Board** | The four active stages as columns. Drag a card to move it, forwards or back, or do the same from the keyboard. Closing an application is a separate drop zone that asks for the outcome. |
+| **Applications** | A dense table, or cards on a phone. Filters and sorting live in the URL, so a view can be bookmarked. |
+| **Application** | Everything about one application: its details, interviews, contacts, custom fields and timeline, with every legal move in a menu. |
+| **Analytics** | The overview, funnel, rates, timing, trend and breakdowns, custom-field charts and the weekly goal. |
+| **Reminders** | The feed, with an unread count in the navigation. |
+| **Settings** | Timezone, theme, plan, custom fields, campaigns, follow-ups, data export and account deletion. |
+
+A campaign switcher in the header scopes the board, the list and the figures. `Ctrl+K` or `Cmd+K`
+opens a command palette from any signed-in screen. Signed-out visitors get a landing page, sign-in
+and registration.
+
+### The browser never holds a token
+
+The Next.js server sits between the browser and the API. Signing in stores the access and refresh
+tokens in Redis and gives the browser an HttpOnly, `Secure`, `SameSite=Lax` cookie holding a random
+session id. Redis stores only a hash of that id, so a dump of it cannot be replayed as cookies.
+
+Refresh needs care, because the API treats a reused refresh token as theft and revokes every token
+descended from the same sign-in. Two tabs refreshing at once would sign the user out. So a refresh
+takes a lock in Redis: one request exchanges the token, and the others wait for its result.
+
+### Reads and writes
+
+- **Server Components read.** Pages call the API during the server render. Only a few parts fetch
+  from the browser, through the Next.js server: "load more" on long lists, and the unread count.
+- **Server Actions write.** An action returns what the screen needs to show the result, so there is
+  no second request that could fail and leave the page out of date.
+- **An edit sends the whole record.** The API's `PUT` replaces rather than patches, so each form
+  starts from the stored record and one function builds the complete request.
+- **Creating twice is prevented.** The browser generates an idempotency key for each submission and
+  reuses it on a retry, so a double click or a dropped connection makes one application, not two.
+
+### Types follow the contract
+
+`openapi-typescript` generates types from `docs/openapi/openapi.yaml`, and `openapi-fetch` makes the
+calls. CI regenerates the types and fails if they differ from the committed ones, so a backend
+change that breaks the client shows up in the same pull request. Generated types stay inside
+`src/server/api`; screens work with view models.
+
+ESLint enforces that and four other boundaries: features import each other only through their index
+files, the design system imports neither features nor server code, every server module is marked
+`server-only`, and the route folder holds only routes.
+
+### When something is missing
+
+- **Absent is not zero.** An account with no response rate yet is told so, not shown 0%.
+- **Failures stay local.** A panel that cannot load says so and the rest of the page still works. A
+  board column that failed never looks like an empty one.
+- **Times are shown in the account's timezone**, not the browser's, so they agree with the
+  reminders.
+
+### Accessibility and design
+
+The target is WCAG 2.2 AA. axe checks the screens in CI, and a separate test measures the contrast
+of the colour tokens in both themes. The board works without a pointer, every chart has a table
+beside it, and touch targets grow to 44px on touch screens. Dark is the default theme and light is a
+setting.
+
+Components are shadcn/ui on Base UI, copied into `src/ui` and owned here. Tailwind's default palette
+is removed, so a colour outside the design tokens has no effect.
+
+### Security headers and telemetry
+
+Pages carry a Content-Security-Policy with a fresh nonce per request and, in production, no
+`unsafe-inline`. Traces start at the Next.js server and continue through the API to its database
+queries. Every span passes an allowlist before it is sent. Page addresses, query strings, record ids
+and error messages are left out, because any of them could say who somebody applied to.
 
 ---
 
 ## Repository layout
 
 ```
-Jobspect.AppHost/              Aspire orchestration + Compose publish target
+Jobspect.AppHost/              Aspire orchestration and Compose publishing
 docs/
-  adr/                         Architecture decision records (see index below)
+  adr/                         Backend decision records
   openapi/openapi.yaml         The committed API contract
 src/
   Jobspect.Api/                HTTP host: composition root and cross-cutting middleware
   Jobspect.Worker/             Background host: the reminder schedule
   Jobspect.MigrationService/   One-shot migration runner
   Jobspect.Infrastructure/     Event bus, outbox, shared persistence helpers
-  Jobspect.SharedKernel/       Event abstractions, cursor + paged envelope
+  Jobspect.SharedKernel/       Ids, results, money, event abstractions, paging
   Jobspect.ServiceDefaults/    OpenTelemetry, health checks, resilience, discovery
   Modules/<Module>/
     Jobspect.Modules.<Module>/           Domain, Features (vertical slices), Persistence
-    Jobspect.Modules.<Module>.Contracts/ The only surface other modules may reference
+    Jobspect.Modules.<Module>.Contracts/ The only part other modules may reference
+  Jobspect.Web/                The Next.js web client
+    src/app/                   Routes, and nothing else
+    src/features/              One folder per feature: components, queries, actions
+    src/server/                API client, sessions, telemetry. Never reaches the browser
+    src/ui/, src/styles/       Design system and tokens
+    src/lib/                   Dates, money, enums and other shared helpers
+    test/, e2e/                Vitest and Playwright suites
+    docs/adr/                  Web client decision records
 tests/
   Jobspect.ArchitectureTests/  The boundary rules, executable
-  Jobspect.IntegrationTests/   Real Postgres + Redis via Testcontainers
+  Jobspect.IntegrationTests/   The real API against real Postgres and Redis
   Jobspect.Modules.*.Tests/    Per-module unit tests
   Jobspect.Infrastructure.Tests/, Jobspect.SharedKernel.Tests/
 ```
@@ -177,38 +290,54 @@ tests/
 
 ## Stack
 
+### Backend
+
 | | |
 | --- | --- |
-| **Runtime** | .NET 10 (`net10.0`), C# 14. SDK pinned in `global.json`. |
-| **Web** | ASP.NET Core 10 Minimal APIs, no controllers. `TypedResults` unions, built-in validation, URL-segment versioning, OpenAPI 3.1. |
-| **Data** | EF Core 10 + Npgsql 10 over PostgreSQL 18. UUIDv7 keys generated DB-side; snake_case columns via `EFCore.NamingConventions`. |
-| **Cache** | Redis (Valkey-compatible) via StackExchange.Redis. It backs the idempotency replay cache and the Data Protection key ring today; Streams back the push-delivery queue once that channel arrives. |
-| **Background** | Quartz.NET with a persistent ADO job store on PostgreSQL. |
-| **Orchestration** | Aspire 13 AppHost. `aspire publish` renders Docker Compose from the graph on demand, not into the repository. |
-| **Observability** | OpenTelemetry over OTLP; the Aspire dashboard locally and in the published topology. |
-| **Testing** | xUnit v3, Shouldly, ArchUnitNET, Testcontainers. Never the EF in-memory provider. |
+| **Runtime** | .NET 10, C# 14. SDK pinned in `global.json`. |
+| **Web** | ASP.NET Core 10 Minimal APIs, no controllers. `TypedResults` unions, URL-segment versioning, OpenAPI 3.1. |
+| **Data** | EF Core 10 and Npgsql 10 over PostgreSQL 18. UUIDv7 keys; snake_case columns via `EFCore.NamingConventions`. |
+| **Redis** | StackExchange.Redis. Holds the idempotency replay cache and the Data Protection key ring. |
+| **Background** | Quartz.NET with a persistent job store in PostgreSQL. |
+| **Orchestration** | Aspire 13, for development and for rendering Docker Compose. |
+| **Observability** | OpenTelemetry over OTLP, viewed in the Aspire dashboard. |
+| **Testing** | xUnit v3, Shouldly, ArchUnitNET, Testcontainers. |
 
-Licensing stance: **MIT and first-party only**.
+### Web client
 
-The build has been strict since the first commit: nullable enabled, `TreatWarningsAsErrors`,
-analyzers at `latest`, code style enforced in the build. That makes `CA1848` an error, which is
-why every log call is a source-generated `[LoggerMessage]` partial method.
+| | |
+| --- | --- |
+| **Framework** | Next.js 16.3 (App Router), React 19.2, TypeScript, Node 24. |
+| **API** | `openapi-typescript` and `openapi-fetch`. |
+| **Sessions** | Redis, through `ioredis`. |
+| **State and forms** | TanStack Query for long lists and polling, `nuqs` for URL state, React Hook Form with Zod 4. |
+| **Interface** | Tailwind CSS 4, shadcn/ui on Base UI, Lucide icons, the Geist typeface, dnd-kit, Recharts. |
+| **Observability** | OpenTelemetry through `@vercel/otel`. |
+| **Testing** | Vitest, Testing Library, MSW, Playwright, axe. |
+
+Dependencies are limited to permissive licences such as MIT and Apache 2.0. In the web client CI
+enforces it: anything else fails the build unless `scripts/check-licences.mjs` names it with a
+reason.
+
+The backend build has been strict since the first commit: nullable enabled, warnings as errors,
+analyzers at `latest`, code style enforced. That makes `CA1848` an error, which is why every log
+call is a source-generated `[LoggerMessage]` method.
 
 ---
 
 ## API surface
 
 Every route is versioned (`/api/v1/…`) and scoped to the calling account. **A resource owned by
-another user is reported as absent rather than forbidden.** The ownership check lives inside the
-query, so `404` is the honest answer and a `403` would confirm the row exists. Every error is
-RFC 9457 ProblemDetails; stack traces and EF exceptions never leave the host.
+another user is reported as absent, not forbidden**: the ownership check is part of the query, and
+a `403` would confirm that the row exists. Every error is RFC 9457 ProblemDetails; stack traces and
+EF exceptions never leave the host.
 
 | Resource | Endpoints |
 | --- | --- |
 | Identity | `POST /identity/register`, `/login`, `/refresh`, `/logout`, `/logout-all` |
 | Account | `GET`/`PUT`/`DELETE /account`, `GET /account/export` |
 | Billing | `GET /billing/plan`, `POST /billing/purchase` |
-| Applications | `GET`/`POST /applications`, `GET`/`PUT /applications/{id}`, `POST /applications/{id}/transition` |
+| Applications | `GET`/`POST /applications`, `GET`/`PUT`/`DELETE /applications/{id}`, `POST /applications/{id}/transition` |
 | Companies | `GET /companies` (type-ahead) |
 | Contacts | `GET`/`POST /contacts`, `GET`/`PUT /contacts/{id}` |
 | Interviews | `GET`/`POST /applications/{applicationId}/interviews`, `GET`/`PUT /…/interviews/{interviewId}` |
@@ -220,73 +349,70 @@ RFC 9457 ProblemDetails; stack traces and EF exceptions never leave the host.
 
 ### The contract
 
-`docs/openapi/openapi.yaml` is tracked, and it is generated rather than written: the integration
-suite boots the real host and writes what that host serves. A test then holds the two together,
-so a contract change arrives as a visible diff in a pull request and a forgotten regeneration
-turns the build red. Regenerate deliberately:
+`docs/openapi/openapi.yaml` is generated, not written by hand: the integration suite boots the real
+API and saves what it serves. A test fails if the committed file and the running API disagree, so a
+contract change always shows up as a diff in the pull request. To regenerate it:
 
 ```bash
 JOBSPECT_WRITE_OPENAPI=1 dotnet test tests/Jobspect.IntegrationTests
 ```
 
-In Development the document is also served live at `/openapi/v1.json` and `/openapi/v1.yaml`,
-with a reference UI at **`/scalar`** that drives the real API. Neither is mapped outside
-Development. The document describes whatever the host maps, including developer-only shortcuts,
-so there is no environment where an unauthenticated caller can read it.
+```powershell
+$env:JOBSPECT_WRITE_OPENAPI = '1'; dotnet test tests/Jobspect.IntegrationTests; Remove-Item Env:JOBSPECT_WRITE_OPENAPI
+```
 
-Numbers are strict. Unlike the ASP.NET Core web defaults, a quoted number in a JSON body is
-refused. That keeps one type per field in the contract instead of widening every integer to
-"integer or string" and propagating the widening into every generated client.
+Then run `pnpm api:generate` in `src/Jobspect.Web` to bring the client's types into line.
+
+In Development the API also serves the document at `/openapi/v1.json` and `/openapi/v1.yaml`, with a
+reference UI at **`/scalar`** that calls the real API. Neither exists in other environments, because
+the document describes everything the host maps, developer shortcuts included.
+
+Numbers are strict: unlike the ASP.NET Core default, a quoted number in a JSON body is refused.
+Accepting both would turn every integer in the contract, and in every generated client, into
+"integer or string".
 
 ---
 
 ## Cross-cutting behaviour
 
+This section covers the backend. The web client's equivalents are [described above](#the-web-client).
+
 **Authentication.** ASP.NET Core Identity supplies the user store and password hashing; the API
-issues its own tokens. The access token is a short-lived JWT signed with **ES256**, so any
-future service validates it with the public key alone. It carries no PII: an opaque subject, a
-token version, minimal scopes. The refresh token is an opaque 256-bit value stored hashed, one
-row per device, rotated on every use; presenting a retired token revokes its whole family.
-Per-device logout deletes a row, and global logout bumps the token version. A password needs
-eight characters with upper, lower, digit and special.
+issues its own tokens. The access token is a ten-minute JWT signed with **ES256**, so another
+service could validate it with the public key alone. It carries an opaque user id and a token
+version, and no personal data. The refresh token is an opaque 256-bit value, stored hashed and
+replaced on every use; presenting one that was already replaced revokes the whole chain. Logging out
+deletes the device's token, and logging out everywhere invalidates every token the account has.
 
-**Entitlements.** `Feature:*` authorization policies resolve through Billing's contract, and the
-handler re-checks. Nothing here is trusted from the client.
+**Idempotency.** Any authenticated `POST` honours an `Idempotency-Key` header, backed by a per-user
+replay cache in Redis. The key is claimed atomically, so two simultaneous requests cannot both
+proceed. It is tied to the method, path and body, so reusing it for a *different* request is refused
+rather than answered with the first one's result. `PUT` and `DELETE` are idempotent already and take
+no key. If Redis is unreachable the request fails rather than running without the guarantee it asked
+for.
 
-**Idempotency.** Any authenticated `POST` honours an `Idempotency-Key` header backed by a
-per-caller replay cache in Redis. The key is claimed atomically, so two simultaneous requests
-cannot both proceed. The record carries a fingerprint of method, path and body, so a key reused
-for a *different* request is refused rather than answered with the first one's result. `PUT` and
-`DELETE` are idempotent by construction and take no key. If Redis is unreachable the request
-fails rather than running without the guarantee it asked for.
+**Pagination.** Every paged list uses keyset cursors in one shared envelope. Each list sorts by its
+natural key and then by id, so nothing repeats or vanishes at a page edge. A cursor is opaque, and
+one taken from a different list or sort order is refused. There is no total count, by design.
 
-**Pagination.** Keyset cursors under one envelope shared by every paged list. Each list sorts by
-its natural key and then by id, so nothing repeats or vanishes at a page edge. The cursor is
-opaque by contract, validated against the list it is used on, and backed by a composite index on
-exactly the path it walks.
+**Reminders.** Each reminder is a row holding the UTC instant it is due, computed from the owner's
+IANA timezone. Changing a date or closing an application withdraws the reminders that no longer
+apply, and an event arriving late or twice cannot bring one back. A database constraint, rather than
+a check that could race, stops the same reminder being delivered twice.
 
-**Reminders.** A reminder row is one *armed instant*, computed in UTC from the owner's stored
-IANA timezone. The date-bearing events drive arming and retraction, and every row carries the
-occurrence time of the event that decided it, so a redelivered or out-of-order event cannot
-resurrect a reminder for a round that has moved or an application that has closed. Handlers are
-idempotent, and a database constraint refuses the second delivery rather than a check that might
-race.
+**Edge hardening.** Responses carry strict security headers (`default-src 'none'`, relaxed only for
+the Development reference page) and no `Server` banner. CORS refuses every origin not listed, and
+none needs to be, since browsers talk to the web client instead. Rate limits are per IP address and
+apply before authentication, with a tighter limit on the identity routes.
 
-**Edge hardening.** Forwarded headers come first in the pipeline, so everything downstream sees
-the real client address. Strict security headers (`default-src 'none'`, with a single scoped
-exception for the dev-only reference page), an exact-origin CORS allowlist, the Data Protection
-key ring in Redis, no `Server` banner. Per-IP rate limits apply *before* authentication, with a
-stricter fixed window on the auth surface, so a throttled request never pays for a token
-validation.
+**Privacy.** Tokens and request bodies stay out of the logs, since bodies carry users' own notes. In
+an account export, each module contributes the data it owns. Erasure is recorded in the outbox in the
+same transaction that accepts it and retried until every module has finished, so a crash midway does
+not leave data behind.
 
-**Privacy.** Tokens and raw request bodies stay out of the logs, since bodies carry users'
-free-text notes. Account export gathers every module's data through that module's own contract.
-Erasure is recorded in an outbox in the same transaction that accepts it and delivered until
-every module has confirmed, so it survives a crash midway.
-
-**Observability and health.** OpenTelemetry traces, metrics and logs over OTLP from both hosts.
-`/health/ready` and `/health/live` on the API, mapped in every environment for the proxy and the
-orchestrator, answering with a bare status and no check detail.
+**Observability and health.** The API and the worker export traces, metrics and logs over OTLP, with
+database queries included in each request's trace. The API and the web client both answer
+`/health/ready` and `/health/live` with a bare status and no detail.
 
 ---
 
@@ -294,43 +420,36 @@ orchestrator, answering with a bare status and no check detail.
 
 ### Prerequisites
 
-- **.NET 10 SDK**, `10.0.301` or the latest patch of that band (pinned in `global.json`).
-- **Docker.** Aspire provisions Postgres and Redis as containers, and the integration tests need
-  a running daemon.
-- The **Aspire CLI**, if you prefer `aspire run` to `dotnet run`.
+- **.NET 10 SDK**, `10.0.400` or a later patch of that band (pinned in `global.json`).
+- **Node.js 24** or later, and **pnpm 11**, for the web client.
+- **Docker.** Aspire runs Postgres and Redis as containers, and so do the integration tests.
+- **OpenSSL**, to create the local keys below. On Windows, Git Bash includes it.
+- The **Aspire CLI**, only if you prefer `aspire run` or want to publish.
 
-### 1. Provide the token signing keypair
+### 1. Create the local secrets
 
-The API signs and validates access tokens with an ES256 (P-256) keypair. It is an input to a
-deployment, never a build artefact and never committed. The AppHost declares both halves as
-secret parameters, which resolve locally from the AppHost's own user-secrets store.
+The system needs an ES256 key pair, which the API signs access tokens with, and a random key that
+Next.js encrypts Server Action data with. The AppHost declares all three values as secret parameters
+and reads them from its own user-secrets store, so none of them lands in a tracked file.
 
-Mint a pair:
+From the repository root, using Git Bash on Windows:
 
 ```bash
+export MSYS_NO_PATHCONV=1   # stops Git Bash rewriting a key that starts with "/"; harmless elsewhere
+
 openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out jwt.key
 openssl ec -in jwt.key -pubout -out jwt.pub
-```
 
-Store it, from the repository root:
-
-```bash
 dotnet user-secrets --project Jobspect.AppHost set "Parameters:identity-jwt-private-key" "$(cat jwt.key)"
 dotnet user-secrets --project Jobspect.AppHost set "Parameters:identity-jwt-public-key"  "$(cat jwt.pub)"
+dotnet user-secrets --project Jobspect.AppHost set "Parameters:web-server-actions-encryption-key" "$(openssl rand -base64 32)"
+
 rm jwt.key jwt.pub
 ```
 
-The same thing in PowerShell, where the multi-line value needs reading as one string:
-
-```powershell
-dotnet user-secrets --project Jobspect.AppHost set "Parameters:identity-jwt-private-key" (Get-Content jwt.key -Raw)
-dotnet user-secrets --project Jobspect.AppHost set "Parameters:identity-jwt-public-key"  (Get-Content jwt.pub -Raw)
-Remove-Item jwt.key, jwt.pub
-```
-
-Use one pair per environment. A pair reused from another deployment would let that deployment's
-tokens authenticate here. Rotating the pair invalidates every access token in circulation but no
-refresh token, so clients recover on their next rotation without being logged out.
+Use a separate key pair for every environment, or one environment's tokens will be accepted by
+another. Replacing the pair invalidates access tokens but not refresh tokens, so signed-in users
+recover on their next refresh.
 
 ### 2. Run it
 
@@ -338,34 +457,39 @@ refresh token, so clients recover on their next rotation without being logged ou
 dotnet run --project Jobspect.AppHost
 ```
 
-Aspire starts Postgres (with a data volume, so your dev data survives a restart) and Redis, runs
-the migration service to completion, then launches the API and the worker. It generates the
-Postgres and Redis credentials and persists them to the AppHost user-secrets store, so nothing
-lands in a tracked file.
+Aspire starts Postgres and Redis, applies the migrations, then starts the API, the worker and the
+web client, installing the client's packages first. It generates the Postgres and Redis passwords
+and keeps them in the same user-secrets store.
 
 | | |
 | --- | --- |
+| Web client | `http://localhost:3000` |
+| API | `https://localhost:7065` and `http://localhost:5001` |
+| API reference | `https://localhost:7065/scalar` |
 | Aspire dashboard | printed on startup |
-| API | `https://localhost:7065` (and `http://localhost:5001`) |
-| Reference UI | `https://localhost:7065/scalar` |
-| Contract | `/openapi/v1.yaml`, `/openapi/v1.json` |
 
-Register through `/api/v1/identity/register`, then exercise anything from the reference UI. In
-Development, `POST /api/v1/billing/dev/grant-pro` unlocks the Pro capabilities without a
-purchase. It is mapped in Development only, which is what keeps it out of production entirely.
+Open the web client and create an account. To try the Pro features, unlock them under
+**Settings → Plan**; no payment is taken. When working against the API alone,
+`POST /api/v1/billing/dev/grant-pro` does the same and exists in Development only.
+
+The Postgres and Redis containers keep running after you stop the AppHost, and the next run reuses
+them. Development data lives in a Docker volume.
 
 ---
 
 ## Development
 
+### Backend
+
+From the repository root:
+
 ```bash
 dotnet build                                # analyzers run here; warnings are errors
-dotnet format                               # style is enforced, not suggested
-dotnet format --verify-no-changes           # what CI checks
-dotnet test                                 # unit + integration + architecture (Docker required)
+dotnet format                               # fix formatting
+dotnet test                                 # unit, integration and architecture tests (needs Docker)
 ```
 
-Adding a migration, where each module owns its own inside its own schema:
+Each module owns its migrations, inside its own schema:
 
 ```bash
 dotnet ef migrations add <Name> \
@@ -374,15 +498,38 @@ dotnet ef migrations add <Name> \
   -o Persistence/Migrations
 ```
 
-The migration service applies them at deploy time. Nothing calls `Database.Migrate()` on
-startup, because two instances racing to alter one schema is the failure that shape exists to
-prevent.
+The migration service applies them. The hosts never migrate on startup, because two instances racing
+to alter one schema would break a deployment.
+
+### Web client
+
+From `src/Jobspect.Web`:
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm lint                                   # includes the import boundaries
+pnpm format                                 # fix formatting
+pnpm test                                   # unit tests
+pnpm api:generate                           # regenerate types after a contract change
+
+pnpm exec playwright install chromium       # once
+pnpm test:e2e                               # public pages, theme and accessibility
+pnpm test:e2e:auth                          # signed-in screens (needs Docker)
+```
+
+Run the client through the AppHost rather than with `pnpm dev`, which lacks the API address and the
+Redis connection string the AppHost supplies.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`: restore, build in
-Release, `dotnet format --verify-no-changes`, then the full test suite against real containers. A
-failing test fails the gate. Coverage is information, not a gate.
+`.github/workflows/ci.yml` runs two parallel jobs on every pull request and every push to `main`:
+
+- **build** restores, builds in Release, verifies formatting and runs the full .NET test suite
+  against real containers.
+- **web** type-checks, lints, verifies formatting and dependency licences, runs the unit tests,
+  checks the generated types against the contract, and runs both Playwright suites against a
+  production build.
 
 ---
 
@@ -390,46 +537,60 @@ failing test fails the gate. Coverage is information, not a gate.
 
 | Suite | What it covers |
 | --- | --- |
-| `Jobspect.Modules.*.Tests` | Domain and handler logic per module. The pipeline state machine is covered exhaustively: every legal and illegal transition, including the "Applied → terminal" jump people make in practice. |
-| `Jobspect.IntegrationTests` | The real host against real PostgreSQL and Redis through Testcontainers, including the contract gate and the event-dispatch recovery paths. |
-| `Jobspect.ArchitectureTests` | The boundary rules, as executable assertions. |
-| `Jobspect.Infrastructure.Tests`, `Jobspect.SharedKernel.Tests` | The outbox, the event bus, the cursor codec. |
+| `Jobspect.Modules.*.Tests` | Domain and handler logic per module. The pipeline is covered exhaustively: every pair of stages, legal or not. |
+| `Jobspect.IntegrationTests` | The real API against real PostgreSQL and Redis through Testcontainers, never EF's in-memory provider. Includes the contract check and recovery from failed event delivery. |
+| `Jobspect.ArchitectureTests` | The module boundaries, as executable rules. |
+| `Jobspect.Infrastructure.Tests`, `Jobspect.SharedKernel.Tests` | The event bus, outbox event registration, paging cursors, local dates. |
+| `Jobspect.Web/test` | The client's logic: session refresh, request building, date and money handling, board moves, error mapping. |
+| `Jobspect.Web/e2e` | A browser against the production build. The public suite covers security headers, colour contrast and accessibility. The signed-in suite drives every screen with a real Redis and a stand-in API typed from the contract. |
 
-No test makes a live external call. The push provider is a fake, and the billing provider is
-mocked by design.
+No test calls an external service. No automated test yet runs the web client against the real API;
+the shared contract is what holds the two together.
 
 ---
 
 ## Deployment
 
-The published artefacts are containers. `aspire publish` renders the AppHost graph into
-`Jobspect.AppHost/aspire-output/`: the dashboard, Postgres, Redis, the migration one-shot, the
-API and the worker, wired together with the migration as a completion gate on both hosts.
+**Nothing is deployed yet.** The system has only run locally, and the topology below has been
+generated but not started. The web image is known to be unfinished: the Dockerfile Aspire writes for
+it copies a `public/` folder the project does not have, and it does not pass the Server Actions key
+to `next build`, which is when Next.js needs it.
 
-**The topology is generated, not committed.** `AppHost.cs` is the source of truth and the output
-directory is git-ignored. A checked-in copy would be a snapshot that goes stale the first time a
-resource is added, with no gate to catch it. Publish before you deploy, and don't hand-edit the
-result.
+```bash
+aspire publish
+```
 
-Publishing also writes an `.env` beside the topology listing every variable it references, values
-left empty. That file is the checklist: image references, the API port, the Postgres and Redis
-passwords, and the ES256 keypair (minted as above, one pair per environment). Fill it in on the
-deployment host, where it stays. It is git-ignored, and the secrets in it belong to that host
-alone.
+This renders the AppHost graph into `Jobspect.AppHost/aspire-output/` as a Docker Compose topology:
+the Aspire dashboard, Postgres, Redis, the migration service, the API, the worker and the web
+client. The API and the worker start only after the migrations succeed. The web client is published
+on port 3000; the API is reachable only from inside the Compose network.
 
-Both key values are multi-line PEM and Compose reads `.env` line by line, so either quote them
-onto one line or supply the two variables to the Compose process from the host's own secret
-store.
+The output is git-ignored. `AppHost.cs` is the source of truth, so publish again rather than editing
+the result.
 
-The API expects to sit behind a reverse proxy. Forwarded headers are enabled, and the liveness
-and readiness endpoints are there for the proxy and the orchestrator to poll.
+Beside the topology, publishing writes an `.env` listing every value the deployment has to supply:
+
+- image names for the API, the worker, the migration service and the web client;
+- the API's port;
+- the Postgres and Redis passwords;
+- the ES256 key pair and the Server Actions key, created as in
+  [Getting started](#1-create-the-local-secrets) and unique to that environment.
+
+The two PEM keys span several lines, so wrap each in single quotes. Keep the filled-in file on the
+deployment host.
+
+Before the web client is exposed to real traffic, two things need attention. It expects a reverse
+proxy in front of it to terminate TLS. And because it makes every API call from its own address, all
+of its users share one per-IP rate limit, so the API's limits have to be raised to match.
 
 ---
 
 ## Configuration reference
 
-Both hosts read connection strings named `jobspect` (PostgreSQL) and `cache` (Redis). Aspire
-injects them locally and Compose supplies them in a deployment.
+Aspire supplies the connection strings, keys and addresses, both locally and in the generated
+Compose file. The rest are optional.
+
+### API and worker
 
 | Key | Meaning |
 | --- | --- |
@@ -437,18 +598,31 @@ injects them locally and Compose supplies them in a deployment.
 | `ConnectionStrings__cache` | Redis. |
 | `Identity__Jwt__PrivateKeyPem` | ES256 private key, PEM. API only. |
 | `Identity__Jwt__PublicKeyPem` | ES256 public key, PEM. API only. |
-| `Cors__AllowedOrigins` | Exact-origin allowlist for the browser client. |
-| `RateLimiting__GlobalPermitLimit` | Per-IP sliding window budget (default 100/min, raised in Development). |
-| `RateLimiting__AuthPermitLimit` | Fixed window budget on the auth surface (default 10/min). |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Telemetry collector. |
+| `RateLimiting__GlobalPermitLimit` | Requests per minute per IP address. Default 100; 1000 in Development. |
+| `RateLimiting__AuthPermitLimit` | The same for the identity routes. Default 10; 100 in Development. |
+| `ReverseProxy__KnownNetworks__0`, `__1`, … | Networks, in CIDR form, whose forwarded client addresses the API trusts. |
+| `Cors__AllowedOrigins__0`, `__1`, … | Origins allowed to call the API from a browser. The web client does not need an entry. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Telemetry collector. Nothing is exported without it. |
+
+### Web client
+
+| Key | Meaning |
+| --- | --- |
+| `JOBSPECT_API_BASE_URL` | Address of the API. The server refuses to start without it. |
+| `ConnectionStrings__cache` | Redis, in StackExchange.Redis or `redis://` form. |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Base64 key of 16, 24 or 32 bytes. Every instance must share it, and `next build` needs it too. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Telemetry collector, over OTLP/HTTP. Nothing is exported without it. |
+| `GIT_SHA`, `DEPLOYMENT_VERSION` | Build and deployment ids, for running several instances. |
 
 ---
 
 ## Architecture decision records
 
-`docs/adr/` is the decision record, and the reasoning behind anything surprising above lives
-there. One record per topic, amended in place. Numbers are retired rather than reused, so gaps
-are expected.
+The reasoning behind anything surprising above is recorded in two logs, one for the backend and one
+for the web client. Each has one record per topic, amended in place. Numbers are retired rather than
+reused, so gaps are expected.
+
+### Backend
 
 | | |
 | --- | --- |
@@ -467,24 +641,27 @@ are expected.
 | [0017](docs/adr/0017-custom-field-charts-across-the-boundary.md) | Custom-field charts across the module boundary |
 | [0018](docs/adr/0018-the-committed-api-contract.md) | The committed API contract and client generation |
 
+### Web client
+
+| | |
+| --- | --- |
+| [0000](src/Jobspect.Web/docs/adr/0000-frontend-decision-records.md) | Frontend decision records |
+| [0001](src/Jobspect.Web/docs/adr/0001-board-holds-four-columns.md) | The board holds four columns, not eight |
+| [0002](src/Jobspect.Web/docs/adr/0002-design-token-architecture.md) | Design tokens |
+| [0003](src/Jobspect.Web/docs/adr/0003-full-replace-writes.md) | Full-replace writes |
+| [0004](src/Jobspect.Web/docs/adr/0004-instants-in-the-accounts-timezone.md) | Instants in the account's timezone |
+| [0005](src/Jobspect.Web/docs/adr/0005-a-write-shows-its-own-result.md) | A write shows its own result |
+| [0006](src/Jobspect.Web/docs/adr/0006-how-the-analytics-charts-are-drawn.md) | How the analytics charts are drawn |
+| [0007](src/Jobspect.Web/docs/adr/0007-what-telemetry-may-carry.md) | What telemetry may carry |
+
 ---
 
 ## What's next
 
-The backend is the whole repository today. Two first-party clients follow, and both generate
-from the committed contract rather than hand-rolling models against it.
-
-**A Next.js web client, coming soon.** Types generated with `openapi-typescript`, calls through
-`openapi-fetch`. The browser holds no token: the Next.js server keeps them and hands the browser
-an HttpOnly, Secure, SameSite cookie.
-
-**A Flutter mobile client, coming soon.** Tokens in the OS keystore, and push delivery for
-reminders behind the existing provider seam.
-
-Queued behind those:
-
-- A push-delivery provider implementation. The seam exists; the mobile client is what gives it a
-  consumer.
-- Health endpoints exposed from the worker host. The checks are registered already, but the host
-  has no HTTP listener yet.
-- Passkeys (WebAuthn/FIDO2) as an additional factor, with recovery codes issued at registration.
+- **A first deployment.** Finish the web image, put a reverse proxy in front, and add backups,
+  alerting and a test run against the deployed system.
+- **A Flutter mobile client**, generated from the same contract, with tokens in the phone's secure
+  storage.
+- **Push notifications for reminders**, which arrive with the mobile client. Today reminders appear
+  in the app only.
+- **Passkeys** (WebAuthn/FIDO2) as an additional way to secure an account.
