@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { FollowUpPanel, readFollowUpRule } from "@/features/reminders";
+import { FollowUpPanel } from "@/features/reminders";
+import { readFollowUpRule } from "@/features/reminders/server";
 import { hasEntitlement, requireSession } from "@/server/dal";
 
 export const metadata: Metadata = { title: "Follow-ups — Jobspect" };

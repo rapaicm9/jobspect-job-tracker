@@ -48,6 +48,9 @@ type CreateContactRequest = components["schemas"]["CreateContactRequest"];
 type UpdateContactRequest = components["schemas"]["UpdateContactRequest"];
 type CreateCampaignRequest = components["schemas"]["CreateCampaignRequest"];
 type UpdateCampaignRequest = components["schemas"]["UpdateCampaignRequest"];
+type ReminderResponse = components["schemas"]["ReminderResponse"];
+type ReminderPage = components["schemas"]["PagedResponseOfReminderResponse"];
+type UnreadCountResponse = components["schemas"]["UnreadCountResponse"];
 type ReminderRuleResponse = components["schemas"]["ReminderRuleResponse"];
 type SetReminderRuleRequest = components["schemas"]["SetReminderRuleRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -82,10 +85,15 @@ type FailableCall =
   | "export"
   | "delete-account"
   | "delete-campaign"
-  | "clear-rule";
+  | "clear-rule"
+  | "reminders"
+  | "reminder-subjects"
+  | "dismiss";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
+  "reminders",
+  "reminder-subjects",
   "custom-fields",
   "contacts",
   "interviews",
@@ -98,6 +106,7 @@ const FAILING_READS: ReadonlySet<FailableCall> = new Set([
 const APPLICATION_PATH = /^\/api\/v1\/applications\/([^/]+)$/;
 const INTERVIEWS_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews$/;
 const INTERVIEW_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews\/([^/]+)$/;
+const DISMISS_PATH = /^\/api\/v1\/reminders\/([^/]+)\/dismiss$/;
 const CAMPAIGN_PATH = /^\/api\/v1\/campaigns\/([^/]+)$/;
 const CONTACT_PATH = /^\/api\/v1\/contacts\/([^/]+)$/;
 const ACTIVITY_PATH = /^\/api\/v1\/applications\/([^/]+)\/activity$/;
@@ -190,6 +199,7 @@ const interviews = new Map<string, InterviewResponse[]>();
  */
 const plans = new Map<string, PlanTier>();
 
+const reminders = new Map<string, ReminderResponse[]>();
 const reminderRules = new Map<string, ReminderRuleResponse>();
 
 /** When a purchase moved the tier. A seeded tier has no such moment. */
@@ -371,6 +381,20 @@ function withCount(userId: string, campaign: CampaignResponse): CampaignResponse
   ).length;
 
   return { ...campaign, applicationCount };
+}
+
+function aReminder(seed: Partial<ReminderResponse>): ReminderResponse {
+  return {
+    id: randomUUID(),
+    kind: "FollowUp",
+    dueAt: new Date().toISOString(),
+    applicationId: randomUUID(),
+    interviewId: null,
+    subjectAt: null,
+    subjectDate: null,
+    dismissed: false,
+    ...seed,
+  };
 }
 
 function accountKey(email: string): string {
@@ -1180,6 +1204,73 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return;
   }
 
+  if (method === "POST" && path === "/__test/reminders") {
+    const body = await readJson<{ email: string; reminders: Partial<ReminderResponse>[] }>(request);
+    const account = accounts.get(accountKey(body?.email ?? ""));
+
+    if (body === null || account === undefined) {
+      sendProblem(response, 404, "account.not_found", "Seed an account before its reminders.");
+      return;
+    }
+
+    reminders.set(account.userId, body.reminders.map(aReminder));
+    send(response, 201, { count: body.reminders.length });
+    return;
+  }
+
+  if (path.startsWith("/api/v1/reminders")) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const held = reminders.get(userId) ?? [];
+
+    if (method === "GET" && path === "/api/v1/reminders/unread-count") {
+      send(response, 200, {
+        count: held.filter(({ dismissed }) => !dismissed).length,
+      } satisfies UnreadCountResponse);
+      return;
+    }
+
+    if (method === "GET" && path === "/api/v1/reminders") {
+      if (isFailing(userId, "reminders")) {
+        sendProblem(response, 500, "internal", "The reminders read is armed to fail.");
+        return;
+      }
+
+      const query = new URL(url, "http://fake-api.test").searchParams;
+      const offset = Number(query.get("cursor") ?? 0);
+      const next = offset + Number(query.get("limit") ?? 25);
+      const newestFirst = held.toSorted((a, b) => b.dueAt.localeCompare(a.dueAt));
+
+      send(response, 200, {
+        items: newestFirst.slice(offset, next),
+        nextCursor: next < held.length ? String(next) : null,
+      } satisfies ReminderPage);
+      return;
+    }
+
+    const dismissMatch = DISMISS_PATH.exec(path);
+    if (method === "POST" && dismissMatch !== null) {
+      if (isFailing(userId, "dismiss")) {
+        sendProblem(response, 500, "internal", "The dismissal is armed to fail.");
+        return;
+      }
+
+      const target = held.find(({ id }) => id === dismissMatch[1]);
+      if (target === undefined) {
+        sendProblem(response, 404, "reminder.not_found", "No reminder with that id exists.");
+        return;
+      }
+
+      target.dismissed = true;
+      send(response, 200, target);
+      return;
+    }
+  }
+
   if (path === "/api/v1/reminder-rule") {
     const userId = callerId(request);
     if (userId === undefined) {
@@ -1405,11 +1496,15 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const sortBy = query.get("sortBy") ?? "appliedDate";
     const descending = (query.get("sortDirection") ?? "desc") === "desc";
     const stages = query.getAll("stage");
+    const ids = query.getAll("ids");
     const campaignId = query.get("campaignId");
     const limit = Number(query.get("limit") ?? 25);
     const cursor = query.get("cursor");
 
-    if (isFailingStageRead(userId, stages)) {
+    if (
+      isFailingStageRead(userId, stages) ||
+      (ids.length > 0 && isFailing(userId, "reminder-subjects"))
+    ) {
       sendProblem(response, 500, "server.error", "Something went wrong.");
       return;
     }
@@ -1442,6 +1537,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       // An absent campaignId is every campaign rather than none: the real API
       // applies the account's default, and a seed that names no campaign belongs
       // to it.
+      .filter((application) => ids.length === 0 || ids.includes(application.id))
       .filter((application) => campaignId === null || application.campaignId === campaignId)
       .filter((application) => stages.length === 0 || stages.includes(application.stage))
       .sort((a, b) => compareApplications(a, b, sortBy, descending));

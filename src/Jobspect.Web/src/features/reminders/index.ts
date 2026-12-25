@@ -1,2 +1,4 @@
+// The client-safe surface. The queries are in ./server, because the shell's nav
+// imports from here and is a Client Component.
 export { FollowUpPanel } from "./components/follow-up-panel";
-export { readFollowUpRule } from "./queries/read-follow-up-rule";
+export { RemindersFeed } from "./components/reminders-feed";
