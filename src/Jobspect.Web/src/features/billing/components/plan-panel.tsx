@@ -1,19 +1,10 @@
 import { formatDate } from "@/lib/dates";
-import { ENTITLEMENTS } from "@/lib/enums";
 import { todayInZone } from "@/lib/instants";
 import type { Plan } from "@/server/dal";
 import { Panel, PanelNote } from "@/ui/panel";
 
-import { CAPABILITIES } from "../capabilities";
-
+import { PlanComparison } from "./plan-comparison";
 import { UnlockButton } from "./unlock-button";
-
-const FREE = [
-  "Unlimited applications, with the board, list and timeline",
-  "Interviews, contacts and notes",
-  "Reminders for interviews and deadlines",
-  "Your pipeline at a glance",
-];
 
 export interface PlanPanelProps {
   plan: Plan;
@@ -55,26 +46,10 @@ export function PlanPanel({ plan, timeZoneId }: PlanPanelProps) {
         </div>
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="In every account">
-          <ul className="list-disc space-y-2 pl-5 text-sm text-foreground">
-            {FREE.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </Panel>
-
-        <Panel title={plan.tier === "Pro" ? "Included in your Pro plan" : "Added by Pro"}>
-          <dl className="flex flex-col gap-3 text-sm">
-            {ENTITLEMENTS.map((entitlement) => (
-              <div key={entitlement}>
-                <dt className="font-medium text-foreground">{CAPABILITIES[entitlement].name}</dt>
-                <dd className="text-muted-foreground">{CAPABILITIES[entitlement].adds}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
-      </div>
+      <PlanComparison
+        freeTitle="In every account"
+        proTitle={plan.tier === "Pro" ? "Included in your Pro plan" : "Added by Pro"}
+      />
     </>
   );
 }

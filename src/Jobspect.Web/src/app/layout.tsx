@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import localFont from "next/font/local";
 
+import { WebVitals } from "@/features/vitals";
 import { parseTheme, THEME_COOKIE, themeClass } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,10 @@ export const metadata: Metadata = {
   description: "Track every job application through one pipeline.",
 };
 
+// Reaches under a phone's rounded edges, which is what makes the safe-area
+// insets anything but zero.
+export const viewport: Viewport = { viewportFit: "cover" };
+
 // Every route, including the marketing page, renders per request. This is what
 // a nonce-based CSP costs: Next stamps the nonce during server rendering by
 // reading it off the request, and a page generated at build time has no request
@@ -39,7 +44,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
   return (
     <html lang="en" className={cn(geistSans.variable, themeClass(theme), "h-full antialiased")}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <WebVitals />
+        {children}
+      </body>
     </html>
   );
 }

@@ -54,7 +54,7 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
       <div className="flex flex-col gap-4">
         <Link
           href={withCampaignScope("/applications", scope)}
-          className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-(--target-min) w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           All applications

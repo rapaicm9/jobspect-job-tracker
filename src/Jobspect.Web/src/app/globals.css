@@ -114,8 +114,18 @@
     color-scheme: light;
   }
 
+  /* Where the primary nav is a bar over the page, whatever the browser scrolls
+     to has to stop above it - most of all the control a keyboard just reached. */
+  @media (width < 40rem) {
+    html {
+      scroll-padding-bottom: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom) + 1rem);
+    }
+  }
+
   body {
     @apply bg-background text-foreground;
+    /* A phone on its side keeps its notch to itself. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   /* Proportional digits make a column of figures ragged, which is the specific

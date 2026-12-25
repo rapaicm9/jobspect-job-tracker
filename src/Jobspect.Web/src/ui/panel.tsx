@@ -1,3 +1,5 @@
+import { RefreshButton } from "@/ui/refresh-button";
+
 /**
  * The container a region of a screen sits in, and the one place the "this could
  * not be read" state is worded.
@@ -32,9 +34,13 @@ export function PanelNote({ children }: { children: React.ReactNode }) {
  *
  * It names the panel and says the page is otherwise intact, because that is the
  * question a reader has: the rest of this screen loaded, so is what they are
- * looking at complete? Nothing here offers a retry - reloading the page is the
- * retry, and a button that re-runs one server read does not exist yet.
+ * looking at complete?
  */
 export function PanelUnavailable({ subject }: { subject: string }) {
-  return <PanelNote>{subject} could not be loaded. The rest of this page is up to date.</PanelNote>;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <PanelNote>{subject} could not be loaded. The rest of this page is up to date.</PanelNote>
+      <RefreshButton />
+    </div>
+  );
 }

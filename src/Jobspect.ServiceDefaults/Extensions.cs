@@ -64,7 +64,12 @@ public static class Extensions
             })
             .WithTracing(tracing =>
             {
-                tracing.AddSource(builder.Environment.ApplicationName)
+                tracing.SetSampler(new RequestedWorkSampler())
+                    .AddSource(builder.Environment.ApplicationName)
+
+                    // The driver's own spans, one per command. It records the
+                    // statement with its placeholders and never the values.
+                    .AddSource("Npgsql")
                     .AddAspNetCoreInstrumentation(tracing =>
                         // Exclude health check requests from tracing
                         tracing.Filter = context =>

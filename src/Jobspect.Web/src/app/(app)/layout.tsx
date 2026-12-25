@@ -1,8 +1,26 @@
+import type { Metadata } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { listCampaigns } from "@/features/campaigns/server";
 import { AppHeader } from "@/features/shell";
-import { getAccount } from "@/server/dal";
+import { getAccount, UpstreamError, type Account } from "@/server/dal";
+
+export const metadata: Metadata = { robots: { index: false } };
+
+/**
+ * The header's email, or null when it could not be read.
+ *
+ * Caught here because an error in a layout passes over the boundary beside it
+ * and takes the whole screen, navigation included - over one line of text.
+ */
+async function readAccount(): Promise<Account | null> {
+  try {
+    return await getAccount();
+  } catch (cause) {
+    if (cause instanceof UpstreamError) return null;
+    throw cause;
+  }
+}
 
 /**
  * The shell, and deliberately not a guard.
@@ -20,7 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // Both memoised for the render pass, and both read here because the header
   // needs them on every screen. The campaigns call is the one ongoing cost of a
   // global switcher: one small request per authenticated navigation.
-  const [account, campaigns] = await Promise.all([getAccount(), listCampaigns()]);
+  const [account, campaigns] = await Promise.all([readAccount(), listCampaigns()]);
 
   return (
     // Above the header rather than around the list, which is where it started.
@@ -47,7 +65,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none"
+        // The last of a phone's page has to scroll clear of the bar over it.
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none max-sm:pb-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+2rem)]"
       >
         {children}
       </main>

@@ -112,7 +112,7 @@ export function TimeZoneForm({ timeZoneId, countries }: TimeZoneFormProps) {
           type="button"
           variant="outline"
           disabled={isSaving}
-          className="h-auto min-h-8 max-w-full self-start py-1 text-left whitespace-normal"
+          className="h-auto max-w-full self-start py-1 text-left whitespace-normal"
           onClick={() => {
             setCode(countryOf(device, countries)?.code ?? "");
             choose(device);

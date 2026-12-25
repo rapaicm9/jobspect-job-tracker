@@ -127,12 +127,12 @@ function CustomFieldInput({
     return (
       <FieldSetShell legend={field.label} messages={messages}>
         {(binding) => (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col pointer-fine:gap-1">
             {choicesFor(field, custom.stored[field.id]).map((choice, index) => {
               const id = `${binding.id}-${String(index)}`;
 
               return (
-                <div key={choice} className="flex items-center gap-2">
+                <div key={choice} className="flex min-h-(--target-min) items-center gap-2">
                   <Checkbox
                     id={id}
                     checked={chosen.includes(choice)}

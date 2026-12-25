@@ -105,6 +105,10 @@ export function CustomFieldForm({ field, onDone }: CustomFieldFormProps) {
           setProblem("This field no longer exists.");
           return;
 
+        case "unavailable":
+          setProblem(result.message);
+          return;
+
         case "failed":
           setProblem("The field was not saved. Try again in a moment.");
       }

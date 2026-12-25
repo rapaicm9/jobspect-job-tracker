@@ -2,6 +2,7 @@ import "server-only";
 
 import type { ApiFailure, ErrorCode } from "./errors";
 import { isLocked } from "./is-locked";
+import { passingProblem } from "./passing-problem";
 
 /**
  * How a small write came back, when it was not saved.
@@ -18,10 +19,15 @@ export type WriteRefusal =
   /** Still running after one re-issue of its key. Not a failure. */
   | { kind: "in-flight" }
   | { kind: "gone" }
+  /** Something that will pass, in words that say what is known. */
+  | { kind: "unavailable"; message: string }
   | { kind: "failed" };
 
 export function toWriteRefusal(failure: ApiFailure): WriteRefusal {
   if (isLocked(failure)) return { kind: "locked" };
+
+  const passing = passingProblem(failure);
+  if (passing !== null) return { kind: "unavailable", message: passing };
 
   switch (failure.kind) {
     case "validation":

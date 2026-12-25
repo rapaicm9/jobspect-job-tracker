@@ -2,6 +2,10 @@ import "server-only";
 
 import createClient, { type Client, type Middleware } from "openapi-fetch";
 
+import { setUnknownMemberReporter } from "@/lib/enums";
+import { logApiFailure, logUnknownMember } from "@/server/telemetry/log";
+import { countApiFailure, countUnknownMember } from "@/server/telemetry/metrics";
+
 import { classify, type ApiFailure, type ProblemBody } from "./errors";
 import type { paths } from "./schema";
 
@@ -22,6 +26,12 @@ export function requireBaseUrl(): string {
   return baseUrl;
 }
 
+// Here because nothing reads a response without importing this module.
+setUnknownMemberReporter((union, value) => {
+  countUnknownMember(union);
+  logUnknownMember(union, value);
+});
+
 /** Nothing should take this long. Past it the user is staring at a spinner. */
 const REQUEST_BUDGET_MS = 10_000;
 
@@ -38,60 +48,16 @@ const budget: Middleware = {
   },
 };
 
-/** Record spans. */
-const telemetry: Middleware = {
-  onRequest({ request, schemaPath }) {
-    requestStarts.set(request, { schemaPath, startedAt: performance.now() });
-    return request;
-  },
-  onResponse({ request, response, schemaPath }) {
-    const started = requestStarts.get(request);
-    requestStarts.delete(request);
-
-    // The schema path rather than the resolved URL: ids and filter values are
-    // the user's data, and a company name in a span attribute is a leak.
-    recordCall({
-      schemaPath,
-      status: response.status,
-      durationMs: started ? performance.now() - started.startedAt : null,
-    });
-
-    return undefined;
-  },
-};
-
-const requestStarts = new WeakMap<Request, { schemaPath: string; startedAt: number }>();
-
-export interface ApiCall {
-  /** The templated path, never the resolved URL. See the note above. */
-  schemaPath: string;
-  status: number;
-  durationMs: number | null;
-}
-
-export type CallRecorder = (call: ApiCall) => void;
-
-let recordCall: CallRecorder = () => {};
-
-/**
- * The seam the observability work fills. Measuring here and exporting later means
- * adding a recorder rather than revisiting every call site - and whatever gets
- * registered still may not read a body, a token or a resolved URL.
- *
- * Not from `instrumentation.ts`: that file is bundled with its own copy of this
- * module, so a recorder set there is never seen by the application's calls.
- */
-export function setCallRecorder(recorder: CallRecorder): void {
-  recordCall = recorder;
-}
-
 /**
  * A request that never produced a response: DNS, refused connection, the budget
  * above firing. Carried as a value so callers branch on it like any other
  * failure instead of wrapping every call in try/catch.
  */
 export class NetworkError extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    readonly address: string,
+  ) {
     super("The request did not complete.", { cause });
     this.name = "NetworkError";
   }
@@ -99,8 +65,8 @@ export class NetworkError extends Error {
 
 /** Translate failures. */
 const errors: Middleware = {
-  onError({ error }) {
-    return new NetworkError(error);
+  onError({ error, request }) {
+    return new NetworkError(error, request.url);
   },
 };
 
@@ -116,9 +82,7 @@ function build(): Client<paths> {
     fetch: (request) => globalThis.fetch(request),
   });
 
-  // Order matters on the way out: the budget replaces the Request, and telemetry
-  // keys its timings on the object that actually gets sent.
-  created.use(budget, telemetry, errors);
+  created.use(budget, errors);
 
   return created;
 }
@@ -173,6 +137,8 @@ export function toResult<T>(outcome: {
   return { ok: false, failure: classify(response.status, body, response.headers) };
 }
 
+const LONGEST_WAIT_SECONDS = 2;
+
 /**
  * Wraps a call so a network failure arrives as a value rather than a throw.
  * Everything else - every status the API can answer with - already comes back
@@ -180,12 +146,43 @@ export function toResult<T>(outcome: {
  */
 export async function callApi<T>(
   send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+  { waitOutRateLimit = true }: { waitOutRateLimit?: boolean } = {},
 ): Promise<ApiResult<T>> {
+  let { result, address } = await settle(send);
+
+  // Once, and only for a wait nobody would notice. The API refuses on the budget
+  // before it runs anything, so asking again is safe for a write too; a longer
+  // wait is the reader's to be told about.
+  if (waitOutRateLimit && !result.ok && result.failure.kind === "rate-limited") {
+    const seconds = result.failure.retryAfterSeconds ?? 1;
+
+    if (seconds <= LONGEST_WAIT_SECONDS) {
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1_000));
+      ({ result, address } = await settle(send));
+    }
+  }
+
+  if (!result.ok) {
+    countApiFailure(result.failure);
+    logApiFailure(result.failure, address);
+  }
+
+  return result;
+}
+
+async function settle<T>(
+  send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<{ result: ApiResult<T>; address: string | null }> {
   try {
-    return toResult(await send());
+    const outcome = await send();
+    // Empty on a response nothing fetched, which is every one a test builds.
+    return { result: toResult(outcome), address: outcome.response.url || null };
   } catch (cause) {
     if (cause instanceof NetworkError) {
-      return { ok: false, failure: { kind: "network", cause: cause.cause } };
+      return {
+        result: { ok: false, failure: { kind: "network", cause: cause.cause } },
+        address: cause.address,
+      };
     }
     throw cause;
   }

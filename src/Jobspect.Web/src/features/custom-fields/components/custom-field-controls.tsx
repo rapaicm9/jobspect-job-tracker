@@ -38,7 +38,13 @@ export function CustomFieldRowControls({ field }: { field: CustomFieldDefinition
       if (result.kind === "saved") return;
       // Restoring onto a name taken meanwhile is the likely one, and the API's
       // sentence says which.
-      setProblem(result.kind === "refused" ? result.detail : "That did not work. Try again.");
+      setProblem(
+        result.kind === "refused"
+          ? result.detail
+          : result.kind === "unavailable"
+            ? result.message
+            : "That did not work. Try again.",
+      );
     });
   };
 

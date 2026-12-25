@@ -7,6 +7,7 @@ import { z } from "zod";
 import { withCampaignScope } from "@/features/campaigns";
 import { api } from "@/server/api/client";
 import { idempotencyHeaders, withInFlightRetry } from "@/server/api/idempotency";
+import { passingProblem } from "@/server/api/passing-problem";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
@@ -55,7 +56,8 @@ export type CreateApplicationResult =
   | { kind: "not-entitled" }
   /** Still being written after one re-issue of the same key. Not a failure. */
   | { kind: "in-flight" }
-  | { kind: "unavailable" }
+  /** Something that will pass, in words that say what is known. */
+  | { kind: "unavailable"; message: string }
   | { kind: "failed" };
 
 /**
@@ -104,6 +106,9 @@ export async function createApplication(input: unknown): Promise<CreateApplicati
     redirect(withCampaignScope("/applications", body.campaignId));
   }
 
+  const passing = passingProblem(result.failure);
+  if (passing !== null) return { kind: "unavailable", message: passing };
+
   switch (result.failure.kind) {
     case "validation":
       return { kind: "invalid", fieldErrors: result.failure.fieldErrors };
@@ -124,9 +129,6 @@ export async function createApplication(input: unknown): Promise<CreateApplicati
       // is being written; reporting that as a failure is what makes somebody
       // submit it a second time.
       return { kind: "in-flight" };
-
-    case "unavailable":
-      return { kind: "unavailable" };
 
     default:
       return { kind: "failed" };

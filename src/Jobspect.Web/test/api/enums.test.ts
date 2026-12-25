@@ -6,6 +6,7 @@ import {
   TERMINAL_STAGES,
   isActiveStage,
   isTerminalStage,
+  setUnknownMemberReporter,
   toEntitlement,
   toInterviewType,
   toStage,
@@ -14,6 +15,7 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setUnknownMemberReporter(() => undefined);
 });
 
 describe("stage sets", () => {
@@ -42,21 +44,24 @@ describe("toStage", () => {
   // The board renders this as a fifth muted column. Throwing would take out a
   // page because the server added a stage; returning null would lose the row.
   it("degrades an unknown stage instead of throwing", () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-
     expect(toStage("Onboarding")).toBe("Unknown");
     expect(toStage(null)).toBe("Unknown");
     expect(toStage(undefined)).toBe("Unknown");
   });
 
-  it("reports each unrecognised value once, not once per row", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("says which union met a member it does not know, and says nothing of an absent one", () => {
+    const report = vi.fn();
+    setUnknownMemberReporter(report);
 
     toStage("Shortlisted");
-    toStage("Shortlisted");
-    toStage("Shortlisted");
+    toWorkMode("Submarine");
+    toWorkMode(null);
+    toWorkMode("Remote");
 
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls).toEqual([
+      ["Stage", "Shortlisted"],
+      ["WorkMode", "Submarine"],
+    ]);
   });
 });
 

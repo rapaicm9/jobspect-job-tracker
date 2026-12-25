@@ -65,6 +65,10 @@ export function FollowUpForm({ days }: { days: number | null }) {
           setLocked(true);
           return;
 
+        case "unavailable":
+          setProblem(result.message);
+          return;
+
         default:
           setProblem("That was not saved. Try again in a moment.");
       }

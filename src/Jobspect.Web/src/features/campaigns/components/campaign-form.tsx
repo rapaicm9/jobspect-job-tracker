@@ -77,6 +77,10 @@ export function CampaignForm({ campaign, onDone }: CampaignFormProps) {
           setProblem("This campaign no longer exists.");
           return;
 
+        case "unavailable":
+          setProblem(result.message);
+          return;
+
         case "failed":
           setProblem("The campaign was not saved. Try again in a moment.");
       }

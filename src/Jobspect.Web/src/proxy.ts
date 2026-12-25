@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { SIGNED_IN_PREFIXES } from "@/lib/routes";
 import {
   SESSION_COOKIE,
   SESSION_COOKIE_ATTRIBUTES,
@@ -16,7 +17,7 @@ import {
 // here would be a check the page still has to repeat.
 
 /**
- * The routes that mean nothing without an account.
+ * Whether a path means nothing without an account.
  *
  * Real paths, not a prefix: `(app)` is a route *group*, and a parenthesised
  * segment contributes nothing to the URL, so there is no `/app` to match on.
@@ -26,10 +27,8 @@ import {
  * here would cost a lookup on every prefetch for no security. The page itself
  * calls the DAL, which is what actually decides.
  */
-const AUTHENTICATED_PREFIXES = ["/applications", "/board", "/analytics", "/reminders", "/settings"];
-
 function needsAnAccount(pathname: string): boolean {
-  return AUTHENTICATED_PREFIXES.some(
+  return SIGNED_IN_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
@@ -113,10 +112,12 @@ export function proxy(request: NextRequest) {
   // to do it. A cookie outliving its record costs nothing: the lookup misses and
   // the user signs in.
   //
-  // Safe on a Server Action's request too, which this also runs on: response
-  // cookies are keyed by name and the action writes after this, so a sign-out
-  // clearing the cookie is never undone by the re-stamp.
-  if (sid !== undefined) {
+  // Not on a Server Action's request. Next takes a cookie set there as a reason
+  // to render the whole page again into the action's answer, whatever the action
+  // did - so a save the API had just refused re-read everything, and when that
+  // failed too, the error screen replaced the form and what was typed in it. The
+  // next page load slides the expiry just as well.
+  if (sid !== undefined && !request.headers.has("next-action")) {
     response.cookies.set(SESSION_COOKIE, sid, {
       ...SESSION_COOKIE_ATTRIBUTES,
       maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,

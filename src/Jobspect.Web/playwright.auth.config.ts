@@ -76,6 +76,12 @@ export default defineConfig({
         PORT: String(WEB_PORT),
         JOBSPECT_API_BASE_URL: FAKE_API_ORIGIN,
         ConnectionStrings__cache: REDIS_URL,
+        // The fake API doubles as the collector. JSON because a spec reads it,
+        // and quickly because a spec waits for it.
+        OTEL_EXPORTER_OTLP_ENDPOINT: `${FAKE_API_ORIGIN}/otlp`,
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+        OTEL_BSP_SCHEDULE_DELAY: "200",
+        OTEL_METRIC_EXPORT_INTERVAL: "1000",
       },
     },
   ],
