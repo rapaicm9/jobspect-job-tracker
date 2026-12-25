@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   anEmail,
-  collectedTelemetry,
+  foundInTelemetry,
   failCalls,
   registerThroughTheForm,
   seedApplications,
@@ -24,12 +24,8 @@ test("one trace covers the page and the calls it made", async ({ page }) => {
   const traceId = call?.traceparent?.split("-")[1];
   expect(traceId, "the call carried a trace").toMatch(/^[0-9a-f]{32}$/);
 
-  await expect(async () => {
-    const batches = (await collectedTelemetry()).split("\n").filter((b) => b.includes(traceId!));
-
-    expect(batches.join("\n")).toContain('"/board"');
-    expect(batches.join("\n")).toContain("/api/v1/applications");
-  }).toPass();
+  const parts = ['"/board"', "/api/v1/applications"];
+  await expect.poll(() => foundInTelemetry(parts, traceId)).toEqual(parts);
 });
 
 test("nothing about the person or their search is sent", async ({ page }) => {
@@ -56,13 +52,10 @@ test("nothing about the person or their search is sent", async ({ page }) => {
   // Waited for by the detail screen's own route, so this cannot pass by reading
   // before anything was sent.
   const last = (await tracedCalls(email)).at(-1)?.traceparent?.split("-")[1];
-  await expect(async () => {
-    expect(await collectedTelemetry()).toContain(last!);
-  }).toPass();
+  await expect.poll(() => foundInTelemetry([last!])).toEqual([last]);
+  expect(await foundInTelemetry(["/applications/[id]"])).toHaveLength(1);
 
-  const sent = (await collectedTelemetry()).toLowerCase();
-  expect(sent).toContain("/applications/[id]");
-  for (const secret of [
+  const secrets = [
     email,
     "quagga",
     "okapi",
@@ -73,9 +66,8 @@ test("nothing about the person or their search is sent", async ({ page }) => {
     FIELD,
     "customfieldvalue",
     "bearer",
-  ]) {
-    expect(sent.includes(secret.toLowerCase()), `"${secret}" was sent`).toBe(false);
-  }
+  ];
+  expect(await foundInTelemetry(secrets), "these were sent").toEqual([]);
 });
 
 test("what goes wrong and how fast pages are is counted", async ({ page }) => {
@@ -85,14 +77,13 @@ test("what goes wrong and how fast pages are is counted", async ({ page }) => {
   await page.goto("/reminders");
   await expect(page.getByText("could not be loaded")).toBeVisible();
 
-  await expect(async () => {
-    const sent = await collectedTelemetry();
-
-    expect(sent).toContain("jobspect.web.api.failures");
-    expect(sent).toContain("server-fault");
-    expect(sent).toContain("session.ensure");
-    expect(sent).toContain("jobspect.web.vital.ttfb");
-  }).toPass();
+  const measured = [
+    "jobspect.web.api.failures",
+    "server-fault",
+    "session.ensure",
+    "jobspect.web.vital.ttfb",
+  ];
+  await expect.poll(() => foundInTelemetry(measured), { timeout: 15_000 }).toEqual(measured);
 });
 
 test("page speed is only taken from our own pages, and only in the shape we ask for", async ({

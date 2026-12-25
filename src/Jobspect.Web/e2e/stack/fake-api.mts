@@ -971,8 +971,20 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return;
   }
 
-  if (method === "GET" && path === "/__test/telemetry") {
-    send(response, 200, { batches: telemetry });
+  // Searched here rather than handed over: it is megabytes by the end of a run,
+  // and a spec waiting for something asks again and again.
+  if (method === "POST" && path === "/__test/telemetry") {
+    const body = await readJson<{ inTrace: string | null; needles: string[] }>(request);
+    const trace = body?.inTrace ?? null;
+    const searched = (
+      trace === null ? telemetry : telemetry.filter((batch) => batch.includes(trace))
+    ).map((batch) => batch.toLowerCase());
+
+    send(response, 200, {
+      found: (body?.needles ?? []).filter((needle) =>
+        searched.some((batch) => batch.includes(needle.toLowerCase())),
+      ),
+    });
     return;
   }
 

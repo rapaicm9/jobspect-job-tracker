@@ -554,12 +554,22 @@ export async function seedReminders(
   expect(response.status, "the fake API seeded the reminders").toBe(201);
 }
 
-/** Everything the collector has been sent, by every spec so far. */
-export async function collectedTelemetry(): Promise<string> {
-  const response = await fetch(`${FAKE_API_ORIGIN}/__test/telemetry`);
-  const body = (await response.json()) as { batches: string[] };
+/**
+ * Which of these the collector has been sent, whatever their case - by any spec,
+ * or in the batches that carry one trace.
+ */
+export async function foundInTelemetry(
+  needles: string[],
+  inTrace: string | null = null,
+): Promise<string[]> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/telemetry`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ inTrace, needles }),
+  });
+  const body = (await response.json()) as { found: string[] };
 
-  return body.batches.join("\n");
+  return body.found;
 }
 
 /** The trace each of this account's API calls was part of. */
