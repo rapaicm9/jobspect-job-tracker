@@ -103,44 +103,53 @@ export type Entitlement = (typeof ENTITLEMENTS)[number];
 export const UNKNOWN_STAGE = "Unknown";
 export type UnknownStage = typeof UNKNOWN_STAGE;
 
-function guard<const T extends readonly string[]>(members: T) {
-  const known: ReadonlySet<string> = new Set(members);
-  return (value: string | null | undefined): T[number] | null =>
-    typeof value === "string" && known.has(value) ? (value as T[number]) : null;
+export type UnknownMemberReporter = (union: string, value: string) => void;
+
+let reportUnknown: UnknownMemberReporter = () => undefined;
+
+/**
+ * Who hears about a member this build does not know. Set by the API client,
+ * which every response passes through; a browser has nobody to tell.
+ */
+export function setUnknownMemberReporter(reporter: UnknownMemberReporter): void {
+  reportUnknown = reporter;
 }
 
-export const toWorkMode = guard(WORK_MODES);
-export const toCustomFieldType = guard(CUSTOM_FIELD_TYPES);
-export const toContactRole = guard(CONTACT_ROLES);
-export const toActivityKind = guard(ACTIVITY_KINDS);
-export const toInterviewType = guard(INTERVIEW_TYPES);
-export const toInterviewFormat = guard(INTERVIEW_FORMATS);
-export const toInterviewOutcome = guard(INTERVIEW_OUTCOMES);
-export const toPlanTier = guard(PLAN_TIERS);
-export const toReminderKind = guard(REMINDER_KINDS);
-export const toTransitionKind = guard(TRANSITION_KINDS);
-export const toEntitlement = guard(ENTITLEMENTS);
+function guard<const T extends readonly string[]>(union: string, members: T) {
+  const known: ReadonlySet<string> = new Set(members);
 
-const toKnownStage = guard(STAGES);
-const reportedStages = new Set<string>();
+  return (value: string | null | undefined): T[number] | null => {
+    // Absent is an answer. Only a member that is there and unrecognised means
+    // the contract has moved.
+    if (typeof value !== "string") return null;
+    if (known.has(value)) return value as T[number];
+
+    reportUnknown(union, value);
+    return null;
+  };
+}
+
+export const toWorkMode = guard("WorkMode", WORK_MODES);
+export const toCustomFieldType = guard("CustomFieldType", CUSTOM_FIELD_TYPES);
+export const toContactRole = guard("ContactRole", CONTACT_ROLES);
+export const toActivityKind = guard("ActivityKind", ACTIVITY_KINDS);
+export const toInterviewType = guard("InterviewType", INTERVIEW_TYPES);
+export const toInterviewFormat = guard("InterviewFormat", INTERVIEW_FORMATS);
+export const toInterviewOutcome = guard("InterviewOutcome", INTERVIEW_OUTCOMES);
+export const toPlanTier = guard("PlanTier", PLAN_TIERS);
+export const toReminderKind = guard("ReminderKind", REMINDER_KINDS);
+export const toTransitionKind = guard("TransitionKind", TRANSITION_KINDS);
+export const toEntitlement = guard("Entitlement", ENTITLEMENTS);
+
+const toKnownStage = guard("Stage", STAGES);
 
 /**
  * Unlike its siblings this never returns null and never throws. An unrecognised
  * stage is a contract that moved under us, and the board renders it as a fifth
- * muted column rather than losing the application or crashing the page. Each
- * distinct value is reported once so the gap shows up in telemetry instead of
- * once per row.
+ * muted column rather than losing the application or crashing the page.
  */
 export function toStage(value: string | null | undefined): Stage | UnknownStage {
-  const stage = toKnownStage(value);
-  if (stage !== null) return stage;
-
-  if (typeof value === "string" && !reportedStages.has(value)) {
-    reportedStages.add(value);
-    console.warn(`Unrecognised stage from the API: ${value}`);
-  }
-
-  return UNKNOWN_STAGE;
+  return toKnownStage(value) ?? UNKNOWN_STAGE;
 }
 
 export function isActiveStage(stage: Stage | UnknownStage): stage is ActiveStage {

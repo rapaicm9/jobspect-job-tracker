@@ -21,6 +21,7 @@ const ALLOWED: ReadonlySet<string> = new Set([
   "next.route",
   "next.rsc",
   "next.span_type",
+  "session.outcome",
   "session.refresh",
 ]);
 

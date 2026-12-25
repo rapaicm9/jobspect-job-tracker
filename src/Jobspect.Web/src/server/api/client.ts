@@ -2,6 +2,9 @@ import "server-only";
 
 import createClient, { type Client, type Middleware } from "openapi-fetch";
 
+import { setUnknownMemberReporter } from "@/lib/enums";
+import { countApiFailure, countUnknownMember } from "@/server/telemetry/metrics";
+
 import { classify, type ApiFailure, type ProblemBody } from "./errors";
 import type { paths } from "./schema";
 
@@ -22,6 +25,9 @@ export function requireBaseUrl(): string {
   return baseUrl;
 }
 
+// Here because nothing reads a response without importing this module.
+setUnknownMemberReporter(countUnknownMember);
+
 /** Nothing should take this long. Past it the user is staring at a spinner. */
 const REQUEST_BUDGET_MS = 10_000;
 
@@ -37,53 +43,6 @@ const budget: Middleware = {
     return new Request(request, { signal });
   },
 };
-
-/** Record spans. */
-const telemetry: Middleware = {
-  onRequest({ request, schemaPath }) {
-    requestStarts.set(request, { schemaPath, startedAt: performance.now() });
-    return request;
-  },
-  onResponse({ request, response, schemaPath }) {
-    const started = requestStarts.get(request);
-    requestStarts.delete(request);
-
-    // The schema path rather than the resolved URL: ids and filter values are
-    // the user's data, and a company name in a span attribute is a leak.
-    recordCall({
-      schemaPath,
-      status: response.status,
-      durationMs: started ? performance.now() - started.startedAt : null,
-    });
-
-    return undefined;
-  },
-};
-
-const requestStarts = new WeakMap<Request, { schemaPath: string; startedAt: number }>();
-
-export interface ApiCall {
-  /** The templated path, never the resolved URL. See the note above. */
-  schemaPath: string;
-  status: number;
-  durationMs: number | null;
-}
-
-export type CallRecorder = (call: ApiCall) => void;
-
-let recordCall: CallRecorder = () => {};
-
-/**
- * The seam the observability work fills. Measuring here and exporting later means
- * adding a recorder rather than revisiting every call site - and whatever gets
- * registered still may not read a body, a token or a resolved URL.
- *
- * Not from `instrumentation.ts`: that file is bundled with its own copy of this
- * module, so a recorder set there is never seen by the application's calls.
- */
-export function setCallRecorder(recorder: CallRecorder): void {
-  recordCall = recorder;
-}
 
 /**
  * A request that never produced a response: DNS, refused connection, the budget
@@ -116,9 +75,7 @@ function build(): Client<paths> {
     fetch: (request) => globalThis.fetch(request),
   });
 
-  // Order matters on the way out: the budget replaces the Request, and telemetry
-  // keys its timings on the object that actually gets sent.
-  created.use(budget, telemetry, errors);
+  created.use(budget, errors);
 
   return created;
 }
@@ -179,6 +136,15 @@ export function toResult<T>(outcome: {
  * through `toResult`.
  */
 export async function callApi<T>(
+  send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<ApiResult<T>> {
+  const result = await settle(send);
+  if (!result.ok) countApiFailure(result.failure);
+
+  return result;
+}
+
+async function settle<T>(
   send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<ApiResult<T>> {
   try {

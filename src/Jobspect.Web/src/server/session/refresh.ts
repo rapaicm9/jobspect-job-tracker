@@ -11,6 +11,7 @@ import {
   type SessionStore,
   type SessionTokens,
 } from "@/server/session/store";
+import { withSpan } from "@/server/telemetry/span";
 
 /**
  * Refresh this far ahead of expiry.
@@ -171,10 +172,30 @@ export function createRefresher(
     return { kind: "unavailable" };
   }
 
-  async function attempt(
+  /**
+   * Traced, with which of the three ways it went. How often `waited` appears is
+   * the only evidence of whether two requests really do race here in production.
+   */
+  function attempt(
     sid: string,
     needsRotating: (tokens: SessionTokens) => boolean,
   ): Promise<RefreshOutcome> {
+    return withSpan("session.ensure", async (span) => {
+      const outcome = await settle(sid, needsRotating, (way) => {
+        span.setAttribute("session.refresh", way);
+      });
+      span.setAttribute("session.outcome", outcome.kind);
+      return outcome;
+    });
+  }
+
+  async function settle(
+    sid: string,
+    needsRotating: (tokens: SessionTokens) => boolean,
+    note: (way: "not-needed" | "won" | "waited") => void,
+  ): Promise<RefreshOutcome> {
+    note("not-needed");
+
     const current = await store.read(sid);
     if (current === null) return { kind: "no-session" };
     if (!needsRotating(current)) return { kind: "fresh", tokens: current };
@@ -186,6 +207,7 @@ export function createRefresher(
     // The lock is only ever taken by a caller that has decided to rotate, so
     // whoever holds it will produce a new token or destroy the session. That is
     // what makes waiting on it worthwhile rather than optimistic.
+    note(won === null ? "waited" : "won");
     if (won === null) return waitForHolder(sid, current.accessToken);
 
     try {

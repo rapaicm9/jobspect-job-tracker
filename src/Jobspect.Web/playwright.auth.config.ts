@@ -81,6 +81,7 @@ export default defineConfig({
         OTEL_EXPORTER_OTLP_ENDPOINT: `${FAKE_API_ORIGIN}/otlp`,
         OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
         OTEL_BSP_SCHEDULE_DELAY: "200",
+        OTEL_METRIC_EXPORT_INTERVAL: "1000",
       },
     },
   ],

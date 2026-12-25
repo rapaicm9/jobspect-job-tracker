@@ -189,8 +189,6 @@ export const getAccount = cache(async (): Promise<Account | null> => {
   };
 });
 
-const reportedTiers = new Set<string>();
-
 /**
  * The account's plan. Not cached in the session record by decision - a thirty-day
  * cache of a purchasable tier leaves an account that has just paid looking
@@ -210,18 +208,8 @@ export const getPlan = cache(async (): Promise<Plan | null> => {
   );
   if (!result.ok) throw new UpstreamError(result.failure.kind);
 
-  const tier = toPlanTier(result.data.tier);
-
-  // Reported once per distinct value, the way an unrecognised stage is: the
-  // conservative reading below is silent otherwise, and this is a tier nobody
-  // gets the benefit of until the union is updated.
-  if (tier === null && !reportedTiers.has(result.data.tier)) {
-    reportedTiers.add(result.data.tier);
-    console.warn(`Unrecognised plan tier from the API: ${result.data.tier}`);
-  }
-
   return {
-    tier,
+    tier: toPlanTier(result.data.tier),
     updatedAt: result.data.updatedAt === null ? null : new Date(result.data.updatedAt),
   };
 });
