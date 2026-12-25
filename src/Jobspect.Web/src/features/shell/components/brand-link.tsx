@@ -7,6 +7,7 @@
 import Link from "next/link";
 
 import { useScopedHref } from "@/features/campaigns";
+import { BrandMark } from "@/ui/brand-mark";
 
 /** The wordmark, and the way back to the list from anywhere. */
 export function BrandLink() {
@@ -15,8 +16,9 @@ export function BrandLink() {
   return (
     <Link
       href={scopedHref("/applications")}
-      className="text-base font-semibold tracking-tight text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-h-(--target-min) items-center gap-2 rounded-sm text-base font-semibold tracking-tight text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
+      <BrandMark className="size-5 text-primary" />
       Jobspect
     </Link>
   );
