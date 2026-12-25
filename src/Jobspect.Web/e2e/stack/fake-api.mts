@@ -21,6 +21,7 @@ import type { components } from "../../src/server/api/schema";
 
 type AuthTokensResponse = components["schemas"]["AuthTokensResponse"];
 type AccountResponse = components["schemas"]["AccountResponse"];
+type UpdateAccountRequest = components["schemas"]["UpdateAccountRequest"];
 type ApplicationResponse = components["schemas"]["ApplicationResponse"];
 type ApplicationSummaryResponse = components["schemas"]["ApplicationSummaryResponse"];
 type CampaignResponse = components["schemas"]["CampaignResponse"];
@@ -73,7 +74,9 @@ type FailableCall =
   | "analytics-chart"
   | "set-goal"
   | "clear-goal"
-  | "purchase";
+  | "purchase"
+  | "export"
+  | "delete-account";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
@@ -341,6 +344,15 @@ function emptyInsights(total: number): AnalyticsInsightsResponse {
     trend: [],
     breakdowns: { source: [], workMode: [] },
   };
+}
+
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: value });
+    return value !== "";
+  } catch {
+    return false;
+  }
 }
 
 function accountKey(email: string): string {
@@ -2151,6 +2163,63 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       createdAt: account.createdAt,
     } satisfies AccountResponse);
     return;
+  }
+
+  if (path === "/api/v1/account" || path === "/api/v1/account/export") {
+    const userId = callerId(request);
+    const account = userId === undefined ? undefined : accountById(userId);
+
+    if (userId === undefined || account === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    if (method === "PUT") {
+      const body = await readJson<UpdateAccountRequest>(request);
+      const timeZoneId = body?.timeZoneId ?? "";
+
+      if (!isTimeZone(timeZoneId)) {
+        sendValidationProblem(response, {
+          timeZoneId: ['The timezone must be a valid IANA id, e.g. "Europe/Belgrade".'],
+        });
+        return;
+      }
+
+      account.timeZoneId = timeZoneId;
+      send(response, 200, {
+        userId: account.userId,
+        email: account.email,
+        timeZoneId,
+        createdAt: account.createdAt,
+      } satisfies AccountResponse);
+      return;
+    }
+
+    if (method === "DELETE") {
+      if (isFailing(userId, "delete-account")) {
+        sendProblem(response, 500, "internal", "Deleting the account is armed to fail.");
+        return;
+      }
+
+      accounts.delete(accountKey(account.email));
+      send(response, 204, undefined);
+      return;
+    }
+
+    if (method === "GET") {
+      if (plans.get(userId) !== "Pro") {
+        sendUncodedProblem(response, 403, "Forbidden.");
+        return;
+      }
+
+      if (isFailing(userId, "export")) {
+        sendProblem(response, 500, "internal", "The export is armed to fail.");
+        return;
+      }
+
+      send(response, 200, { accountId: userId, applications: applications.get(userId) ?? [] });
+      return;
+    }
   }
 
   sendProblem(response, 404, "not_found", `The fake API does not serve ${method} ${path}.`);

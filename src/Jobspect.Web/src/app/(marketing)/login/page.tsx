@@ -8,7 +8,7 @@ import { verifySession, type SessionEndedReason } from "@/server/dal";
 export const metadata: Metadata = { title: "Sign in — Jobspect" };
 
 function reasonFrom(value: string | string[] | undefined): SessionEndedReason | null {
-  return value === "expired" || value === "revoked" ? value : null;
+  return value === "expired" || value === "revoked" || value === "deleted" ? value : null;
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {

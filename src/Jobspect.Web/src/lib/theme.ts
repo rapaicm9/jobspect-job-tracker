@@ -2,9 +2,8 @@
  * Which of the two palettes a visitor gets.
  *
  * Dark is the default and wins over the system setting, so `prefers-color-scheme`
- * is consulted nowhere - not in the token file, not here. Light is an opt-in the
- * settings screen will offer; until then this reads a value nothing writes, and
- * the only caller is the root layout.
+ * is consulted nowhere - not in the token file, not here. Light is an opt-in on
+ * the settings screen, which writes the cookie the root layout reads.
  *
  * It has to be applied server-side, which is the whole reason it is a cookie
  * rather than anything the browser decides. A class set after first paint means
