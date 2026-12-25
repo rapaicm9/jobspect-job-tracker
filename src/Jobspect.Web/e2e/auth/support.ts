@@ -575,3 +575,31 @@ export async function tracedCalls(
 
   return body.calls;
 }
+
+export interface Outage {
+  mode: "down" | "slow" | "rate-limited" | "unsafe";
+  times?: number;
+  retryAfterSeconds?: number;
+}
+
+/** Breaks the API for this account, or mends it with null. */
+export async function setOutage(email: string, outage: Outage | null): Promise<void> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/outage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, outage }),
+  });
+
+  expect(response.status, "the fake API took the outage").toBe(204);
+}
+
+/** Ends every session this account has, the way a replayed token does. */
+export async function revokeSessions(email: string): Promise<void> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+
+  expect(response.status, "the fake API revoked the sessions").toBe(204);
+}

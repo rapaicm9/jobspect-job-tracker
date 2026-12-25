@@ -208,6 +208,17 @@ const telemetry: string[] = [];
 /** The trace each of an account's calls belonged to, with the path it asked for. */
 const traces = new Map<string, { path: string; traceparent: string | null }[]>();
 
+/** What is wrong with the API, as far as one account's calls can tell. */
+interface Outage {
+  /** `unsafe` is its Redis being gone: reads work, keyed writes are refused. */
+  mode: "down" | "slow" | "rate-limited" | "unsafe";
+  /** How many calls it lasts for. */
+  times: number;
+  retryAfterSeconds: number;
+}
+
+const outages = new Map<string, Outage>();
+
 const reminders = new Map<string, ReminderResponse[]>();
 const reminderRules = new Map<string, ReminderRuleResponse>();
 
@@ -982,6 +993,64 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       ...(traces.get(caller) ?? []),
       { path, traceparent: typeof traceparent === "string" ? traceparent : null },
     ]);
+  }
+
+  if (method === "POST" && path === "/__test/outage") {
+    const body = await readJson<{ email: string; outage: Partial<Outage> | null }>(request);
+    const account = accounts.get(accountKey(body?.email ?? ""));
+
+    if (body === null || account === undefined) {
+      sendProblem(response, 404, "account.not_found", "Name the account to break the API for.");
+      return;
+    }
+
+    if (body.outage === null) outages.delete(account.userId);
+    else {
+      outages.set(account.userId, {
+        mode: "down",
+        times: Infinity,
+        retryAfterSeconds: 1,
+        ...body.outage,
+      });
+    }
+    send(response, 204, undefined);
+    return;
+  }
+
+  // Ends every session the account has, as replaying a refresh token does.
+  if (method === "POST" && path === "/__test/revoke") {
+    const body = await readJson<{ email: string }>(request);
+    const userId = accounts.get(accountKey(body?.email ?? ""))?.userId;
+
+    for (const [token, owner] of accessTokens) if (owner === userId) accessTokens.delete(token);
+    for (const record of refreshTokens.values()) {
+      if (record.userId === userId) record.retired = true;
+    }
+    send(response, 204, undefined);
+    return;
+  }
+
+  const outage = caller === undefined ? undefined : outages.get(caller);
+  if (outage !== undefined && outage.times > 0) {
+    outage.times -= 1;
+
+    if (outage.mode === "down") {
+      request.socket.destroy();
+      return;
+    }
+
+    if (outage.mode === "rate-limited") {
+      response.setHeader("retry-after", String(outage.retryAfterSeconds));
+      sendUncodedProblem(response, 429, "Too many requests.");
+      return;
+    }
+
+    if (outage.mode === "unsafe" && request.headers["idempotency-key"] !== undefined) {
+      sendProblem(response, 503, "idempotency.unavailable", "The replay cache is unreachable.");
+      return;
+    }
+
+    if (outage.mode === "slow") await new Promise((resolve) => setTimeout(resolve, 2_500));
   }
 
   // Seeds an account without driving the register form, so a spec about signing
