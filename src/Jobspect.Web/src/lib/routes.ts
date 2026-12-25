@@ -28,3 +28,12 @@ export function routeOf(pathname: string): Route | null {
 
   return /^\/applications\/[^/]+$/.test(pathname) ? "/applications/[id]" : null;
 }
+
+/** What means nothing without an account, and everything under it. */
+export const SIGNED_IN_PREFIXES = [
+  "/applications",
+  "/board",
+  "/analytics",
+  "/reminders",
+  "/settings",
+] as const;

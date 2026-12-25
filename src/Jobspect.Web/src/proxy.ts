@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { SIGNED_IN_PREFIXES } from "@/lib/routes";
 import {
   SESSION_COOKIE,
   SESSION_COOKIE_ATTRIBUTES,
@@ -16,7 +17,7 @@ import {
 // here would be a check the page still has to repeat.
 
 /**
- * The routes that mean nothing without an account.
+ * Whether a path means nothing without an account.
  *
  * Real paths, not a prefix: `(app)` is a route *group*, and a parenthesised
  * segment contributes nothing to the URL, so there is no `/app` to match on.
@@ -26,10 +27,8 @@ import {
  * here would cost a lookup on every prefetch for no security. The page itself
  * calls the DAL, which is what actually decides.
  */
-const AUTHENTICATED_PREFIXES = ["/applications", "/board", "/analytics", "/reminders", "/settings"];
-
 function needsAnAccount(pathname: string): boolean {
-  return AUTHENTICATED_PREFIXES.some(
+  return SIGNED_IN_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }

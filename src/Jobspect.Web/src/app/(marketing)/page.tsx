@@ -1,12 +1,13 @@
+import type { Metadata } from "next";
+
+import { Landing } from "@/features/landing";
+
+export const metadata: Metadata = {
+  title: "Jobspect — every job application in one pipeline",
+  description:
+    "Track job applications from applied to offer, with reminders for interviews and deadlines and a clear view of where your search stalls.",
+};
+
 export default function Home() {
-  return (
-    <main className="flex flex-1 flex-col items-start justify-center gap-4 px-6 py-16 sm:px-8">
-      <div className="mx-auto w-full max-w-2xl space-y-3">
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Jobspect</h1>
-        <p className="text-base leading-relaxed text-muted-foreground">
-          Track every job application through one pipeline.
-        </p>
-      </div>
-    </main>
-  );
+  return <Landing />;
 }
