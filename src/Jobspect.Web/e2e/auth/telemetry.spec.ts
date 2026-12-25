@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   anEmail,
   collectedTelemetry,
+  failCalls,
   registerThroughTheForm,
   seedApplications,
   seedCustomFields,
@@ -75,4 +76,36 @@ test("nothing about the person or their search is sent", async ({ page }) => {
   ]) {
     expect(sent.includes(secret.toLowerCase()), `"${secret}" was sent`).toBe(false);
   }
+});
+
+test("what goes wrong and how fast pages are is counted", async ({ page }) => {
+  const email = anEmail();
+  await registerThroughTheForm(page, email);
+  await failCalls(email, ["reminders"]);
+  await page.goto("/reminders");
+  await expect(page.getByText("could not be loaded")).toBeVisible();
+
+  await expect(async () => {
+    const sent = await collectedTelemetry();
+
+    expect(sent).toContain("jobspect.web.api.failures");
+    expect(sent).toContain("server-fault");
+    expect(sent).toContain("session.ensure");
+    expect(sent).toContain("jobspect.web.vital.ttfb");
+  }).toPass();
+});
+
+test("page speed is only taken from our own pages, and only in the shape we ask for", async ({
+  request,
+  baseURL,
+}) => {
+  const good = { name: "LCP", value: 1200, route: "/board" };
+  const post = (data: unknown, origin?: string) =>
+    request.post("/vitals", { data, headers: origin === undefined ? {} : { origin } });
+
+  expect((await post(good, baseURL)).status()).toBe(204);
+  expect((await post(good)).status()).toBe(403);
+  expect((await post(good, "https://elsewhere.test")).status()).toBe(403);
+  expect((await post({ ...good, route: "/applications/acme" }, baseURL)).status()).toBe(422);
+  expect((await post({ ...good, extra: "x".repeat(2_000) }, baseURL)).status()).toBe(413);
 });

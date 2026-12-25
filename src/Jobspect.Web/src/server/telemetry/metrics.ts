@@ -1,7 +1,9 @@
 import "server-only";
 
-import { metrics, type Counter } from "@opentelemetry/api";
+import { metrics, type Counter, type Histogram } from "@opentelemetry/api";
 
+import type { Route } from "@/lib/routes";
+import type { Vital } from "@/lib/vitals";
 import type { ApiFailure } from "@/server/api/errors";
 
 // Made on first use rather than on import. The metrics API hands out a counter
@@ -36,4 +38,27 @@ export function countUnknownMember(union: string): void {
   counter("jobspect.web.contract.unknown", "Enum members this build does not know").add(1, {
     union,
   });
+}
+
+const histograms = new Map<Vital, Histogram>();
+
+/** Shift is a score between nothing and a few; the default buckets start at 5. */
+const SHIFT_BUCKETS = [0.01, 0.05, 0.1, 0.25, 0.5, 1];
+
+export function recordVital(name: Vital, value: number, route: Route): void {
+  let histogram = histograms.get(name);
+
+  if (histogram === undefined) {
+    histogram = metrics
+      .getMeter("jobspect-web")
+      .createHistogram(`jobspect.web.vital.${name.toLowerCase()}`, {
+        description: `${name}, as browsers measured it`,
+        ...(name === "CLS"
+          ? { advice: { explicitBucketBoundaries: SHIFT_BUCKETS } }
+          : { unit: "ms" }),
+      });
+    histograms.set(name, histogram);
+  }
+
+  histogram.record(value, { route });
 }
