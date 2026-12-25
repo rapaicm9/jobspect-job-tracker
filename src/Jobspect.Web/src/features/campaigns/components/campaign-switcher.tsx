@@ -7,6 +7,7 @@
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
+import { NativeSelect } from "@/ui/native-select";
 
 import { useCampaignScope } from "../use-campaign-scope";
 import { ALL_CAMPAIGNS_LABEL, isScopedPath } from "../scope";
@@ -40,19 +41,12 @@ export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
           mutually exclusive contexts, and the platform control is keyboard
           accessible and screen-reader correct without any of that being written
           here. */}
-      <select
+      <NativeSelect
         id="campaign"
         value={campaignId ?? ""}
         onChange={(event) => {
           void setCampaignId(event.target.value === "" ? null : event.target.value);
         }}
-        className={cn(
-          // A select is as wide as its longest option, and a campaign can be
-          // called anything.
-          "max-w-64 min-w-0 truncate",
-          "h-(--control-height-md) min-h-(--target-min) rounded-lg border border-border bg-background px-2 text-sm text-foreground",
-          "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        )}
       >
         <option value="">{ALL_CAMPAIGNS_LABEL}</option>
         {campaigns.map((campaign) => (
@@ -60,7 +54,7 @@ export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
             {campaign.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }

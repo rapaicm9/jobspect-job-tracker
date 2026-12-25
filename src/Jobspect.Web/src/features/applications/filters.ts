@@ -38,6 +38,12 @@ export const filterParsers = {
   stage: parseAsArrayOf(parseAsString).withDefault([]),
   sortBy: parseAsStringLiteral(SORT_KEYS).withDefault(DEFAULT_SORT),
   sortDirection: parseAsStringLiteral(SORT_DIRECTIONS).withDefault(DEFAULT_DIRECTION),
+  // One of the account's own fields. Paid, and dropped by the page for an
+  // account that may not use them rather than sent on to be refused.
+  customFieldId: parseAsString,
+  customFieldValue: parseAsString,
+  /** Replaces `sortBy` when set: a list has one order. */
+  sortCustomFieldId: parseAsString,
   // The campaign scope is not this list's to define - it is a context spanning
   // three screens - but the list has to read it, so the parser comes from the
   // slice that owns it rather than being declared again here.
@@ -48,6 +54,10 @@ export interface ApplicationFilters {
   stage: string[];
   sortBy: SortKey;
   sortDirection: SortDirection;
+  /** The next two mean something only together. */
+  customFieldId: string | null;
+  customFieldValue: string | null;
+  sortCustomFieldId: string | null;
   /** Absent means every campaign on the account. */
   campaignId: string | null;
 }
@@ -56,8 +66,21 @@ export const DEFAULT_FILTERS: ApplicationFilters = {
   stage: [],
   sortBy: DEFAULT_SORT,
   sortDirection: DEFAULT_DIRECTION,
+  customFieldId: null,
+  customFieldValue: null,
+  sortCustomFieldId: null,
   campaignId: null,
 };
+
+/** The same list without the paid half, for an account that may not ask for it. */
+export function withoutCustomFields(filters: ApplicationFilters): ApplicationFilters {
+  return { ...filters, customFieldId: null, customFieldValue: null, sortCustomFieldId: null };
+}
+
+/** Whether anything is narrowing the list, so an empty one can say why. */
+export function isNarrowed(filters: ApplicationFilters): boolean {
+  return filters.stage.length > 0 || filters.customFieldId !== null;
+}
 
 /**
  * The cache key, and it has to carry every filter.
@@ -77,5 +100,8 @@ export function applicationsQueryKey(filters: ApplicationFilters): readonly unkn
     [...filters.stage].sort(),
     filters.sortBy,
     filters.sortDirection,
+    filters.customFieldId,
+    filters.customFieldValue,
+    filters.sortCustomFieldId,
   ];
 }

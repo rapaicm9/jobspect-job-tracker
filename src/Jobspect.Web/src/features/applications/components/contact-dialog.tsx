@@ -7,7 +7,7 @@
 import type { Contact } from "../contact";
 
 import { ContactForm } from "./contact-form";
-import { PanelFormDialog } from "./panel-form-dialog";
+import { PanelFormDialog } from "@/ui/panel-form-dialog";
 
 export interface ContactDialogProps {
   applicationId: string;

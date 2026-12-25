@@ -111,7 +111,7 @@ export default async function ApplicationDetailPage({
                 rebuilding it from what was just submitted. */}
             <EditableFacts
               application={application}
-              definitions={definitions.kind === "loaded" ? definitions.items : []}
+              definitions={definitions.kind === "loaded" ? definitions.items : null}
               tier={plan?.tier ?? null}
               workModes={WORK_MODES}
               campaignId={scope}

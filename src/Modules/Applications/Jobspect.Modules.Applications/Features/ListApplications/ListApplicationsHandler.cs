@@ -38,6 +38,7 @@ internal sealed class ListApplicationsHandler(
 {
     public async Task<Result<PagedResponse<ApplicationSummaryResponse>>> HandleAsync(
         UserId ownerId,
+        IReadOnlyCollection<Guid> ids,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         CustomFieldFilter? filter,
@@ -46,6 +47,7 @@ internal sealed class ListApplicationsHandler(
         PageRequest page,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(ids);
         ArgumentNullException.ThrowIfNull(stages);
         ArgumentNullException.ThrowIfNull(builtInSort);
         ArgumentNullException.ThrowIfNull(page);
@@ -78,14 +80,15 @@ internal sealed class ListApplicationsHandler(
 
         if (sort is null)
         {
-            return await ByColumnAsync(ownerId, campaignId, stages, probe, builtInSort, page, cancellationToken);
+            return await ByColumnAsync(
+                ownerId, ids, campaignId, stages, probe, builtInSort, page, cancellationToken);
         }
 
         var plan = await sortResolver.ResolveAsync(ownerId, sort, cancellationToken);
         return plan.IsFailure
             ? plan.Error
             : await ByAnswerAsync(
-                ownerId, campaignId, stages, probe, plan.Value, sort.Tag, page, cancellationToken);
+                ownerId, ids, campaignId, stages, probe, plan.Value, sort.Tag, page, cancellationToken);
     }
 
     /// <summary>
@@ -100,6 +103,7 @@ internal sealed class ListApplicationsHandler(
     /// </summary>
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByColumnAsync(
         UserId ownerId,
+        IReadOnlyCollection<Guid> ids,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         string? probe,
@@ -107,7 +111,7 @@ internal sealed class ListApplicationsHandler(
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var query = Narrow(ownerId, campaignId, stages, probe);
+        var query = Narrow(ownerId, ids, campaignId, stages, probe);
 
         if (page.Position is { } position)
         {
@@ -204,11 +208,22 @@ internal sealed class ListApplicationsHandler(
         };
 
     private IQueryable<Application> Narrow(
-        UserId ownerId, Guid? campaignId, IReadOnlyCollection<Stage> stages, string? probe)
+        UserId ownerId,
+        IReadOnlyCollection<Guid> ids,
+        Guid? campaignId,
+        IReadOnlyCollection<Stage> stages,
+        string? probe)
     {
         var query = dbContext.Applications
             .AsNoTracking()
             .Where(a => a.OwnerId == ownerId);
+
+        // Beside the ownership check rather than instead of it, so an id belonging
+        // to somebody else is simply not in the page.
+        if (ids.Count > 0)
+        {
+            query = query.Where(a => ids.Contains(a.Id));
+        }
 
         if (campaignId is { } id)
         {
@@ -253,6 +268,7 @@ internal sealed class ListApplicationsHandler(
     /// </summary>
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByAnswerAsync(
         UserId ownerId,
+        IReadOnlyCollection<Guid> ids,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         string? probe,
@@ -280,6 +296,12 @@ internal sealed class ListApplicationsHandler(
         // Every narrowing the LINQ path applies has to be applied here too: this
         // query is written whole, so a filter omitted from it is a filter the client
         // asked for and silently did not get.
+        if (ids.Count > 0)
+        {
+            parameters.Add(new NpgsqlParameter("ids", ids.ToArray()));
+            where.Append(" AND a.id = ANY(@ids)");
+        }
+
         if (campaignId is { } id)
         {
             parameters.Add(new NpgsqlParameter("campaignId", id));

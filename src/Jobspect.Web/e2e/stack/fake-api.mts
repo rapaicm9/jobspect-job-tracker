@@ -21,6 +21,7 @@ import type { components } from "../../src/server/api/schema";
 
 type AuthTokensResponse = components["schemas"]["AuthTokensResponse"];
 type AccountResponse = components["schemas"]["AccountResponse"];
+type UpdateAccountRequest = components["schemas"]["UpdateAccountRequest"];
 type ApplicationResponse = components["schemas"]["ApplicationResponse"];
 type ApplicationSummaryResponse = components["schemas"]["ApplicationSummaryResponse"];
 type CampaignResponse = components["schemas"]["CampaignResponse"];
@@ -45,6 +46,15 @@ type CreateInterviewRequest = components["schemas"]["CreateInterviewRequest"];
 type UpdateInterviewRequest = components["schemas"]["UpdateInterviewRequest"];
 type CreateContactRequest = components["schemas"]["CreateContactRequest"];
 type UpdateContactRequest = components["schemas"]["UpdateContactRequest"];
+type CreateCampaignRequest = components["schemas"]["CreateCampaignRequest"];
+type UpdateCampaignRequest = components["schemas"]["UpdateCampaignRequest"];
+type ReminderResponse = components["schemas"]["ReminderResponse"];
+type ReminderPage = components["schemas"]["PagedResponseOfReminderResponse"];
+type UnreadCountResponse = components["schemas"]["UnreadCountResponse"];
+type ReminderRuleResponse = components["schemas"]["ReminderRuleResponse"];
+type SetReminderRuleRequest = components["schemas"]["SetReminderRuleRequest"];
+type CreateCustomFieldRequest = components["schemas"]["CreateCustomFieldRequest"];
+type UpdateCustomFieldRequest = components["schemas"]["UpdateCustomFieldRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RefreshRequest = components["schemas"]["RefreshRequest"];
@@ -72,10 +82,20 @@ type FailableCall =
   | "analytics-goal"
   | "analytics-chart"
   | "set-goal"
-  | "clear-goal";
+  | "clear-goal"
+  | "purchase"
+  | "export"
+  | "delete-account"
+  | "delete-campaign"
+  | "clear-rule"
+  | "reminders"
+  | "reminder-subjects"
+  | "dismiss";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
+  "reminders",
+  "reminder-subjects",
   "custom-fields",
   "contacts",
   "interviews",
@@ -88,6 +108,9 @@ const FAILING_READS: ReadonlySet<FailableCall> = new Set([
 const APPLICATION_PATH = /^\/api\/v1\/applications\/([^/]+)$/;
 const INTERVIEWS_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews$/;
 const INTERVIEW_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews\/([^/]+)$/;
+const CUSTOM_FIELD_PATH = /^\/api\/v1\/custom-fields\/([^/]+)$/;
+const DISMISS_PATH = /^\/api\/v1\/reminders\/([^/]+)\/dismiss$/;
+const CAMPAIGN_PATH = /^\/api\/v1\/campaigns\/([^/]+)$/;
 const CONTACT_PATH = /^\/api\/v1\/contacts\/([^/]+)$/;
 const ACTIVITY_PATH = /^\/api\/v1\/applications\/([^/]+)\/activity$/;
 const TRANSITION_PATH = /^\/api\/v1\/applications\/([^/]+)\/transition$/;
@@ -178,6 +201,12 @@ const interviews = new Map<string, InterviewResponse[]>();
  * is the one place on this screen where the same request does opposite things.
  */
 const plans = new Map<string, PlanTier>();
+
+const reminders = new Map<string, ReminderResponse[]>();
+const reminderRules = new Map<string, ReminderRuleResponse>();
+
+/** When a purchase moved the tier. A seeded tier has no such moment. */
+const planChanges = new Map<string, string>();
 
 /**
  * The last body a full replace actually sent, per account.
@@ -339,6 +368,38 @@ function emptyInsights(total: number): AnalyticsInsightsResponse {
   };
 }
 
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: value });
+    return value !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** Counted when read, the way the real query does. */
+function withCount(userId: string, campaign: CampaignResponse): CampaignResponse {
+  const applicationCount = (applications.get(userId) ?? []).filter(
+    (application) => application.campaignId === campaign.id,
+  ).length;
+
+  return { ...campaign, applicationCount };
+}
+
+function aReminder(seed: Partial<ReminderResponse>): ReminderResponse {
+  return {
+    id: randomUUID(),
+    kind: "FollowUp",
+    dueAt: new Date().toISOString(),
+    applicationId: randomUUID(),
+    interviewId: null,
+    subjectAt: null,
+    subjectDate: null,
+    dismissed: false,
+    ...seed,
+  };
+}
+
 function accountKey(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -485,6 +546,14 @@ function bearerOf(request: IncomingMessage): string | null {
 }
 
 /** Whose request this is, or undefined for a token the fake has never issued. */
+/** Before any refusal, so a retry shows the key of the attempt that failed. */
+function recordIdempotencyKey(userId: string, request: IncomingMessage): void {
+  const key = request.headers["idempotency-key"];
+  if (typeof key !== "string") return;
+
+  idempotencyKeys.set(userId, [...(idempotencyKeys.get(userId) ?? []), key]);
+}
+
 function callerId(request: IncomingMessage): string | undefined {
   const token = bearerOf(request);
   return token === null ? undefined : accessTokens.get(token);
@@ -585,7 +654,11 @@ function refuseUpdate(
 }
 
 /** The replace itself. Every field, because that is what a replace means. */
-function applyUpdate(stored: ApplicationResponse, body: UpdateApplicationRequest): void {
+function applyUpdate(
+  stored: ApplicationResponse,
+  body: UpdateApplicationRequest,
+  definitions: CustomFieldResponse[],
+): void {
   stored.role = body.role!;
   stored.campaignId = body.campaignId ?? stored.campaignId;
 
@@ -613,8 +686,14 @@ function applyUpdate(stored: ApplicationResponse, body: UpdateApplicationRequest
   stored.cvLabel = body.cvLabel;
   stored.coverLetterLabel = body.coverLetterLabel;
 
-  // Null retains, which is the asymmetry the whole commit is about.
-  if (body.customFields !== null) stored.customFields = body.customFields;
+  // Null retains. Otherwise it replaces, except that what an archived field holds
+  // stays: no client can offer an input for one.
+  if (body.customFields !== null) {
+    const kept = Object.entries(stored.customFields).filter(([id]) =>
+      definitions.some((definition) => definition.id === id && definition.isArchived),
+    );
+    stored.customFields = { ...Object.fromEntries(kept), ...body.customFields };
+  }
 
   stored.updatedAt = new Date().toISOString();
 }
@@ -816,6 +895,15 @@ function decodeCursor(cursor: string): { sort: string; offset: number } | null {
   if (separator === -1 || !Number.isInteger(offset)) return null;
 
   return { sort: decoded.slice(0, separator), offset };
+}
+
+/** Unanswered last whichever way the answers run. */
+function compareAnswers(a: unknown, b: unknown, descending: boolean): number {
+  if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
+
+  const order =
+    typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+  return descending ? -order : order;
 }
 
 function compareApplications(
@@ -1130,7 +1218,236 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    send(response, 200, campaigns.get(userId) ?? []);
+    send(
+      response,
+      200,
+      (campaigns.get(userId) ?? []).map((campaign) => withCount(userId, campaign)),
+    );
+    return;
+  }
+
+  if (method === "POST" && path === "/__test/reminders") {
+    const body = await readJson<{ email: string; reminders: Partial<ReminderResponse>[] }>(request);
+    const account = accounts.get(accountKey(body?.email ?? ""));
+
+    if (body === null || account === undefined) {
+      sendProblem(response, 404, "account.not_found", "Seed an account before its reminders.");
+      return;
+    }
+
+    reminders.set(account.userId, body.reminders.map(aReminder));
+    send(response, 201, { count: body.reminders.length });
+    return;
+  }
+
+  if (path.startsWith("/api/v1/reminders")) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const held = reminders.get(userId) ?? [];
+
+    if (method === "GET" && path === "/api/v1/reminders/unread-count") {
+      send(response, 200, {
+        count: held.filter(({ dismissed }) => !dismissed).length,
+      } satisfies UnreadCountResponse);
+      return;
+    }
+
+    if (method === "GET" && path === "/api/v1/reminders") {
+      if (isFailing(userId, "reminders")) {
+        sendProblem(response, 500, "internal", "The reminders read is armed to fail.");
+        return;
+      }
+
+      const query = new URL(url, "http://fake-api.test").searchParams;
+      const offset = Number(query.get("cursor") ?? 0);
+      const next = offset + Number(query.get("limit") ?? 25);
+      const newestFirst = held.toSorted((a, b) => b.dueAt.localeCompare(a.dueAt));
+
+      send(response, 200, {
+        items: newestFirst.slice(offset, next),
+        nextCursor: next < held.length ? String(next) : null,
+      } satisfies ReminderPage);
+      return;
+    }
+
+    const dismissMatch = DISMISS_PATH.exec(path);
+    if (method === "POST" && dismissMatch !== null) {
+      if (isFailing(userId, "dismiss")) {
+        sendProblem(response, 500, "internal", "The dismissal is armed to fail.");
+        return;
+      }
+
+      const target = held.find(({ id }) => id === dismissMatch[1]);
+      if (target === undefined) {
+        sendProblem(response, 404, "reminder.not_found", "No reminder with that id exists.");
+        return;
+      }
+
+      target.dismissed = true;
+      send(response, 200, target);
+      return;
+    }
+  }
+
+  if (path === "/api/v1/reminder-rule") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const rule = reminderRules.get(userId);
+
+    if (method === "PUT") {
+      if (plans.get(userId) !== "Pro") {
+        sendUncodedProblem(response, 403, "Forbidden.");
+        return;
+      }
+
+      const days = (await readJson<SetReminderRuleRequest>(request))?.daysAfterApplied ?? 0;
+      if (days < 1 || days > 90) {
+        sendValidationProblem(response, {
+          daysAfterApplied: [
+            "The number of days must be between 1 and 90. Delete the rule to stop following up automatically.",
+          ],
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const saved: ReminderRuleResponse = {
+        id: rule?.id ?? randomUUID(),
+        daysAfterApplied: days,
+        createdAt: rule?.createdAt ?? now,
+        updatedAt: now,
+      };
+      reminderRules.set(userId, saved);
+      send(response, 200, saved);
+      return;
+    }
+
+    if (method === "DELETE" && isFailing(userId, "clear-rule")) {
+      sendProblem(response, 500, "internal", "Clearing the rule is armed to fail.");
+      return;
+    }
+
+    if (rule === undefined) {
+      sendProblem(
+        response,
+        404,
+        "reminder_rule.not_found",
+        "No follow-up rule is configured for this account.",
+      );
+      return;
+    }
+
+    if (method === "DELETE") {
+      reminderRules.delete(userId);
+      response.writeHead(204).end();
+      return;
+    }
+
+    send(response, 200, rule);
+    return;
+  }
+
+  const campaignMatch = CAMPAIGN_PATH.exec(path);
+  if (method !== "GET" && (campaignMatch !== null || path === "/api/v1/campaigns")) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const held = campaigns.get(userId) ?? [];
+
+    if (method === "DELETE") {
+      if (isFailing(userId, "delete-campaign")) {
+        sendProblem(response, 500, "internal", "Deleting a campaign is armed to fail.");
+        return;
+      }
+
+      const target = held.find(({ id }) => id === campaignMatch?.[1]);
+      if (target === undefined) {
+        sendProblem(response, 404, "campaign.not_found", "No campaign with that id exists.");
+        return;
+      }
+
+      if (target.isDefault) {
+        sendProblem(
+          response,
+          409,
+          "campaign.default_not_deletable",
+          "The default campaign cannot be deleted. Rename it, or delete the others.",
+        );
+        return;
+      }
+
+      for (const application of applications.get(userId) ?? []) {
+        if (application.campaignId === target.id) {
+          application.campaignId = defaultCampaignId(userId);
+        }
+      }
+      campaigns.set(
+        userId,
+        held.filter((campaign) => campaign !== target),
+      );
+      response.writeHead(204).end();
+      return;
+    }
+
+    // Opening another is the paid act, and the policy refuses it with no code.
+    if (method === "POST" && plans.get(userId) !== "Pro") {
+      sendUncodedProblem(response, 403, "Forbidden.");
+      return;
+    }
+
+    const body = await readJson<CreateCampaignRequest | UpdateCampaignRequest>(request);
+    const name = body?.name?.trim() ?? "";
+
+    if (name === "") {
+      sendValidationProblem(response, { name: ["A name is required."] });
+      return;
+    }
+
+    const target = held.find(({ id }) => id === campaignMatch?.[1]);
+    if (method === "PUT" && target === undefined) {
+      sendProblem(response, 404, "campaign.not_found", "No campaign with that id exists.");
+      return;
+    }
+
+    if (held.some((campaign) => campaign !== target && campaign.name === name)) {
+      sendProblem(
+        response,
+        409,
+        "campaign.name_taken",
+        `A campaign named '${name}' already exists.`,
+      );
+      return;
+    }
+
+    if (target !== undefined) {
+      target.name = name;
+      target.updatedAt = new Date().toISOString();
+      send(response, 200, withCount(userId, target));
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+    const created: CampaignResponse = {
+      id: randomUUID(),
+      name,
+      isDefault: false,
+      applicationCount: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: null,
+    };
+    campaigns.set(userId, [...held, created]);
+    send(response, 201, created);
     return;
   }
 
@@ -1160,6 +1477,11 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
+    if (body.customFields !== null && plans.get(userId) !== "Pro") {
+      sendProblem(response, 403, "custom_field.not_entitled", "Custom fields are part of Pro.");
+      return;
+    }
+
     const created = anApplication({
       campaignId: body.campaignId ?? defaultCampaignId(userId),
       companyId: body.companyName === null ? null : randomUUID(),
@@ -1179,6 +1501,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       applicationDeadline: body.applicationDeadline,
       cvLabel: body.cvLabel,
       coverLetterLabel: body.coverLetterLabel,
+      customFields: body.customFields ?? {},
     });
 
     applications.set(userId, [created, ...(applications.get(userId) ?? [])]);
@@ -1198,14 +1521,53 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     listCalls.set(userId, (listCalls.get(userId) ?? 0) + 1);
 
     const query = new URL(url, "http://fake-api.test").searchParams;
-    const sortBy = query.get("sortBy") ?? "appliedDate";
+    const sortBy = query.get("sortCustomFieldId") ?? query.get("sortBy") ?? "appliedDate";
     const descending = (query.get("sortDirection") ?? "desc") === "desc";
     const stages = query.getAll("stage");
+    const ids = query.getAll("ids");
     const campaignId = query.get("campaignId");
     const limit = Number(query.get("limit") ?? 25);
     const cursor = query.get("cursor");
 
-    if (isFailingStageRead(userId, stages)) {
+    const fieldId = query.get("customFieldId");
+    const fieldValue = query.get("customFieldValue");
+    const sortFieldId = query.get("sortCustomFieldId");
+
+    if ((fieldId !== null || sortFieldId !== null) && plans.get(userId) !== "Pro") {
+      sendProblem(
+        response,
+        403,
+        "custom_field.query_not_entitled",
+        "Filtering and sorting by a custom field requires Pro.",
+      );
+      return;
+    }
+
+    const definition = (customFields.get(userId) ?? []).find(({ id }) => id === fieldId);
+    if (fieldId !== null && definition === undefined) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.unknown_field",
+        `No custom field with id ${fieldId} exists.`,
+      );
+      return;
+    }
+
+    if (definition?.type === "Number" && Number.isNaN(Number(fieldValue))) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.value_invalid",
+        `The value for '${definition.label}' must be a number.`,
+      );
+      return;
+    }
+
+    if (
+      isFailingStageRead(userId, stages) ||
+      (ids.length > 0 && isFailing(userId, "reminder-subjects"))
+    ) {
       sendProblem(response, 500, "server.error", "Something went wrong.");
       return;
     }
@@ -1238,9 +1600,22 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       // An absent campaignId is every campaign rather than none: the real API
       // applies the account's default, and a seed that names no campaign belongs
       // to it.
+      .filter((application) => ids.length === 0 || ids.includes(application.id))
       .filter((application) => campaignId === null || application.campaignId === campaignId)
       .filter((application) => stages.length === 0 || stages.includes(application.stage))
-      .sort((a, b) => compareApplications(a, b, sortBy, descending));
+      .filter(
+        ({ customFields: answers }) =>
+          fieldId === null ||
+          [answers[fieldId]]
+            .flat()
+            .map(String)
+            .includes(fieldValue ?? ""),
+      )
+      .sort((a, b) =>
+        sortFieldId === null
+          ? compareApplications(a, b, sortBy, descending)
+          : compareAnswers(a.customFields[sortFieldId], b.customFields[sortFieldId], descending),
+      );
 
     const items = all.slice(offset, offset + limit);
     const next = offset + items.length;
@@ -1771,7 +2146,30 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
 
     send(response, 200, {
       tier: plans.get(userId) ?? "Free",
-      updatedAt: null,
+      updatedAt: planChanges.get(userId) ?? null,
+    } satisfies PlanStatusResponse);
+    return;
+  }
+
+  if (method === "POST" && path === "/api/v1/billing/purchase") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+
+    if (isFailing(userId, "purchase")) {
+      sendProblem(response, 500, "billing.payment_failed", "The payment could not be completed.");
+      return;
+    }
+
+    if (plans.get(userId) !== "Pro") planChanges.set(userId, new Date().toISOString());
+    plans.set(userId, "Pro");
+    send(response, 200, {
+      tier: "Pro",
+      updatedAt: planChanges.get(userId) ?? null,
     } satisfies PlanStatusResponse);
     return;
   }
@@ -1809,7 +2207,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    applyUpdate(stored, body);
+    applyUpdate(stored, body, customFields.get(userId) ?? []);
     send(response, 200, stored satisfies ApplicationResponse);
     return;
   }
@@ -1865,6 +2263,77 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
 
     send(response, 200, found satisfies ApplicationResponse);
+    return;
+  }
+
+  const customFieldMatch = CUSTOM_FIELD_PATH.exec(path);
+  if (
+    (method === "POST" && path === "/api/v1/custom-fields") ||
+    (method === "PUT" && customFieldMatch !== null)
+  ) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    // Both are the paid act, refused by the policy with no code.
+    if (plans.get(userId) !== "Pro") {
+      sendUncodedProblem(response, 403, "Forbidden.");
+      return;
+    }
+
+    const held = customFields.get(userId) ?? [];
+    const target = held.find(({ id }) => id === customFieldMatch?.[1]);
+    if (method === "PUT" && target === undefined) {
+      sendProblem(response, 404, "custom_field.not_found", "No custom field with that id exists.");
+      return;
+    }
+
+    const body = await readJson<CreateCustomFieldRequest & UpdateCustomFieldRequest>(request);
+    const label = body?.label?.trim() ?? "";
+    const options = body?.options ?? [];
+    const type = target?.type ?? (body?.type as CustomFieldResponse["type"]);
+    const isArchived = target === undefined ? false : (body?.isArchived ?? false);
+
+    if (label === "") {
+      sendValidationProblem(response, { label: ["A label is required."] });
+      return;
+    }
+
+    if ((type === "SingleSelect" || type === "MultiSelect") !== options.length > 0) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.options_invalid",
+        `A ${type} field must offer at least one option.`,
+      );
+      return;
+    }
+
+    if (
+      !isArchived &&
+      held.some((field) => field !== target && !field.isArchived && field.label === label)
+    ) {
+      sendProblem(
+        response,
+        409,
+        "custom_field.label_taken",
+        `A custom field named '${label}' already exists.`,
+      );
+      return;
+    }
+
+    if (target !== undefined) {
+      Object.assign(target, { label, options, isArchived, updatedAt: new Date().toISOString() });
+      send(response, 200, target);
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+    const created = aCustomField({ label, options, type });
+    customFields.set(userId, [...held, created]);
+    send(response, 201, created);
     return;
   }
 
@@ -2116,6 +2585,63 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       createdAt: account.createdAt,
     } satisfies AccountResponse);
     return;
+  }
+
+  if (path === "/api/v1/account" || path === "/api/v1/account/export") {
+    const userId = callerId(request);
+    const account = userId === undefined ? undefined : accountById(userId);
+
+    if (userId === undefined || account === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    if (method === "PUT") {
+      const body = await readJson<UpdateAccountRequest>(request);
+      const timeZoneId = body?.timeZoneId ?? "";
+
+      if (!isTimeZone(timeZoneId)) {
+        sendValidationProblem(response, {
+          timeZoneId: ['The timezone must be a valid IANA id, e.g. "Europe/Belgrade".'],
+        });
+        return;
+      }
+
+      account.timeZoneId = timeZoneId;
+      send(response, 200, {
+        userId: account.userId,
+        email: account.email,
+        timeZoneId,
+        createdAt: account.createdAt,
+      } satisfies AccountResponse);
+      return;
+    }
+
+    if (method === "DELETE") {
+      if (isFailing(userId, "delete-account")) {
+        sendProblem(response, 500, "internal", "Deleting the account is armed to fail.");
+        return;
+      }
+
+      accounts.delete(accountKey(account.email));
+      send(response, 204, undefined);
+      return;
+    }
+
+    if (method === "GET") {
+      if (plans.get(userId) !== "Pro") {
+        sendUncodedProblem(response, 403, "Forbidden.");
+        return;
+      }
+
+      if (isFailing(userId, "export")) {
+        sendProblem(response, 500, "internal", "The export is armed to fail.");
+        return;
+      }
+
+      send(response, 200, { accountId: userId, applications: applications.get(userId) ?? [] });
+      return;
+    }
   }
 
   sendProblem(response, 404, "not_found", `The fake API does not serve ${method} ${path}.`);

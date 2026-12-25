@@ -7,7 +7,7 @@
 import type { Interview } from "../interview";
 
 import { InterviewForm } from "./interview-form";
-import { PanelFormDialog } from "./panel-form-dialog";
+import { PanelFormDialog } from "@/ui/panel-form-dialog";
 
 export interface InterviewDialogProps {
   applicationId: string;

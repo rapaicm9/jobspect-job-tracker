@@ -25,6 +25,14 @@ export function SessionEndedNotice({ reason }: { reason: SessionEndedReason }) {
     );
   }
 
+  if (reason === "deleted") {
+    return (
+      <Alert>
+        <AlertDescription>Your account and everything in it has been deleted.</AlertDescription>
+      </Alert>
+    );
+  }
+
   return (
     <Alert>
       <AlertDescription>Your session ended. Please sign in again to continue.</AlertDescription>

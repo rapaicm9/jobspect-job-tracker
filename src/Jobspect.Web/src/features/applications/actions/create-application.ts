@@ -51,6 +51,8 @@ export type CreateApplicationResult =
   | { kind: "invalid"; fieldErrors: Record<string, string[]> }
   /** A refusal the API keyed to one field itself, carrying its own sentence. */
   | { kind: "refused"; field: string; detail: string }
+  /** The account may not record custom-field answers. Nothing was created. */
+  | { kind: "not-entitled" }
   /** Still being written after one re-issue of the same key. Not a failure. */
   | { kind: "in-flight" }
   | { kind: "unavailable" }
@@ -112,6 +114,9 @@ export async function createApplication(input: unknown): Promise<CreateApplicati
         field: result.failure.field,
         detail: result.failure.problem.detail ?? "That value was refused.",
       };
+
+    case "entitlement":
+      return { kind: "not-entitled" };
 
     case "idempotency-in-flight":
       // Reached only after `withInFlightRetry` has waited and asked again, so the

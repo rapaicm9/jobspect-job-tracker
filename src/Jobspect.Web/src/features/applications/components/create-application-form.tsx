@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
+import { UpgradePrompt } from "@/features/billing";
 import { withCampaignScope } from "@/features/campaigns";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
 import { DateField } from "@/ui/fields/date-field";
@@ -26,7 +27,10 @@ import {
   type CreateApplicationFormInput,
   type CreateApplicationFormOutput,
 } from "../application-form-schema";
+import type { CustomFieldDefinition } from "../custom-field-answers";
 import { toCreateRequest } from "../to-create-request";
+
+import { CustomFieldInputs, useCustomFieldDrafts } from "./custom-field-inputs";
 
 /** Every field this form renders, so a refusal naming another one is not lost. */
 const FIELDS = [
@@ -45,7 +49,13 @@ const FIELDS = [
 
 const GENERIC = "That application has not been saved. Nothing was created - please try again.";
 
+/** Nothing recorded yet, and one object so that every render agrees on it. */
+const NO_ANSWERS: Record<string, unknown> = {};
+
 export interface CreateApplicationFormProps {
+  /** Null when they could not be read. */
+  definitions: readonly CustomFieldDefinition[] | null;
+  canAnswer: boolean;
   workModes: readonly string[];
   sourceSuggestions: readonly string[];
   /** The scope off the URL: which campaign this opens in, and where cancel goes. */
@@ -53,6 +63,8 @@ export interface CreateApplicationFormProps {
 }
 
 export function CreateApplicationForm({
+  definitions,
+  canAnswer,
   workModes,
   sourceSuggestions,
   campaignId,
@@ -61,7 +73,10 @@ export function CreateApplicationForm({
   const listHref = withCampaignScope("/applications", campaignId);
 
   const [problem, setProblem] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const [isSaving, startSaving] = useTransition();
+
+  const custom = useCustomFieldDrafts(definitions ?? [], NO_ANSWERS);
 
   // Held in a ref rather than in state: it must not cause a render, and the rule
   // that changed content is a new intent lives in `keyForIntent`.
@@ -74,7 +89,15 @@ export function CreateApplicationForm({
   });
 
   const save = (values: CreateApplicationFormOutput) => {
-    const body = toCreateRequest(values, campaignId);
+    setLocked(false);
+
+    const answers = custom.read();
+    if (answers === null) {
+      setProblem("Check your own fields below. Nothing was saved.");
+      return;
+    }
+
+    const body = toCreateRequest(values, campaignId, canAnswer ? answers : NO_ANSWERS);
 
     // Keyed to the body rather than to the form, because the API fingerprints
     // what it receives: resubmitting the same application reuses the key and is
@@ -107,6 +130,10 @@ export function CreateApplicationForm({
           } else {
             setProblem(result.detail);
           }
+          return;
+
+        case "not-entitled":
+          setLocked(true);
           return;
 
         case "in-flight":
@@ -185,7 +212,16 @@ export function CreateApplicationForm({
 
       <MoneyField control={form.control} name="compensation" legend="Compensation" />
 
+      <CustomFieldInputs custom={custom} entitled={canAnswer} unavailable={definitions === null} />
+
       <FormError message={problem} />
+      {locked && (
+        <div role="alert">
+          <UpgradePrompt entitlement="CustomFields">
+            Custom fields are part of Pro, so this was not saved.
+          </UpgradePrompt>
+        </div>
+      )}
 
       <FormActions
         submitLabel="Add application"

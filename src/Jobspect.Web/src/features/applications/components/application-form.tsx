@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
+import { UpgradePrompt } from "@/features/billing";
 import type { PlanTier } from "@/lib/enums";
 import { DateField } from "@/ui/fields/date-field";
 import { FormActions, FormError } from "@/ui/fields/form-actions";
@@ -27,6 +28,8 @@ import {
 } from "../application-form-schema";
 import type { CustomFieldDefinition } from "../custom-field-answers";
 import { toUpdateRequest } from "../to-update-request";
+
+import { CustomFieldInputs, useCustomFieldDrafts } from "./custom-field-inputs";
 
 /** Every field this form renders, so a refusal naming another one is not lost. */
 const FIELDS = [
@@ -48,7 +51,8 @@ const GENERIC = "That change has not been saved. Nothing was altered - please tr
 
 export interface ApplicationFormProps {
   application: ApplicationDetail;
-  definitions: readonly CustomFieldDefinition[];
+  /** Null when they could not be read, which keeps every answer as it is. */
+  definitions: readonly CustomFieldDefinition[] | null;
   tier: PlanTier | null;
   workModes: readonly string[];
   /**
@@ -71,7 +75,10 @@ export function ApplicationForm({
   const router = useRouter();
 
   const [problem, setProblem] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const [isSaving, startSaving] = useTransition();
+
+  const custom = useCustomFieldDrafts(definitions ?? [], application.customFields);
 
   const form = useForm<ApplicationFormInput, unknown, ApplicationFormOutput>({
     resolver: standardSchemaResolver(applicationFormSchema),
@@ -84,12 +91,24 @@ export function ApplicationForm({
   const editable = application.stage === "Offer";
 
   const save = (values: ApplicationFormOutput) => {
+    setLocked(false);
+
+    const answers = custom.read();
+    if (answers === null) {
+      setProblem("Check your own fields below. Nothing was saved.");
+      return;
+    }
+
     setProblem(null);
 
     startSaving(async () => {
       const result = await updateApplication({
         applicationId: application.id,
-        body: toUpdateRequest(application, values, { tier, definitions }),
+        body: toUpdateRequest(application, values, {
+          tier,
+          definitions: definitions ?? [],
+          answers,
+        }),
       });
 
       switch (result.kind) {
@@ -122,12 +141,10 @@ export function ApplicationForm({
           return;
 
         case "not-entitled":
-          // Reached only when this build read a tier it did not recognise and
-          // sent the answers anyway. Nothing was changed, which is the whole
-          // reason that guess errs this way.
-          setProblem(
-            "Custom fields are part of Pro, so this change was not saved. Nothing was altered.",
-          );
+          // The plan moved under an open form, or this build read a tier it did
+          // not recognise and sent the answers anyway. Nothing was changed, which
+          // is the whole reason that guess errs this way.
+          setLocked(true);
           return;
 
         case "gone":
@@ -201,7 +218,20 @@ export function ApplicationForm({
 
       <MoneyField control={form.control} name="compensation" legend="Compensation" />
 
+      <CustomFieldInputs
+        custom={custom}
+        entitled={tier !== "Free"}
+        unavailable={definitions === null}
+      />
+
       <FormError message={problem} />
+      {locked && (
+        <div role="alert">
+          <UpgradePrompt entitlement="CustomFields">
+            Custom fields are part of Pro, so this change was not saved. Nothing was altered.
+          </UpgradePrompt>
+        </div>
+      )}
 
       <FormActions
         submitLabel="Save changes"

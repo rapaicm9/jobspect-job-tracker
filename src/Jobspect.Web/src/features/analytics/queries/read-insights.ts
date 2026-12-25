@@ -1,12 +1,11 @@
 import "server-only";
 
 import { api } from "@/server/api/client";
+import { isLocked } from "@/server/api/is-locked";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
 import { toInsights, type Insights } from "../insights";
-
-import { isLocked } from "./is-locked";
 
 export type InsightsRead =
   { kind: "loaded"; insights: Insights } | { kind: "locked" } | { kind: "failed" };

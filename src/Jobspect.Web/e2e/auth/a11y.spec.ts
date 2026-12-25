@@ -14,7 +14,10 @@ import {
   seedApplications,
   seedContacts,
   seedCustomFields,
+  seedCampaign,
   seedInterviews,
+  seedPlan,
+  seedReminders,
 } from "./support";
 
 /**
@@ -39,6 +42,14 @@ const STAGES = [
 // gate only ever saw the marketing pages.
 
 const ROUTES = ["/board", "/applications", "/analytics", "/reminders", "/settings"];
+
+const SETTINGS = [
+  "/settings",
+  "/settings/plan",
+  "/settings/custom-fields",
+  "/settings/campaigns",
+  "/settings/follow-ups",
+];
 
 // The detail route needs an id, so it cannot join the list above. Fixed rather
 // than generated, so the seed and the address agree.
@@ -123,6 +134,41 @@ for (const theme of ["light", "dark"] as const) {
         violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
         "axe found violations with the outcome picker open",
       ).toEqual([]);
+    });
+
+    for (const tier of ["Free", "Pro"] as const) {
+      test(`no settings section has any on ${tier}`, async ({ page }) => {
+        const email = anEmail();
+        await registerThroughTheForm(page, email);
+        await seedPlan(email, tier);
+        await seedCampaign(email, "Contracting");
+        await seedCustomFields(email, [
+          { label: "Team", type: "SingleSelect", options: ["Platform", "Product"] },
+          { label: "Old process", isArchived: true },
+        ]);
+
+        for (const section of SETTINGS) {
+          await page.goto(section);
+          await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+
+          const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+          expect(
+            violations.map((v) => `${section} ${v.id} (${v.nodes.length}): ${v.help}`),
+            `axe found violations on ${section}`,
+          ).toEqual([]);
+        }
+      });
+    }
+
+    test("the reminders feed has none, read and unread", async ({ page }) => {
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedReminders(email, [{ dismissed: true }, {}]);
+      await page.goto("/reminders");
+      await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
+
+      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+      expect(violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`)).toEqual([]);
     });
 
     test("the shell has no accessibility violations on any destination", async ({ page }) => {

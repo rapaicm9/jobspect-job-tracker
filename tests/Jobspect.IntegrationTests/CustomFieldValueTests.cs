@@ -237,6 +237,68 @@ public sealed class CustomFieldValueTests(ApiFixture fixture)
         read.CustomFields[field.Id].GetString().ShouldBe("recorded while live");
     }
 
+    [Fact]
+    public async Task An_edit_that_cannot_name_an_archived_field_keeps_its_answer()
+    {
+        var tokens = await ProUserAsync();
+        var retired = await DefineAsync(tokens, "Old process", "text");
+        var live = await DefineAsync(tokens, "Referral source", "text");
+        var created = await CreateAsync(
+            tokens, Values((retired.Id, "recorded while live"), (live.Id, "LinkedIn")));
+        await ChangeAsync(tokens, retired, options: null, isArchived: true);
+
+        // A client offers no input for a retired field, so it sends the others. The
+        // gap is not an instruction to forget.
+        var updated = await UpdateAsync(tokens, created.Id, Values((live.Id, "Referral")));
+        updated.CustomFields[retired.Id].GetString().ShouldBe("recorded while live");
+        updated.CustomFields[live.Id].GetString().ShouldBe("Referral");
+
+        // Leaving the bag off still clears what the client could have sent.
+        var cleared = await UpdateAsync(tokens, created.Id, customFields: null);
+        cleared.CustomFields.Keys.ShouldBe([retired.Id]);
+
+        // Naming it is different from omitting it.
+        var forgotten = await UpdateAsync(tokens, created.Id, Values((retired.Id, null)));
+        forgotten.CustomFields.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_archived_fields_answer_may_be_repeated_but_not_changed()
+    {
+        var tokens = await ProUserAsync();
+        var field = await DefineAsync(tokens, "Old process", "text");
+        var created = await CreateAsync(tokens, Values((field.Id, "recorded while live")));
+        await ChangeAsync(tokens, field, options: null, isArchived: true);
+
+        var repeated = await UpdateAsync(tokens, created.Id, Values((field.Id, "recorded while live")));
+        repeated.CustomFields[field.Id].GetString().ShouldBe("recorded while live");
+
+        await (await UpdateRequestAsync(tokens, created.Id, Values((field.Id, "rewritten"))))
+            .ShouldBeProblemAsync(422, "custom_field.archived_field");
+    }
+
+    [Fact]
+    public async Task An_answer_outlives_the_option_it_chose()
+    {
+        var tokens = await ProUserAsync();
+        var team = await DefineAsync(tokens, "Team", "singleSelect", ["Platform", "Product"]);
+        var stack = await DefineAsync(tokens, "Stack", "multiSelect", ["Go", "Rust"]);
+        var answers = Values((team.Id, "Platform"), (stack.Id, new[] { "Go", "Rust" }));
+        var created = await CreateAsync(tokens, answers);
+        await ChangeAsync(tokens, team, ["Product"], isArchived: false);
+        await ChangeAsync(tokens, stack, ["Rust"], isArchived: false);
+
+        // Sent back as read, which is what a full replace invites. Refusing it would
+        // block every edit of this application until the answer was given up.
+        var repeated = await UpdateAsync(tokens, created.Id, answers);
+        repeated.CustomFields[team.Id].GetString().ShouldBe("Platform");
+        repeated.CustomFields[stack.Id].GetRawText().ShouldBe("""["Go","Rust"]""");
+
+        // A new choice has to be one still on offer.
+        await (await UpdateRequestAsync(tokens, created.Id, Values((stack.Id, new[] { "Go" }))))
+            .ShouldBeProblemAsync(422, "custom_field.unknown_option");
+    }
+
     [Theory]
     [InlineData("number", "\"twelve\"")]
     [InlineData("checkbox", "\"yes\"")]
@@ -342,6 +404,12 @@ public sealed class CustomFieldValueTests(ApiFixture fixture)
         AuthTokens tokens, string label, string type, string[]? options = null) =>
         await (await _client.CreateCustomFieldAsync(tokens.AccessToken, new { label, type, options }))
             .ReadCustomFieldAsync();
+
+    private async Task ChangeAsync(
+        AuthTokens tokens, CustomFieldView field, string[]? options, bool isArchived) =>
+        (await _client.UpdateCustomFieldAsync(
+            tokens.AccessToken, field.Id, new { label = field.Label, options, isArchived }))
+            .IsSuccessStatusCode.ShouldBeTrue();
 
     private async Task<ApplicationView> CreateAsync(AuthTokens tokens, Dictionary<string, object?>? customFields) =>
         await (await _client.CreateApplicationAsync(

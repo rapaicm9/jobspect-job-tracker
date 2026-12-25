@@ -1,6 +1,7 @@
 export { advanceApplication } from "./actions/advance-application";
 export { closeApplication } from "./actions/close-application";
 export { type ApplicationDetail } from "./application-detail";
+export { type CustomFieldDefinition } from "./custom-field-answers";
 export { ActivityTimeline } from "./components/activity-timeline";
 export { AddApplicationButton } from "./components/add-application-button";
 export { ApplicationsBrowser } from "./components/applications-browser";
@@ -19,6 +20,8 @@ export { ViewPreferencesForm } from "./components/view-preferences-form";
 export {
   applicationsQueryKey,
   DEFAULT_FILTERS,
+  isNarrowed,
+  withoutCustomFields,
   type ApplicationFilters,
   type SortDirection,
   type SortKey,

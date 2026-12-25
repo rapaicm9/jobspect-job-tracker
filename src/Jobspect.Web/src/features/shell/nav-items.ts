@@ -5,6 +5,8 @@ export interface NavItem {
   label: string;
   /** Decorative: every item carries its label, so the icon is never the name. */
   icon: LucideIcon;
+  /** Carries the count of reminders not yet dismissed. */
+  unread?: true;
 }
 
 /**
@@ -21,9 +23,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/board", label: "Board", icon: Columns3 },
   { href: "/applications", label: "Applications", icon: List },
   { href: "/analytics", label: "Analytics", icon: ChartColumn },
-  // The unread count attaches to this item when Sprint 8 owns reminders. It is
-  // a position rather than a component: a badge polling nothing is a client
-  // component earning nothing.
-  { href: "/reminders", label: "Reminders", icon: Bell },
+  { href: "/reminders", label: "Reminders", icon: Bell, unread: true },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

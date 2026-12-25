@@ -13,6 +13,7 @@ import {
   type Access,
   type InsightsRead,
 } from "@/features/analytics";
+import { dropUnknownScope } from "@/features/campaigns/server";
 import { requireSession } from "@/server/dal";
 import { Skeleton } from "@/ui/skeleton";
 
@@ -38,7 +39,9 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
 
   // Read straight rather than through a parser cache: two values, each wanted by
   // one subtree.
-  const { campaignId, field } = await searchParams;
+  const query = await searchParams;
+  await dropUnknownScope("/analytics", query);
+  const { campaignId, field } = query;
   const scope = typeof campaignId === "string" ? campaignId : null;
   const wantedField = typeof field === "string" && field !== "" ? field : null;
 

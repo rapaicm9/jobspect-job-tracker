@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
-import { CreateApplicationForm, listUsedSources } from "@/features/applications";
+import {
+  CreateApplicationForm,
+  listCustomFieldDefinitions,
+  listUsedSources,
+} from "@/features/applications";
 import { withCampaignScope } from "@/features/campaigns";
-import { listCampaigns } from "@/features/campaigns/server";
+import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { WORK_MODES } from "@/lib/enums";
-import { requireSession } from "@/server/dal";
+import { hasEntitlement, requireSession } from "@/server/dal";
 
 export const metadata: Metadata = { title: "Add an application — Jobspect" };
 
@@ -21,14 +25,21 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
 
   // Read straight rather than through a parser cache: one value, wanted by one
   // component, and threading it is cheaper than a cache nothing else reads.
-  const { campaignId } = await searchParams;
+  const query = await searchParams;
+  await dropUnknownScope("/applications/new", query);
+  const { campaignId } = query;
   const scope = typeof campaignId === "string" ? campaignId : null;
 
   // With the page rather than from a click, unlike the editor: this route exists
   // only to show the form, so there is no visit that pays for a read it will not
   // use. It answers with an empty list on any failure, and the field degrades to
   // an ordinary text box.
-  const [sources, campaigns] = await Promise.all([listUsedSources(scope), listCampaigns()]);
+  const [sources, campaigns, definitions, canAnswer] = await Promise.all([
+    listUsedSources(scope),
+    listCampaigns(),
+    listCustomFieldDefinitions(),
+    hasEntitlement("CustomFields"),
+  ]);
 
   // Reading every campaign is a choice the header offers; an application still
   // has to be recorded in one, and the API picks the default. Said only when
@@ -65,6 +76,8 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
       </div>
 
       <CreateApplicationForm
+        definitions={definitions.kind === "loaded" ? definitions.items : null}
+        canAnswer={canAnswer}
         workModes={WORK_MODES}
         sourceSuggestions={sources}
         campaignId={scope}

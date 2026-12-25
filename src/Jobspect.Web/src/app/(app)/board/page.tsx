@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 
 import { AddApplicationButton } from "@/features/applications";
 import { BoardDrag, ClosedChip, isBoardEmpty, readBoard } from "@/features/board";
+import { dropUnknownScope } from "@/features/campaigns/server";
 import { todayInZone } from "@/lib/instants";
 import { getAccount, requireSession } from "@/server/dal";
 
@@ -16,7 +17,9 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
 
   // Read straight rather than through a parser cache: one value, wanted by one
   // subtree, and threading it is cheaper than a cache nothing else reads.
-  const { campaignId } = await searchParams;
+  const query = await searchParams;
+  await dropUnknownScope("/board", query);
+  const { campaignId } = query;
   const scope = typeof campaignId === "string" ? campaignId : null;
 
   // Memoised by the shell layout, so this costs the page nothing. The zone is

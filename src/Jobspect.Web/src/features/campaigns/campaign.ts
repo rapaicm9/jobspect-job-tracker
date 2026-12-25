@@ -11,3 +11,8 @@ export interface Campaign {
   name: string;
   isDefault: boolean;
 }
+
+/** A campaign and how much is in it, for the screen that can delete one. */
+export interface HeldCampaign extends Campaign {
+  applicationCount: number;
+}

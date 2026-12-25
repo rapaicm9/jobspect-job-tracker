@@ -4,26 +4,39 @@ import {
   AddApplicationButton,
   applicationsSearchParams,
   ApplicationsBrowser,
+  isNarrowed,
+  listCustomFieldDefinitions,
   listFirstPage,
   readViewPreferences,
   ViewPreferencesForm,
+  withoutCustomFields,
 } from "@/features/applications";
+import { dropUnknownScope } from "@/features/campaigns/server";
 import { STAGES } from "@/lib/enums";
+import { hasEntitlement } from "@/server/dal";
 
 export const metadata: Metadata = { title: "Applications — Jobspect" };
 
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
+  await dropUnknownScope("/applications", await searchParams);
+
   // Parsed here and nowhere else: the cache is what lets a Server Component
   // below this one read the same filters without threading them through, and it
   // is only populated by this call.
-  const filters = await applicationsSearchParams.parse(searchParams);
+  const asked = await applicationsSearchParams.parse(searchParams);
 
-  const [initialPage, preferences] = await Promise.all([
+  // A link can carry a filter from an account that has the plan to one that does
+  // not. The list still opens, without the part it may not use.
+  const canUseCustomFields = await hasEntitlement("CustomFields");
+  const filters = canUseCustomFields ? asked : withoutCustomFields(asked);
+
+  const [initialPage, preferences, definitions] = await Promise.all([
     listFirstPage(filters),
     readViewPreferences(),
+    listCustomFieldDefinitions(),
   ]);
 
-  const empty = initialPage.rows.length === 0 && filters.stage.length === 0;
+  const empty = initialPage.rows.length === 0 && !isNarrowed(filters);
 
   return (
     <div className="flex flex-col gap-6">
@@ -68,6 +81,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
           // The union lives behind `server-only`, so the client is handed it
           // rather than importing it.
           stages={STAGES}
+          definitions={definitions.kind === "loaded" ? definitions.items : null}
+          canUseCustomFields={canUseCustomFields}
           initialPage={initialPage}
         />
       )}

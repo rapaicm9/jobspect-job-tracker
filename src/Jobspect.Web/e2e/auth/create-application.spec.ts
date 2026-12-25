@@ -9,6 +9,8 @@ import {
   registerThroughTheForm,
   seedApplications,
   seedCampaign,
+  seedCustomFields,
+  seedPlan,
 } from "./support";
 
 // The write where applying the same request twice is two rows rather than one,
@@ -187,4 +189,60 @@ test.describe("accessibility", () => {
       expect(results.violations).toEqual([]);
     });
   }
+});
+
+test.describe("the account's own fields on a new application", () => {
+  const FIELDS = [
+    { id: "channel", label: "Channel", type: "Text" },
+    { id: "old", label: "Old process", type: "Text", isArchived: true },
+  ];
+
+  test("draw one box for each choice", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedCustomFields(email, [
+      { id: "stack", label: "Stack", type: "MultiSelect", options: ["Go", "Rust"] },
+    ]);
+    await page.goto("/applications/new");
+    await expect(page.getByRole("checkbox")).toHaveCount(2);
+
+    // Every control here has a native input behind it that the library hides
+    // with a style attribute, and the policy refuses the attribute.
+    const hidden = page.getByRole("main").locator('input[aria-hidden="true"]');
+    for (const input of await hidden.all()) {
+      expect((await input.boundingBox())?.width).toBeLessThanOrEqual(1);
+    }
+    expect(await hidden.count()).toBeGreaterThanOrEqual(3);
+  });
+
+  test("are recorded with it on Pro, and archived ones are not offered", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedCustomFields(email, FIELDS);
+    await page.goto("/applications/new");
+
+    await expect(page.getByLabel("Old process")).toHaveCount(0);
+    await page.getByLabel("Role").fill(ROLE);
+    await page.getByLabel("Channel").fill("Meetup");
+    await submit(page);
+
+    await expect(page).toHaveURL(/\/applications$/);
+    await page.getByRole("link", { name: ROLE }).first().click();
+    await expect(page.getByText("Meetup")).toBeVisible();
+  });
+
+  test("do not stop a Free account adding one", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedCustomFields(email, FIELDS);
+    await page.goto("/applications/new");
+
+    await expect(page.getByText("Fields of your own are part of Pro.")).toBeVisible();
+    await page.getByLabel("Role").fill(ROLE);
+    await submit(page);
+
+    await expect(page).toHaveURL(/\/applications$/);
+  });
 });

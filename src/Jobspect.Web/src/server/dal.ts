@@ -73,7 +73,7 @@ export type SessionState =
   | { status: "unavailable" };
 
 /** The query the login page reads to explain itself. */
-export type SessionEndedReason = "expired" | "revoked";
+export type SessionEndedReason = "expired" | "revoked" | "deleted";
 
 /**
  * A second layer under the `server-only` lint rule, working in the opposite

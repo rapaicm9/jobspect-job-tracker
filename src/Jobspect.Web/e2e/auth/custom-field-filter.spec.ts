@@ -1,0 +1,121 @@
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  anEmail,
+  registerThroughTheForm,
+  seedApplications,
+  seedCustomFields,
+  seedPlan,
+} from "./support";
+
+const TEAM = "11111111-1111-4111-8111-111111111111";
+const PRIORITY = "22222222-2222-4222-8222-222222222222";
+const STACK = "33333333-3333-4333-8333-333333333333";
+
+async function openTheList(page: Page, tier: "Free" | "Pro", query = ""): Promise<void> {
+  const email = anEmail();
+  await registerThroughTheForm(page, email);
+  await seedPlan(email, tier);
+  await seedCustomFields(email, [
+    { id: TEAM, label: "Team", type: "SingleSelect", options: ["Platform", "Product"] },
+    { id: PRIORITY, label: "Priority", type: "Number" },
+    { id: STACK, label: "Stack", type: "MultiSelect", options: ["Go", "Rust"] },
+  ]);
+  await seedApplications(email, [
+    { role: "One", customFields: { [TEAM]: "Platform", [PRIORITY]: 10, [STACK]: ["Go", "Rust"] } },
+    { role: "Two", customFields: { [TEAM]: "Product", [PRIORITY]: 9 } },
+    { role: "Three" },
+  ]);
+  await page.goto(`/applications${query}`);
+}
+
+function roles(page: Page) {
+  return page.getByRole("table", { name: "Applications" }).getByRole("row").getByRole("link");
+}
+
+test("narrows by a choice, keeps it in the URL, and clears", async ({ page }) => {
+  await openTheList(page, "Pro");
+  await expect(roles(page)).toHaveCount(3);
+
+  await page.getByLabel("Field", { exact: true }).selectOption({ label: "Team" });
+  await page.getByLabel("Team is").selectOption("Platform");
+  await expect(roles(page)).toHaveText(["One"]);
+
+  await page.reload();
+  await expect(roles(page)).toHaveText(["One"]);
+  await expect(page.getByLabel("Team is")).toHaveValue("Platform");
+
+  await page.getByRole("button", { name: "Clear your fields filter" }).click();
+  await expect(page).toHaveURL(/\/applications$/);
+  await expect(roles(page)).toHaveCount(3);
+});
+
+test("narrows by one of several choices, and by something typed", async ({ page }) => {
+  await openTheList(page, "Pro");
+
+  await page.getByLabel("Field", { exact: true }).selectOption({ label: "Stack" });
+  await page.getByLabel("Stack is").selectOption("Rust");
+  await expect(roles(page)).toHaveText(["One"]);
+
+  await page.getByLabel("Field", { exact: true }).selectOption({ label: "Priority" });
+  await page.getByLabel("Priority is exactly").fill("9");
+  await page.keyboard.press("Enter");
+  await expect(roles(page)).toHaveText(["Two"]);
+
+  // The API's own sentence, above a bar that can still change it.
+  await page.getByLabel("Priority is exactly").fill("high");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("must be a number");
+  await expect(page.getByLabel("Priority is exactly")).toHaveValue("high");
+});
+
+test("sorts by a field, unanswered last both ways, and not by several choices", async ({
+  page,
+}) => {
+  await openTheList(page, "Pro");
+  const sort = page.getByLabel("Sort by one of your fields");
+  await expect(sort.getByRole("option")).toHaveText(["Your fields", "Team", "Priority"]);
+
+  await sort.selectOption({ label: "Priority" });
+  await expect(roles(page)).toHaveText(["One", "Two", "Three"]);
+
+  await page.getByRole("button", { name: "Ascending" }).click();
+  await expect(roles(page)).toHaveText(["Two", "One", "Three"]);
+
+  await page.getByRole("button", { name: "Applied", exact: true }).last().click();
+  await expect(sort).toHaveValue("");
+});
+
+test("is shown to a Free account, disabled, with the reason beside it", async ({ page }) => {
+  // A link from an account that has the plan still opens the list.
+  await openTheList(page, "Free", `?customFieldId=${TEAM}&customFieldValue=Platform`);
+
+  await expect(roles(page)).toHaveCount(3);
+  await expect(page.getByLabel("Field", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Sort by one of your fields")).toHaveCount(0);
+  await expect(page.getByText("Filtering by your own fields is part of Pro.")).toBeVisible();
+});
+
+test("a filter that matches nothing is not an empty account", async ({ page }) => {
+  await openTheList(page, "Pro", `?customFieldId=${PRIORITY}&customFieldValue=1`);
+
+  await expect(page.getByText("No applications match these filters.")).toBeVisible();
+  await expect(page.getByLabel("Priority is exactly")).toHaveValue("1");
+});
+
+test("fits a phone, and has no accessibility violations", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openTheList(page, "Pro", `?customFieldId=${PRIORITY}&customFieldValue=9`);
+  await expect(page.getByLabel("Priority is exactly")).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});

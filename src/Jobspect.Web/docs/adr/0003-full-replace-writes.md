@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-15
+- **Amended:** 2026-12-25 — archived answers survive an edit, and an untouched answer goes back as it was read.
 
 ## Context
 
@@ -59,9 +60,13 @@ asked to remove, with no error and no trace. Sending the map instead risks only 
 `custom_field.not_entitled`, which names itself, changes nothing, and can be shown to the user. An
 empty bag means the same thing under either reading, so it takes the quieter option.
 
-**Answers keyed to an archived definition are dropped from the body.** The API refuses any write
-naming an archived field, so an application that answered a field which has since been retired
-would otherwise have every edit of every other field refused along with it.
+**Answers keyed to an archived definition are left out of the body.** The API keeps what an archived
+field holds whatever a replace says, and takes nothing new for it, so the form has no input for one
+and nothing to send. _Until 2026-12-25 the API dropped them instead: leaving them out was right and
+an edit still destroyed them. Its ADR 0004 records the fix._
+
+**An answer nobody touched goes back exactly as it was read**, even one whose option has since been
+withdrawn or whose kind this build does not know. The API accepts any answer that has not changed.
 
 **A field the user may not currently change is rendered read-only, never disabled.** React Hook Form
 treats a disabled field as absent and drops it from the submitted values, which against a replace is

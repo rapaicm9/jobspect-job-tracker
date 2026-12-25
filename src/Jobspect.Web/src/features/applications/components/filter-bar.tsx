@@ -5,7 +5,9 @@ import { useTransition } from "react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
+import { NativeSelect } from "@/ui/native-select";
 
+import type { CustomFieldDefinition } from "../custom-field-answers";
 import {
   filterParsers,
   SORT_DIRECTIONS,
@@ -24,15 +26,23 @@ const DIRECTION_LABEL: Record<SortDirection, string> = {
   asc: "Oldest first",
 };
 
+/** An answer is rarely a date, and "newest" says nothing about a number. */
+const FIELD_DIRECTION_LABEL: Record<SortDirection, string> = {
+  desc: "Descending",
+  asc: "Ascending",
+};
+
 export interface FilterBarProps {
   /**
    * Passed in rather than imported: the stage union lives behind `server-only`
    * and this is a Client Component. The page has it and hands it over.
    */
   stages: readonly string[];
+  /** The account's own fields, or none when it may not sort by them. */
+  definitions: readonly CustomFieldDefinition[];
 }
 
-export function FilterBar({ stages }: FilterBarProps) {
+export function FilterBar({ stages, definitions }: FilterBarProps) {
   const [isPending, startTransition] = useTransition();
 
   const [filters, setFilters] = useQueryStates(filterParsers, {
@@ -44,6 +54,10 @@ export function FilterBar({ stages }: FilterBarProps) {
     // renders the new first page.
     startTransition,
   });
+
+  // Several choices have no order between them, and the API refuses one.
+  const sortable = definitions.filter(({ type }) => type !== "MultiSelect");
+  const byField = filters.sortCustomFieldId !== null;
 
   function toggleStage(stage: string) {
     const selected = filters.stage.includes(stage)
@@ -97,15 +111,32 @@ export function FilterBar({ stages }: FilterBarProps) {
             key={key}
             type="button"
             size="sm"
-            variant={filters.sortBy === key ? "secondary" : "ghost"}
-            aria-pressed={filters.sortBy === key}
+            variant={!byField && filters.sortBy === key ? "secondary" : "ghost"}
+            aria-pressed={!byField && filters.sortBy === key}
             onClick={() => {
-              void setFilters({ sortBy: key });
+              void setFilters({ sortBy: key, sortCustomFieldId: null });
             }}
           >
             {SORT_LABEL[key]}
           </Button>
         ))}
+
+        {sortable.length > 0 && (
+          <NativeSelect
+            aria-label="Sort by one of your fields"
+            value={filters.sortCustomFieldId ?? ""}
+            onChange={(event) => {
+              void setFilters({ sortCustomFieldId: event.target.value || null });
+            }}
+          >
+            <option value="">Your fields</option>
+            {sortable.map((field) => (
+              <option key={field.id} value={field.id}>
+                {field.label}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
 
         {SORT_DIRECTIONS.map((direction) => (
           <Button
@@ -118,7 +149,7 @@ export function FilterBar({ stages }: FilterBarProps) {
               void setFilters({ sortDirection: direction });
             }}
           >
-            {DIRECTION_LABEL[direction]}
+            {(byField ? FIELD_DIRECTION_LABEL : DIRECTION_LABEL)[direction]}
           </Button>
         ))}
       </fieldset>

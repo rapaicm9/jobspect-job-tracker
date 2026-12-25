@@ -47,16 +47,19 @@ const DEFINITIONS: CustomFieldDefinition[] = [
   { id: "field-b", label: "Rounds", type: "Number", options: [], isArchived: false },
 ];
 
-const PRO: UpdateContext = { tier: "Pro", definitions: DEFINITIONS };
+/** The answers follow the application unless a test is about editing them. */
+type Context = Omit<UpdateContext, "answers"> & Partial<UpdateContext>;
+
+const PRO: Context = { tier: "Pro", definitions: DEFINITIONS };
 
 /** The form's own round trip, so the suite asserts what the screen would send. */
 function submit(
   application: ApplicationDetail,
   edits: Partial<Record<string, unknown>> = {},
-  context: UpdateContext = PRO,
+  context: Context = PRO,
 ): UpdateApplicationBody {
   const values = applicationFormSchema.parse({ ...toFormValues(application), ...edits });
-  return toUpdateRequest(application, values, context);
+  return toUpdateRequest(application, values, { answers: application.customFields, ...context });
 }
 
 /**
@@ -170,7 +173,7 @@ describe("the custom-field bag, whose absence means two opposite things", () => 
   it("sends null for an account that may not, which is what retains the answers", () => {
     // Free reads an absent bag as unchanged. Sending {} instead would be refused
     // outright, and sending the map would be refused too.
-    const free: UpdateContext = { tier: "Free", definitions: DEFINITIONS };
+    const free: Context = { tier: "Free", definitions: DEFINITIONS };
 
     expect(submit(STORED, {}, free).customFields).toBeNull();
   });
@@ -180,7 +183,7 @@ describe("the custom-field bag, whose absence means two opposite things", () => 
     // and null to an entitled handler means "replace with empty" - answers gone,
     // silently. A refusal is the better failure: it names itself and changes
     // nothing.
-    const unknown: UpdateContext = { tier: null, definitions: DEFINITIONS };
+    const unknown: Context = { tier: null, definitions: DEFINITIONS };
 
     expect(submit(STORED, {}, unknown).customFields).toEqual({
       "field-a": "Referral",
@@ -190,7 +193,7 @@ describe("the custom-field bag, whose absence means two opposite things", () => 
 
   it("sends null for an unrecognised tier when there is nothing to lose", () => {
     const empty = { ...STORED, customFields: {} };
-    const unknown: UpdateContext = { tier: null, definitions: DEFINITIONS };
+    const unknown: Context = { tier: null, definitions: DEFINITIONS };
 
     expect(submit(empty, {}, unknown).customFields).toBeNull();
   });
@@ -198,9 +201,8 @@ describe("the custom-field bag, whose absence means two opposite things", () => 
   it.each<[PlanTier | null]>([["Pro"], [null]])(
     "drops an archived field's answer rather than having the whole edit refused (%s)",
     (tier) => {
-      // The API refuses any write naming an archived field. An application that
-      // answered one before it was retired would otherwise be uneditable in
-      // every other respect.
+      // The API keeps what an archived field holds and takes nothing new for it,
+      // so there is nothing for an edit to say about one.
       const definitions: CustomFieldDefinition[] = [
         DEFINITIONS[0]!,
         { ...DEFINITIONS[1]!, isArchived: true },
@@ -226,5 +228,27 @@ describe("the custom-field bag, whose absence means two opposite things", () => 
       "field-a": "Referral",
       "field-b": 3,
     });
+  });
+});
+
+describe("answers the form changed", () => {
+  it("sends them as edited, for an account that may", () => {
+    const answers = { "field-a": "LinkedIn" };
+
+    expect(submit(STORED, {}, { ...PRO, answers }).customFields).toEqual(answers);
+  });
+
+  it("sends an empty map when every one was cleared", () => {
+    expect(submit(STORED, {}, { ...PRO, answers: {} }).customFields).toEqual({});
+  });
+
+  it("still sends null on Free, whatever the form holds", () => {
+    const context: Context = {
+      tier: "Free",
+      definitions: DEFINITIONS,
+      answers: { "field-a": "x" },
+    };
+
+    expect(submit(STORED, {}, context).customFields).toBeNull();
   });
 });

@@ -539,3 +539,17 @@ export async function lastInterviewWriteBody(
 
   return body.body;
 }
+
+/** What the account has been told, in any order: the fake sorts it as the API does. */
+export async function seedReminders(
+  email: string,
+  reminders: Record<string, unknown>[],
+): Promise<void> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/reminders`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, reminders }),
+  });
+
+  expect(response.status, "the fake API seeded the reminders").toBe(201);
+}

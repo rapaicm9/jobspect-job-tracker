@@ -19,17 +19,24 @@ namespace Jobspect.Modules.Applications.Features;
 /// reasoning the rest of the module uses, expressed as a 422 because the id came
 /// in a payload rather than a route.
 /// </para>
+/// <para>
+/// What is refused is a change, not a value. A definition can move under an answer
+/// already given - its field archived, its option withdrawn - and a full replace
+/// sends back what it read, so judging a repeated answer afresh would refuse every
+/// later edit of that application over something its owner did not touch.
+/// </para>
 /// </summary>
 internal sealed class CustomFieldValueResolver(ApplicationsDbContext dbContext)
 {
     public async Task<Result<CustomFieldValues>> ResolveAsync(
         UserId ownerId,
         IReadOnlyDictionary<Guid, JsonElement> requested,
+        CustomFieldValues stored,
         CancellationToken cancellationToken)
     {
-        // An empty bag needs no definitions, and clearing every value is the
-        // commonest edit a client that has none will send.
-        if (requested.Count == 0)
+        // Nothing sent and nothing held needs no definitions, and it is the
+        // commonest write a client with no custom fields will make.
+        if (requested.Count == 0 && stored.Count == 0)
         {
             return CustomFieldValues.Empty;
         }
@@ -39,21 +46,35 @@ internal sealed class CustomFieldValueResolver(ApplicationsDbContext dbContext)
             .Where(d => d.OwnerId == ownerId)
             .ToDictionaryAsync(d => d.Id, cancellationToken);
 
-        var accepted = new List<KeyValuePair<Guid, JsonElement>>(requested.Count);
+        // Answers to archived fields are carried over rather than replaced. A client
+        // cannot offer an input for a retired field, so its absence from the request
+        // says nothing - and reading it as "cleared" would destroy the recorded
+        // answer on the next edit of anything else.
+        var accepted = stored.Values
+            .Where(entry => definitions.TryGetValue(entry.Key, out var held) && held.IsArchived)
+            .ToDictionary();
 
         foreach (var (fieldId, value) in requested)
         {
             // An explicit null is "not answered", not an answer of null. Dropping
             // the key keeps the document free of entries that mean nothing, and
-            // gives a client one obvious way to clear a single field.
+            // gives a client one obvious way to clear a single field - an archived
+            // one included, since naming it is saying something about it.
             if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
+                accepted.Remove(fieldId);
                 continue;
             }
 
             if (!definitions.TryGetValue(fieldId, out var definition))
             {
                 return CustomFieldErrors.UnknownField(fieldId);
+            }
+
+            if (stored.Values.TryGetValue(fieldId, out var current) && JsonElement.DeepEquals(current, value))
+            {
+                accepted[fieldId] = value;
+                continue;
             }
 
             if (definition.IsArchived)
@@ -66,7 +87,7 @@ internal sealed class CustomFieldValueResolver(ApplicationsDbContext dbContext)
                 return error;
             }
 
-            accepted.Add(new KeyValuePair<Guid, JsonElement>(fieldId, value));
+            accepted[fieldId] = value;
         }
 
         return CustomFieldValues.From(accepted);

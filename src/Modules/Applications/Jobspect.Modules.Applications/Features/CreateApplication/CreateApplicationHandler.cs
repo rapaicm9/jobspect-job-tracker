@@ -55,7 +55,8 @@ internal sealed class CreateApplicationHandler(
                 return CustomFieldErrors.ValuesNotEntitled;
             }
 
-            var resolved = await customFieldValues.ResolveAsync(ownerId, requested, cancellationToken);
+            var resolved = await customFieldValues.ResolveAsync(
+                ownerId, requested, CustomFieldValues.Empty, cancellationToken);
             if (resolved.IsFailure)
             {
                 return resolved.Error;

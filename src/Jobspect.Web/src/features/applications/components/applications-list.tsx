@@ -42,7 +42,7 @@ export function ApplicationsList({ filters, preferences, initialPage }: Applicat
       // fetch and the effect below can recognise it. On the server it was a
       // value, because a class does not survive an action.
       if (result.kind === "reset") throw new CursorResetError();
-      if (result.kind === "failed") throw new Error("The next page could not be read.");
+      if (result.kind !== "page") throw new Error("The next page could not be read.");
 
       return { rows: result.rows, nextCursor: result.nextCursor };
     },
