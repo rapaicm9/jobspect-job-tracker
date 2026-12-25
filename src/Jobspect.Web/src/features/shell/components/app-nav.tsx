@@ -26,18 +26,24 @@ export function AppNav() {
   const scopedHref = useScopedHref();
 
   return (
-    // `min-w-0` lets it be narrower than its links, which is what makes the list
-    // inside scroll. Without it the nav is as wide as all five and so is the page.
-    <nav aria-label="Primary" className="min-w-0">
-      {/* One row at every width. Five labels fit a narrow phone, and the scroll
-          is the escape hatch rather than the layout: a drawer for five links
-          buys a focus trap and an escape key nobody needed. */}
-      <ul className="flex items-center gap-1 overflow-x-auto">
+    // One list in two places. On a phone it is a bar along the bottom, where all
+    // five fit and none is off the edge; it stays here in the document, so the
+    // order a keyboard or a screen reader meets it in does not change.
+    <nav
+      aria-label="Primary"
+      className={cn(
+        "min-w-0",
+        "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-40 max-sm:border-t max-sm:border-border max-sm:bg-background",
+        // Clear of the strip a phone keeps for its own gesture.
+        "max-sm:pb-[env(safe-area-inset-bottom)]",
+      )}
+    >
+      <ul className="flex items-center gap-1 max-sm:gap-0 max-sm:px-1 sm:overflow-x-auto">
         {NAV_ITEMS.map(({ href, label, icon: Icon, unread }) => {
           const current = isCurrent(pathname, href);
 
           return (
-            <li key={href}>
+            <li key={href} className="max-sm:flex-auto">
               <Link
                 // Scoped, while `current` above stays a question about the bare
                 // path: a campaign in that comparison would unmark every screen
@@ -50,15 +56,20 @@ export function AppNav() {
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors",
                   "h-(--control-height-md) min-h-(--target-min)",
+                  "max-sm:relative max-sm:h-(--bottom-bar-height) max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-1 max-sm:text-[0.6875rem]",
                   "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   current
-                    ? "bg-secondary text-secondary-foreground"
+                    ? "bg-secondary text-secondary-foreground max-sm:bg-transparent max-sm:text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <Icon aria-hidden className="size-4" />
+                <Icon aria-hidden className="size-4 max-sm:size-5" />
                 {label}
-                {unread && <UnreadBadge />}
+                {unread && (
+                  <span className="contents max-sm:absolute max-sm:top-1 max-sm:left-1/2 max-sm:block">
+                    <UnreadBadge />
+                  </span>
+                )}
               </Link>
             </li>
           );

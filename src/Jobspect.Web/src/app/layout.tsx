@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import localFont from "next/font/local";
 
@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   title: "Jobspect",
   description: "Track every job application through one pipeline.",
 };
+
+// Reaches under a phone's rounded edges, which is what makes the safe-area
+// insets anything but zero.
+export const viewport: Viewport = { viewportFit: "cover" };
 
 // Every route, including the marketing page, renders per request. This is what
 // a nonce-based CSP costs: Next stamps the nonce during server rendering by

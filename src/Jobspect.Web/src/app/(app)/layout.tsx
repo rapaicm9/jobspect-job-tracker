@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { listCampaigns } from "@/features/campaigns/server";
 import { AppHeader } from "@/features/shell";
 import { getAccount, UpstreamError, type Account } from "@/server/dal";
+
+export const metadata: Metadata = { robots: { index: false } };
 
 /**
  * The header's email, or null when it could not be read.
@@ -62,7 +65,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none"
+        // The last of a phone's page has to scroll clear of the bar over it.
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none max-sm:pb-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+2rem)]"
       >
         {children}
       </main>
