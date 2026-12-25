@@ -21,7 +21,9 @@ export function SettingsNav() {
 
   return (
     <nav aria-label="Settings" className="min-w-0 border-b border-border">
-      <ul className="flex items-center gap-1 overflow-x-auto">
+      {/* Wraps where the primary nav scrolls: these are the page's own contents,
+          and one off the edge of a phone is one nobody finds. */}
+      <ul className="flex flex-wrap items-center gap-x-1">
         {SECTIONS.map(({ href, label }) => {
           // Exact, because Account's path is the prefix of every other.
           const current = pathname === href;

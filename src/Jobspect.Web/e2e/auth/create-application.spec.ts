@@ -197,6 +197,25 @@ test.describe("the account's own fields on a new application", () => {
     { id: "old", label: "Old process", type: "Text", isArchived: true },
   ];
 
+  test("draw one box for each choice", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedCustomFields(email, [
+      { id: "stack", label: "Stack", type: "MultiSelect", options: ["Go", "Rust"] },
+    ]);
+    await page.goto("/applications/new");
+    await expect(page.getByRole("checkbox")).toHaveCount(2);
+
+    // Every control here has a native input behind it that the library hides
+    // with a style attribute, and the policy refuses the attribute.
+    const hidden = page.getByRole("main").locator('input[aria-hidden="true"]');
+    for (const input of await hidden.all()) {
+      expect((await input.boundingBox())?.width).toBeLessThanOrEqual(1);
+    }
+    expect(await hidden.count()).toBeGreaterThanOrEqual(3);
+  });
+
   test("are recorded with it on Pro, and archived ones are not offered", async ({ page }) => {
     const email = anEmail();
     await registerThroughTheForm(page, email);

@@ -26,7 +26,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <p className="text-sm break-all text-foreground">{account.email}</p>
       </Panel>
 
-      <Panel title="Timezone">
+      <Panel title="Where you are">
         <TimeZoneForm
           timeZoneId={account.timeZoneId}
           options={timeZoneOptions(account.timeZoneId)}
