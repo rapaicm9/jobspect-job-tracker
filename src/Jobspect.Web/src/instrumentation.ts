@@ -3,9 +3,6 @@
 // Beside `app/` for the same reason as proxy.ts: with a `src` directory this is
 // where Next looks, and a copy at the repository root would never run.
 //
-// The OpenTelemetry registration goes here too, pointed at the collector the
-// .NET hosts already report to.
-//
 // Only checks and process-wide registrations belong here. This file is bundled
 // apart from the application, so it holds its own copy of every module it
 // imports: setting a variable in one of them changes nothing a page can see.
@@ -21,4 +18,7 @@ export async function register() {
   // lazily so the application can be compiled without deployment configuration,
   // which leaves this as the place that still refuses to start without it.
   requireBaseUrl();
+
+  const { registerTelemetry } = await import("@/server/telemetry/register");
+  registerTelemetry();
 }

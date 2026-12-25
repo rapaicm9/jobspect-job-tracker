@@ -553,3 +553,25 @@ export async function seedReminders(
 
   expect(response.status, "the fake API seeded the reminders").toBe(201);
 }
+
+/** Everything the collector has been sent, by every spec so far. */
+export async function collectedTelemetry(): Promise<string> {
+  const response = await fetch(`${FAKE_API_ORIGIN}/__test/telemetry`);
+  const body = (await response.json()) as { batches: string[] };
+
+  return body.batches.join("\n");
+}
+
+/** The trace each of this account's API calls was part of. */
+export async function tracedCalls(
+  email: string,
+): Promise<{ path: string; traceparent: string | null }[]> {
+  const response = await fetch(
+    `${FAKE_API_ORIGIN}/__test/traces?email=${encodeURIComponent(email)}`,
+  );
+  const body = (await response.json()) as {
+    calls: { path: string; traceparent: string | null }[];
+  };
+
+  return body.calls;
+}

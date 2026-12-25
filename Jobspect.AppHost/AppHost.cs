@@ -130,6 +130,9 @@ var web = builder.AddNextJsApp("web", "../src/Jobspect.Web")
     .WithEnvironment("JOBSPECT_API_BASE_URL", api.GetEndpoint("http"))
     .WithEnvironment("NEXT_SERVER_ACTIONS_ENCRYPTION_KEY", webServerActionsKey)
     .WithReference(cache)
+    // Named, because the exporter in this service speaks OTLP over HTTP and the
+    // default is gRPC. The launch profiles open the dashboard's HTTP port for it.
+    .WithOtlpExporter(OtlpProtocol.HttpProtobuf)
     .WithHttpHealthCheck("/health/ready")
     .WaitFor(api)
     // The readiness probe pings Redis, so starting before it is up means

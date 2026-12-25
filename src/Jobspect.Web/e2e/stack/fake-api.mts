@@ -202,6 +202,12 @@ const interviews = new Map<string, InterviewResponse[]>();
  */
 const plans = new Map<string, PlanTier>();
 
+/** Every batch of telemetry sent here, as it arrived. */
+const telemetry: string[] = [];
+
+/** The trace each of an account's calls belonged to, with the path it asked for. */
+const traces = new Map<string, { path: string; traceparent: string | null }[]>();
+
 const reminders = new Map<string, ReminderResponse[]>();
 const reminderRules = new Map<string, ReminderRuleResponse>();
 
@@ -946,6 +952,36 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === "GET" && path === "/__health") {
     send(response, 200, { status: "ok" });
     return;
+  }
+
+  if (method === "POST" && path.startsWith("/otlp/")) {
+    telemetry.push(JSON.stringify(await readJson<unknown>(request)));
+    send(response, 200, {});
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/telemetry") {
+    send(response, 200, { batches: telemetry });
+    return;
+  }
+
+  if (method === "GET" && path === "/__test/traces") {
+    const email = new URL(url, "http://fake-api.test").searchParams.get("email") ?? "";
+    const account = accounts.get(accountKey(email));
+
+    send(response, 200, {
+      calls: account === undefined ? [] : (traces.get(account.userId) ?? []),
+    });
+    return;
+  }
+
+  const caller = callerId(request);
+  if (caller !== undefined) {
+    const traceparent = request.headers.traceparent;
+    traces.set(caller, [
+      ...(traces.get(caller) ?? []),
+      { path, traceparent: typeof traceparent === "string" ? traceparent : null },
+    ]);
   }
 
   // Seeds an account without driving the register form, so a spec about signing
