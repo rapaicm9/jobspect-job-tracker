@@ -46,7 +46,7 @@ export function DeleteCampaignButton({ campaign, defaultName }: DeleteCampaignBu
   return (
     <ConfirmDialog
       trigger={
-        <Button type="button" variant="destructive" size="sm">
+        <Button type="button" variant="outline" size="sm">
           Delete<span className="sr-only"> {campaign.name}</span>
         </Button>
       }

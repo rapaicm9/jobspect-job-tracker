@@ -61,7 +61,9 @@ export function DeleteAccountDialog({ email }: { email: string }) {
         if (!next) reset();
       }}
     >
-      <DialogTrigger render={<Button type="button" variant="destructive" />}>
+      {/* Outlined: the red tint cannot reach 4.5:1 on a card in dark. The button
+          that does the thing is the solid one inside. */}
+      <DialogTrigger render={<Button type="button" variant="outline" />}>
         Delete account
       </DialogTrigger>
 

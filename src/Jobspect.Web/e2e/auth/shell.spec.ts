@@ -13,6 +13,12 @@ const DESTINATIONS = [
   { label: "Settings", path: "/settings", heading: "Settings" },
 ];
 
+/** Reached from inside Settings rather than from the nav. */
+const SETTINGS_SECTIONS = ["plan", "campaigns", "follow-ups"].map((section) => ({
+  path: `/settings/${section}`,
+  heading: "Settings",
+}));
+
 function nav(page: Page) {
   return page.getByRole("navigation", { name: "Primary" });
 }
@@ -122,7 +128,7 @@ test.describe("on a narrow screen", () => {
       await seedCampaign(email, "Contracting and freelance work, spring 2027");
       await seedApplications(email, [{ stage: "Applied", role: "Frontend Engineer" }]);
 
-      for (const { path, heading } of DESTINATIONS) {
+      for (const { path, heading } of [...DESTINATIONS, ...SETTINGS_SECTIONS]) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
 
