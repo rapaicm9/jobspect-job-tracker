@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { api } from "@/server/api/client";
+import { isLocked } from "@/server/api/is-locked";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
-
-import { isLocked } from "../queries/is-locked";
 
 /** A forgery guard. The range is the API's rule and its message to write. */
 const inputSchema = z.object({ target: z.number().int().nullable() });

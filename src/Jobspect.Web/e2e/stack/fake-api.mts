@@ -72,7 +72,8 @@ type FailableCall =
   | "analytics-goal"
   | "analytics-chart"
   | "set-goal"
-  | "clear-goal";
+  | "clear-goal"
+  | "purchase";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
@@ -178,6 +179,9 @@ const interviews = new Map<string, InterviewResponse[]>();
  * is the one place on this screen where the same request does opposite things.
  */
 const plans = new Map<string, PlanTier>();
+
+/** When a purchase moved the tier. A seeded tier has no such moment. */
+const planChanges = new Map<string, string>();
 
 /**
  * The last body a full replace actually sent, per account.
@@ -485,6 +489,14 @@ function bearerOf(request: IncomingMessage): string | null {
 }
 
 /** Whose request this is, or undefined for a token the fake has never issued. */
+/** Before any refusal, so a retry shows the key of the attempt that failed. */
+function recordIdempotencyKey(userId: string, request: IncomingMessage): void {
+  const key = request.headers["idempotency-key"];
+  if (typeof key !== "string") return;
+
+  idempotencyKeys.set(userId, [...(idempotencyKeys.get(userId) ?? []), key]);
+}
+
 function callerId(request: IncomingMessage): string | undefined {
   const token = bearerOf(request);
   return token === null ? undefined : accessTokens.get(token);
@@ -1771,7 +1783,30 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
 
     send(response, 200, {
       tier: plans.get(userId) ?? "Free",
-      updatedAt: null,
+      updatedAt: planChanges.get(userId) ?? null,
+    } satisfies PlanStatusResponse);
+    return;
+  }
+
+  if (method === "POST" && path === "/api/v1/billing/purchase") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+
+    if (isFailing(userId, "purchase")) {
+      sendProblem(response, 500, "billing.payment_failed", "The payment could not be completed.");
+      return;
+    }
+
+    if (plans.get(userId) !== "Pro") planChanges.set(userId, new Date().toISOString());
+    plans.set(userId, "Pro");
+    send(response, 200, {
+      tier: "Pro",
+      updatedAt: planChanges.get(userId) ?? null,
     } satisfies PlanStatusResponse);
     return;
   }

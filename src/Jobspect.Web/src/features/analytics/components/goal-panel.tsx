@@ -1,3 +1,4 @@
+import { UpgradePrompt } from "@/features/billing";
 import { formatDate } from "@/lib/dates";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
@@ -27,8 +28,12 @@ export function GoalPanel({ read, access }: { read: GoalRead; access: Access }) 
         <div className="flex flex-col gap-3">
           <PanelNote>
             Decide how many applications to send each week, and see how far this one has got.
-            {access === "free" && " Setting a goal is part of Pro."}
           </PanelNote>
+          {access === "free" && (
+            <UpgradePrompt entitlement="FullAnalytics">
+              Setting a goal is part of Pro.
+            </UpgradePrompt>
+          )}
           {access !== "free" && <GoalControls target={null} canSet />}
         </div>
       </Panel>

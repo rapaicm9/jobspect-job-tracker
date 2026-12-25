@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { UpgradePrompt } from "@/features/billing";
 import { Button } from "@/ui/button";
 import { FormActions, FormError } from "@/ui/fields/form-actions";
 import { applyFieldErrors } from "@/ui/fields/server-errors";
@@ -86,6 +87,7 @@ export function GoalControls({ target, canSet }: GoalControlsProps) {
 
 function GoalForm({ target, onDone }: { target: number | null; onDone: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const [isSaving, startSaving] = useTransition();
 
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
@@ -96,6 +98,7 @@ function GoalForm({ target, onDone }: { target: number | null; onDone: () => voi
 
   const save = (values: z.output<typeof schema>) => {
     setProblem(null);
+    setLocked(false);
 
     startSaving(async () => {
       const result = await setWeeklyGoal(values);
@@ -112,7 +115,7 @@ function GoalForm({ target, onDone }: { target: number | null; onDone: () => voi
         }
 
         case "locked":
-          setProblem("Setting a weekly goal is part of Pro, so this was not saved.");
+          setLocked(true);
           return;
 
         case "failed":
@@ -134,6 +137,13 @@ function GoalForm({ target, onDone }: { target: number | null; onDone: () => voi
         inputMode="numeric"
       />
       <FormError message={problem} />
+      {locked && (
+        <div role="alert">
+          <UpgradePrompt entitlement="FullAnalytics">
+            Setting a goal is part of Pro, so this was not saved.
+          </UpgradePrompt>
+        </div>
+      )}
       <FormActions
         submitLabel="Save goal"
         pendingLabel="Saving…"

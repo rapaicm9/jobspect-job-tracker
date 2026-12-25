@@ -1,3 +1,4 @@
+import { UpgradePrompt } from "@/features/billing";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 import type { WeeklyGoal } from "../goal";
@@ -29,6 +30,7 @@ export function LockedInsights() {
             <li key={line}>{line}</li>
           ))}
         </ul>
+        <UpgradePrompt entitlement="FullAnalytics" />
       </div>
     </Panel>
   );
