@@ -3,6 +3,7 @@ import "server-only";
 import createClient, { type Client, type Middleware } from "openapi-fetch";
 
 import { setUnknownMemberReporter } from "@/lib/enums";
+import { logApiFailure, logUnknownMember } from "@/server/telemetry/log";
 import { countApiFailure, countUnknownMember } from "@/server/telemetry/metrics";
 
 import { classify, type ApiFailure, type ProblemBody } from "./errors";
@@ -26,7 +27,10 @@ export function requireBaseUrl(): string {
 }
 
 // Here because nothing reads a response without importing this module.
-setUnknownMemberReporter(countUnknownMember);
+setUnknownMemberReporter((union, value) => {
+  countUnknownMember(union);
+  logUnknownMember(union, value);
+});
 
 /** Nothing should take this long. Past it the user is staring at a spinner. */
 const REQUEST_BUDGET_MS = 10_000;
@@ -50,7 +54,10 @@ const budget: Middleware = {
  * failure instead of wrapping every call in try/catch.
  */
 export class NetworkError extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    readonly address: string,
+  ) {
     super("The request did not complete.", { cause });
     this.name = "NetworkError";
   }
@@ -58,8 +65,8 @@ export class NetworkError extends Error {
 
 /** Translate failures. */
 const errors: Middleware = {
-  onError({ error }) {
-    return new NetworkError(error);
+  onError({ error, request }) {
+    return new NetworkError(error, request.url);
   },
 };
 
@@ -138,20 +145,29 @@ export function toResult<T>(outcome: {
 export async function callApi<T>(
   send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<ApiResult<T>> {
-  const result = await settle(send);
-  if (!result.ok) countApiFailure(result.failure);
+  const { result, address } = await settle(send);
+
+  if (!result.ok) {
+    countApiFailure(result.failure);
+    logApiFailure(result.failure, address);
+  }
 
   return result;
 }
 
 async function settle<T>(
   send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
-): Promise<ApiResult<T>> {
+): Promise<{ result: ApiResult<T>; address: string | null }> {
   try {
-    return toResult(await send());
+    const outcome = await send();
+    // Empty on a response nothing fetched, which is every one a test builds.
+    return { result: toResult(outcome), address: outcome.response.url || null };
   } catch (cause) {
     if (cause instanceof NetworkError) {
-      return { ok: false, failure: { kind: "network", cause: cause.cause } };
+      return {
+        result: { ok: false, failure: { kind: "network", cause: cause.cause } },
+        address: cause.address,
+      };
     }
     throw cause;
   }
