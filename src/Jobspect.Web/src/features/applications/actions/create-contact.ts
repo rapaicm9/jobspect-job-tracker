@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { api } from "@/server/api/client";
 import { idempotencyHeaders, withInFlightRetry } from "@/server/api/idempotency";
+import { passingProblem } from "@/server/api/passing-problem";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
@@ -42,7 +43,8 @@ export type CreateContactResult =
   | { kind: "in-flight" }
   /** The application was deleted while the dialog was open. */
   | { kind: "gone" }
-  | { kind: "unavailable" }
+  /** Something that will pass, in words that say what is known. */
+  | { kind: "unavailable"; message: string }
   | { kind: "failed" };
 
 /**
@@ -87,6 +89,9 @@ export async function createContact(input: unknown): Promise<CreateContactResult
     return { kind: "saved" };
   }
 
+  const passing = passingProblem(result.failure);
+  if (passing !== null) return { kind: "unavailable", message: passing };
+
   switch (result.failure.kind) {
     case "validation":
       return { kind: "invalid", fieldErrors: result.failure.fieldErrors };
@@ -109,9 +114,6 @@ export async function createContact(input: unknown): Promise<CreateContactResult
 
     case "not-found":
       return { kind: "gone" };
-
-    case "unavailable":
-      return { kind: "unavailable" };
 
     default:
       return { kind: "failed" };

@@ -134,7 +134,7 @@ export function InterviewForm({
           return;
 
         case "unavailable":
-          setProblem("We could not reach the server. Nothing was saved - try again in a moment.");
+          setProblem(result.message);
           return;
 
         case "failed":

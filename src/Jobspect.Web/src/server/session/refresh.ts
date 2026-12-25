@@ -78,11 +78,14 @@ export interface RefresherOptions {
 }
 
 export function exchangeRefreshToken(refreshToken: string) {
-  return callApi(() =>
-    api.POST("/api/v1/identity/refresh", {
-      body: { refreshToken },
-      signal: AbortSignal.timeout(EXCHANGE_BUDGET_MS),
-    }),
+  return callApi(
+    () =>
+      api.POST("/api/v1/identity/refresh", {
+        body: { refreshToken },
+        signal: AbortSignal.timeout(EXCHANGE_BUDGET_MS),
+      }),
+    // Waiting and asking again could outlast the lock this is done under.
+    { waitOutRateLimit: false },
   );
 }
 

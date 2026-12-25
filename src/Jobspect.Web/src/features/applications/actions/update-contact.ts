@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { api } from "@/server/api/client";
+import { passingProblem } from "@/server/api/passing-problem";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
@@ -33,7 +34,8 @@ export type UpdateContactResult =
   | { kind: "refused"; field: string; detail: string }
   /** The contact, or the application under it, is gone. */
   | { kind: "gone" }
-  | { kind: "unavailable" }
+  /** Something that will pass, in words that say what is known. */
+  | { kind: "unavailable"; message: string }
   | { kind: "failed" };
 
 /**
@@ -72,6 +74,9 @@ export async function updateContact(input: unknown): Promise<UpdateContactResult
     return { kind: "saved" };
   }
 
+  const passing = passingProblem(result.failure);
+  if (passing !== null) return { kind: "unavailable", message: passing };
+
   switch (result.failure.kind) {
     case "validation":
       return { kind: "invalid", fieldErrors: result.failure.fieldErrors };
@@ -85,9 +90,6 @@ export async function updateContact(input: unknown): Promise<UpdateContactResult
 
     case "not-found":
       return { kind: "gone" };
-
-    case "unavailable":
-      return { kind: "unavailable" };
 
     default:
       return { kind: "failed" };

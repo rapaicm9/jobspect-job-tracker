@@ -137,6 +137,8 @@ export function toResult<T>(outcome: {
   return { ok: false, failure: classify(response.status, body, response.headers) };
 }
 
+const LONGEST_WAIT_SECONDS = 2;
+
 /**
  * Wraps a call so a network failure arrives as a value rather than a throw.
  * Everything else - every status the API can answer with - already comes back
@@ -144,8 +146,21 @@ export function toResult<T>(outcome: {
  */
 export async function callApi<T>(
   send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+  { waitOutRateLimit = true }: { waitOutRateLimit?: boolean } = {},
 ): Promise<ApiResult<T>> {
-  const { result, address } = await settle(send);
+  let { result, address } = await settle(send);
+
+  // Once, and only for a wait nobody would notice. The API refuses on the budget
+  // before it runs anything, so asking again is safe for a write too; a longer
+  // wait is the reader's to be told about.
+  if (waitOutRateLimit && !result.ok && result.failure.kind === "rate-limited") {
+    const seconds = result.failure.retryAfterSeconds ?? 1;
+
+    if (seconds <= LONGEST_WAIT_SECONDS) {
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1_000));
+      ({ result, address } = await settle(send));
+    }
+  }
 
   if (!result.ok) {
     countApiFailure(result.failure);
