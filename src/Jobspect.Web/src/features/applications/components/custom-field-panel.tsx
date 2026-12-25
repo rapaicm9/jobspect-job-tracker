@@ -67,8 +67,8 @@ export interface CustomFieldPanelProps {
  * Defining a field is the paid capability; reading the answers back is not, and
  * the API keeps the definitions endpoint open for exactly this reason. An
  * account that has lost the entitlement must still be able to interpret its own
- * applications, so nothing here checks a tier. The upgrade affordance belongs on
- * the editor, where the capability actually bites.
+ * applications, so nothing here checks a tier. The upgrade prompt is on the edit
+ * form, where the capability actually bites.
  */
 export function CustomFieldPanel({ values, definitions }: CustomFieldPanelProps) {
   if (definitions.kind === "failed") {

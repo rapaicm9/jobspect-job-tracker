@@ -21,13 +21,14 @@ export type CreateApplicationBody = Omit<UpdateApplicationBody, "offerDecisionDe
  *   default, which is the API's rule rather than a guess made here - so creating
  *   from a scoped screen lands in the campaign being looked at, and creating
  *   from an unscoped one lets the server decide.
- * - **The custom-field bag is always null**, so no tier is read on this screen at
- *   all. A new application has no answers to retain or clear, which is the whole
- *   asymmetry that made the replace need a plan read.
+ * - **An empty custom-field bag is null.** A new application has no answers to
+ *   retain or clear, so absent means one thing here, and it is the one value an
+ *   account that may not record answers can send.
  */
 export function toCreateRequest(
   values: CreateApplicationFormOutput,
   campaignId: string | null,
+  answers: Record<string, unknown> = {},
 ): CreateApplicationBody {
   return {
     role: values.role,
@@ -43,6 +44,6 @@ export function toCreateRequest(
     applicationDeadline: values.applicationDeadline,
     cvLabel: values.cvLabel,
     coverLetterLabel: values.coverLetterLabel,
-    customFields: null,
+    customFields: Object.keys(answers).length === 0 ? null : answers,
   };
 }

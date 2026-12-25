@@ -654,7 +654,11 @@ function refuseUpdate(
 }
 
 /** The replace itself. Every field, because that is what a replace means. */
-function applyUpdate(stored: ApplicationResponse, body: UpdateApplicationRequest): void {
+function applyUpdate(
+  stored: ApplicationResponse,
+  body: UpdateApplicationRequest,
+  definitions: CustomFieldResponse[],
+): void {
   stored.role = body.role!;
   stored.campaignId = body.campaignId ?? stored.campaignId;
 
@@ -682,8 +686,14 @@ function applyUpdate(stored: ApplicationResponse, body: UpdateApplicationRequest
   stored.cvLabel = body.cvLabel;
   stored.coverLetterLabel = body.coverLetterLabel;
 
-  // Null retains, which is the asymmetry the whole commit is about.
-  if (body.customFields !== null) stored.customFields = body.customFields;
+  // Null retains. Otherwise it replaces, except that what an archived field holds
+  // stays: no client can offer an input for one.
+  if (body.customFields !== null) {
+    const kept = Object.entries(stored.customFields).filter(([id]) =>
+      definitions.some((definition) => definition.id === id && definition.isArchived),
+    );
+    stored.customFields = { ...Object.fromEntries(kept), ...body.customFields };
+  }
 
   stored.updatedAt = new Date().toISOString();
 }
@@ -1458,6 +1468,11 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
+    if (body.customFields !== null && plans.get(userId) !== "Pro") {
+      sendProblem(response, 403, "custom_field.not_entitled", "Custom fields are part of Pro.");
+      return;
+    }
+
     const created = anApplication({
       campaignId: body.campaignId ?? defaultCampaignId(userId),
       companyId: body.companyName === null ? null : randomUUID(),
@@ -1477,6 +1492,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       applicationDeadline: body.applicationDeadline,
       cvLabel: body.cvLabel,
       coverLetterLabel: body.coverLetterLabel,
+      customFields: body.customFields ?? {},
     });
 
     applications.set(userId, [created, ...(applications.get(userId) ?? [])]);
@@ -2135,7 +2151,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    applyUpdate(stored, body);
+    applyUpdate(stored, body, customFields.get(userId) ?? []);
     send(response, 200, stored satisfies ApplicationResponse);
     return;
   }

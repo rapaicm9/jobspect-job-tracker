@@ -19,7 +19,7 @@ import { Panel } from "@/ui/panel";
 
 export interface EditableFactsProps {
   application: ApplicationDetail;
-  definitions: readonly CustomFieldDefinition[];
+  definitions: readonly CustomFieldDefinition[] | null;
   tier: PlanTier | null;
   workModes: readonly string[];
   /** The scope off the URL, so suggestions come from the search being looked at. */

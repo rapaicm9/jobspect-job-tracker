@@ -125,10 +125,15 @@ describe("the campaign", () => {
 });
 
 describe("the custom-field bag", () => {
-  it("is null whatever the account's tier", () => {
-    // A new application has no answers to retain or to clear, so the asymmetry
-    // that makes the replace read a plan first cannot arise. Null is the one
-    // value both tiers accept.
+  it("is null when nothing was answered, which is the one value both tiers accept", () => {
     expect(submit(FILLED).customFields).toBeNull();
+  });
+
+  it("carries the answers that were given", () => {
+    const values = createApplicationFormSchema.parse(FILLED);
+
+    expect(toCreateRequest(values, null, { "field-a": false }).customFields).toEqual({
+      "field-a": false,
+    });
   });
 });

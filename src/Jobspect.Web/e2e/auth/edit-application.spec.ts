@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   anEmail,
+  failCalls,
   lastUpdateBody,
   registerThroughTheForm,
   seedApplications,
@@ -181,7 +182,91 @@ test.describe("the offer decision deadline", () => {
   });
 });
 
-test.describe("the custom-field answers, which the form never shows", () => {
+test.describe("the account's own fields", () => {
+  test("are edited in place, and one left alone goes back as it came", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedCustomFields(email, [
+      ...FIELDS,
+      { id: "single", label: "Team", type: "SingleSelect", options: ["Product"] },
+      { id: "multi", label: "Stack", type: "MultiSelect", options: ["Go", "Rust"] },
+      { id: "remote", label: "Remote ok", type: "Checkbox" },
+      { id: "priority", label: "Priority", type: "Number" },
+    ]);
+    // "Platform" is no longer offered, and has to survive the edit all the same.
+    await seedApplications(email, [
+      { ...APPLICATION, customFields: { ...APPLICATION.customFields, single: "Platform" } },
+    ]);
+    await page.goto(`/applications/${APPLICATION_ID}`);
+    await page.getByRole("button", { name: "Edit" }).click();
+
+    await expect(page.getByLabel("Funding stage")).toHaveValue("Series B");
+    await expect(page.getByLabel("Team")).toContainText("Platform");
+    await expect(page.getByLabel("Headcount")).toHaveCount(0);
+
+    await page.getByLabel("Funding stage").fill("Series C");
+    await page.getByRole("checkbox", { name: "Rust" }).click();
+    await page.getByLabel("Remote ok").click();
+    await page.getByRole("option", { name: "No", exact: true }).click();
+    await page.getByLabel("Priority").fill("high");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByLabel("Priority")).toHaveAccessibleDescription("Enter a number.");
+    expect(await lastUpdateBody(email), "nothing was sent").toBeNull();
+
+    await page.getByLabel("Priority").fill("2");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+    expect((await lastUpdateBody(email))?.customFields).toEqual({
+      [TEXT_FIELD]: "Series C",
+      single: "Platform",
+      multi: ["Rust"],
+      remote: false,
+      priority: 2,
+    });
+    // The archived answer was not sent, and is still on record.
+    await expect(page.getByText("Headcount")).toBeVisible();
+  });
+
+  test("point a Free account at the plan, by name", async ({ page }) => {
+    await openTheEditor(page, { tier: "Free" });
+
+    await expect(page.getByText("Fields of your own are part of Pro.")).toBeVisible();
+    await expect(page.getByLabel("Funding stage")).toHaveCount(0);
+  });
+
+  test("a refusal says so, and nothing is lost", async ({ page }) => {
+    const email = await openTheEditor(page, { tier: "Pro" });
+    await seedPlan(email, "Free");
+
+    await page.getByLabel("Funding stage").fill("Series C");
+    await page.getByRole("button", { name: "Save changes" }).click();
+
+    await expect(page.getByText(/part of Pro/).first()).toBeVisible();
+    await expect(page.getByLabel("Role")).toHaveValue("Frontend Engineer");
+  });
+
+  test("the form keeps every answer when the fields cannot be loaded", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedApplications(email, [APPLICATION]);
+    await seedCustomFields(email, FIELDS);
+    await failCalls(email, ["custom-fields"]);
+    await page.goto(`/applications/${APPLICATION_ID}`);
+    await page.getByRole("button", { name: "Edit" }).click();
+
+    await expect(page.getByText("Your fields could not be loaded.")).toBeVisible();
+    await page.getByLabel("Location").fill("Hamburg");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+    expect((await lastUpdateBody(email))?.customFields).toEqual(APPLICATION.customFields);
+  });
+});
+
+test.describe("the custom-field answers, when nobody touches them", () => {
   test("are retained by an absent bag on a Free account", async ({ page }) => {
     const email = await openTheEditor(page, { tier: "Free" });
 
@@ -205,8 +290,7 @@ test.describe("the custom-field answers, which the form never shows", () => {
     await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
 
     // Null would clear them for an account that may write. The archived field is
-    // dropped because the API refuses any write naming one - which would
-    // otherwise refuse this whole edit over a field the form never showed.
+    // left out: the API keeps what it holds, and the form has no input for it.
     expect(await lastUpdateBody(email)).toMatchObject({
       customFields: { [TEXT_FIELD]: "Series B" },
     });

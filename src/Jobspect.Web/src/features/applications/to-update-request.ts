@@ -31,14 +31,19 @@ export interface UpdateContext {
   tier: PlanTier | null;
   /** Needed only to know which fields are archived. Empty when the read failed. */
   definitions: readonly CustomFieldDefinition[];
+  /**
+   * The answers as the form leaves them, stored ones it has no input for
+   * included. Whether they may be sent at all is still decided here.
+   */
+  answers: Record<string, unknown>;
 }
 
 /**
  * Everything the API stores about this application, as one body.
  *
  * `PUT` here replaces rather than patches, so a property left off is a property
- * cleared. The form edits eleven of the fifteen; the other four are carried from
- * what was read and re-sent unchanged, and this is the one place that is true.
+ * cleared. What the form does not edit is carried from what was read and re-sent
+ * unchanged, and this is the one place that is true.
  */
 export function toUpdateRequest(
   application: ApplicationDetail,
@@ -61,7 +66,7 @@ export function toUpdateRequest(
     offerDecisionDeadline: values.offerDecisionDeadline,
     cvLabel: values.cvLabel,
     coverLetterLabel: values.coverLetterLabel,
-    customFields: customFields(application, context),
+    customFields: customFields(context),
   };
 }
 
@@ -103,15 +108,15 @@ function company(
  * itself and changes nothing. An empty bag means the same under either reading,
  * so it takes the quieter option.
  *
- * Archived fields are dropped whatever the tier. The API refuses any write
- * naming one, so an application that answered a field which has since been
- * archived would have every edit of any other field refused along with it.
+ * Archived fields are left out whatever the tier. The API keeps what they hold
+ * and takes nothing new for them, so there is nothing to say about one.
  */
-function customFields(
-  application: ApplicationDetail,
-  { tier, definitions }: UpdateContext,
-): Record<string, unknown> | null {
-  const writable = writableAnswers(application.customFields, definitions);
+function customFields({
+  tier,
+  definitions,
+  answers,
+}: UpdateContext): Record<string, unknown> | null {
+  const writable = writableAnswers(answers, definitions);
 
   if (tier === "Free") return null;
   if (tier === "Pro") return writable;
