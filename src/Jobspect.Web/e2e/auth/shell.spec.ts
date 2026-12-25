@@ -14,7 +14,7 @@ const DESTINATIONS = [
 ];
 
 /** Reached from inside Settings rather than from the nav. */
-const SETTINGS_SECTIONS = ["plan", "campaigns", "follow-ups"].map((section) => ({
+const SETTINGS_SECTIONS = ["plan", "custom-fields", "campaigns", "follow-ups"].map((section) => ({
   path: `/settings/${section}`,
   heading: "Settings",
 }));

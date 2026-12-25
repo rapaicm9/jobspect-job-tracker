@@ -53,6 +53,8 @@ type ReminderPage = components["schemas"]["PagedResponseOfReminderResponse"];
 type UnreadCountResponse = components["schemas"]["UnreadCountResponse"];
 type ReminderRuleResponse = components["schemas"]["ReminderRuleResponse"];
 type SetReminderRuleRequest = components["schemas"]["SetReminderRuleRequest"];
+type CreateCustomFieldRequest = components["schemas"]["CreateCustomFieldRequest"];
+type UpdateCustomFieldRequest = components["schemas"]["UpdateCustomFieldRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RefreshRequest = components["schemas"]["RefreshRequest"];
@@ -106,6 +108,7 @@ const FAILING_READS: ReadonlySet<FailableCall> = new Set([
 const APPLICATION_PATH = /^\/api\/v1\/applications\/([^/]+)$/;
 const INTERVIEWS_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews$/;
 const INTERVIEW_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews\/([^/]+)$/;
+const CUSTOM_FIELD_PATH = /^\/api\/v1\/custom-fields\/([^/]+)$/;
 const DISMISS_PATH = /^\/api\/v1\/reminders\/([^/]+)\/dismiss$/;
 const CAMPAIGN_PATH = /^\/api\/v1\/campaigns\/([^/]+)$/;
 const CONTACT_PATH = /^\/api\/v1\/contacts\/([^/]+)$/;
@@ -2188,6 +2191,77 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
 
     send(response, 200, found satisfies ApplicationResponse);
+    return;
+  }
+
+  const customFieldMatch = CUSTOM_FIELD_PATH.exec(path);
+  if (
+    (method === "POST" && path === "/api/v1/custom-fields") ||
+    (method === "PUT" && customFieldMatch !== null)
+  ) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    // Both are the paid act, refused by the policy with no code.
+    if (plans.get(userId) !== "Pro") {
+      sendUncodedProblem(response, 403, "Forbidden.");
+      return;
+    }
+
+    const held = customFields.get(userId) ?? [];
+    const target = held.find(({ id }) => id === customFieldMatch?.[1]);
+    if (method === "PUT" && target === undefined) {
+      sendProblem(response, 404, "custom_field.not_found", "No custom field with that id exists.");
+      return;
+    }
+
+    const body = await readJson<CreateCustomFieldRequest & UpdateCustomFieldRequest>(request);
+    const label = body?.label?.trim() ?? "";
+    const options = body?.options ?? [];
+    const type = target?.type ?? (body?.type as CustomFieldResponse["type"]);
+    const isArchived = target === undefined ? false : (body?.isArchived ?? false);
+
+    if (label === "") {
+      sendValidationProblem(response, { label: ["A label is required."] });
+      return;
+    }
+
+    if ((type === "SingleSelect" || type === "MultiSelect") !== options.length > 0) {
+      sendProblem(
+        response,
+        422,
+        "custom_field.options_invalid",
+        `A ${type} field must offer at least one option.`,
+      );
+      return;
+    }
+
+    if (
+      !isArchived &&
+      held.some((field) => field !== target && !field.isArchived && field.label === label)
+    ) {
+      sendProblem(
+        response,
+        409,
+        "custom_field.label_taken",
+        `A custom field named '${label}' already exists.`,
+      );
+      return;
+    }
+
+    if (target !== undefined) {
+      Object.assign(target, { label, options, isArchived, updatedAt: new Date().toISOString() });
+      send(response, 200, target);
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+    const created = aCustomField({ label, options, type });
+    customFields.set(userId, [...held, created]);
+    send(response, 201, created);
     return;
   }
 

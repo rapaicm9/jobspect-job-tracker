@@ -43,7 +43,13 @@ const STAGES = [
 
 const ROUTES = ["/board", "/applications", "/analytics", "/reminders", "/settings"];
 
-const SETTINGS = ["/settings", "/settings/plan", "/settings/campaigns", "/settings/follow-ups"];
+const SETTINGS = [
+  "/settings",
+  "/settings/plan",
+  "/settings/custom-fields",
+  "/settings/campaigns",
+  "/settings/follow-ups",
+];
 
 // The detail route needs an id, so it cannot join the list above. Fixed rather
 // than generated, so the seed and the address agree.
@@ -136,6 +142,10 @@ for (const theme of ["light", "dark"] as const) {
         await registerThroughTheForm(page, email);
         await seedPlan(email, tier);
         await seedCampaign(email, "Contracting");
+        await seedCustomFields(email, [
+          { label: "Team", type: "SingleSelect", options: ["Platform", "Product"] },
+          { label: "Old process", isArchived: true },
+        ]);
 
         for (const section of SETTINGS) {
           await page.goto(section);
