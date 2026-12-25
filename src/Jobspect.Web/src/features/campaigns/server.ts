@@ -7,4 +7,5 @@
  * `server-only` into a client bundle and fail the build, so the two entries are
  * split by which side of the boundary can import them rather than by taste.
  */
-export { listCampaigns } from "./queries/list-campaigns";
+export { dropUnknownScope } from "./queries/drop-unknown-scope";
+export { listCampaigns, readCampaigns } from "./queries/list-campaigns";

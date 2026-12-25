@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { CreateApplicationForm, listUsedSources } from "@/features/applications";
 import { withCampaignScope } from "@/features/campaigns";
-import { listCampaigns } from "@/features/campaigns/server";
+import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { WORK_MODES } from "@/lib/enums";
 import { requireSession } from "@/server/dal";
 
@@ -21,7 +21,9 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
 
   // Read straight rather than through a parser cache: one value, wanted by one
   // component, and threading it is cheaper than a cache nothing else reads.
-  const { campaignId } = await searchParams;
+  const query = await searchParams;
+  await dropUnknownScope("/applications/new", query);
+  const { campaignId } = query;
   const scope = typeof campaignId === "string" ? campaignId : null;
 
   // With the page rather than from a click, unlike the editor: this route exists

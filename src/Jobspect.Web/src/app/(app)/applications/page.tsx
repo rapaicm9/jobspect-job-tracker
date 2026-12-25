@@ -8,11 +8,14 @@ import {
   readViewPreferences,
   ViewPreferencesForm,
 } from "@/features/applications";
+import { dropUnknownScope } from "@/features/campaigns/server";
 import { STAGES } from "@/lib/enums";
 
 export const metadata: Metadata = { title: "Applications — Jobspect" };
 
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
+  await dropUnknownScope("/applications", await searchParams);
+
   // Parsed here and nowhere else: the cache is what lets a Server Component
   // below this one read the same filters without threading them through, and it
   // is only populated by this call.

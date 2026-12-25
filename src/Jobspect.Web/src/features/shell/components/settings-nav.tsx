@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 const SECTIONS = [
   { href: "/settings", label: "Account" },
   { href: "/settings/plan", label: "Plan" },
+  { href: "/settings/campaigns", label: "Campaigns" },
 ];
 
 export function SettingsNav() {

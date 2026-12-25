@@ -46,6 +46,8 @@ type CreateInterviewRequest = components["schemas"]["CreateInterviewRequest"];
 type UpdateInterviewRequest = components["schemas"]["UpdateInterviewRequest"];
 type CreateContactRequest = components["schemas"]["CreateContactRequest"];
 type UpdateContactRequest = components["schemas"]["UpdateContactRequest"];
+type CreateCampaignRequest = components["schemas"]["CreateCampaignRequest"];
+type UpdateCampaignRequest = components["schemas"]["UpdateCampaignRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RefreshRequest = components["schemas"]["RefreshRequest"];
@@ -76,7 +78,8 @@ type FailableCall =
   | "clear-goal"
   | "purchase"
   | "export"
-  | "delete-account";
+  | "delete-account"
+  | "delete-campaign";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
@@ -92,6 +95,7 @@ const FAILING_READS: ReadonlySet<FailableCall> = new Set([
 const APPLICATION_PATH = /^\/api\/v1\/applications\/([^/]+)$/;
 const INTERVIEWS_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews$/;
 const INTERVIEW_PATH = /^\/api\/v1\/applications\/([^/]+)\/interviews\/([^/]+)$/;
+const CAMPAIGN_PATH = /^\/api\/v1\/campaigns\/([^/]+)$/;
 const CONTACT_PATH = /^\/api\/v1\/contacts\/([^/]+)$/;
 const ACTIVITY_PATH = /^\/api\/v1\/applications\/([^/]+)\/activity$/;
 const TRANSITION_PATH = /^\/api\/v1\/applications\/([^/]+)\/transition$/;
@@ -353,6 +357,15 @@ function isTimeZone(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Counted when read, the way the real query does. */
+function withCount(userId: string, campaign: CampaignResponse): CampaignResponse {
+  const applicationCount = (applications.get(userId) ?? []).filter(
+    (application) => application.campaignId === campaign.id,
+  ).length;
+
+  return { ...campaign, applicationCount };
 }
 
 function accountKey(email: string): string {
@@ -1154,7 +1167,107 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    send(response, 200, campaigns.get(userId) ?? []);
+    send(
+      response,
+      200,
+      (campaigns.get(userId) ?? []).map((campaign) => withCount(userId, campaign)),
+    );
+    return;
+  }
+
+  const campaignMatch = CAMPAIGN_PATH.exec(path);
+  if (method !== "GET" && (campaignMatch !== null || path === "/api/v1/campaigns")) {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const held = campaigns.get(userId) ?? [];
+
+    if (method === "DELETE") {
+      if (isFailing(userId, "delete-campaign")) {
+        sendProblem(response, 500, "internal", "Deleting a campaign is armed to fail.");
+        return;
+      }
+
+      const target = held.find(({ id }) => id === campaignMatch?.[1]);
+      if (target === undefined) {
+        sendProblem(response, 404, "campaign.not_found", "No campaign with that id exists.");
+        return;
+      }
+
+      if (target.isDefault) {
+        sendProblem(
+          response,
+          409,
+          "campaign.default_not_deletable",
+          "The default campaign cannot be deleted. Rename it, or delete the others.",
+        );
+        return;
+      }
+
+      for (const application of applications.get(userId) ?? []) {
+        if (application.campaignId === target.id) {
+          application.campaignId = defaultCampaignId(userId);
+        }
+      }
+      campaigns.set(
+        userId,
+        held.filter((campaign) => campaign !== target),
+      );
+      response.writeHead(204).end();
+      return;
+    }
+
+    // Opening another is the paid act, and the policy refuses it with no code.
+    if (method === "POST" && plans.get(userId) !== "Pro") {
+      sendUncodedProblem(response, 403, "Forbidden.");
+      return;
+    }
+
+    const body = await readJson<CreateCampaignRequest | UpdateCampaignRequest>(request);
+    const name = body?.name?.trim() ?? "";
+
+    if (name === "") {
+      sendValidationProblem(response, { name: ["A name is required."] });
+      return;
+    }
+
+    const target = held.find(({ id }) => id === campaignMatch?.[1]);
+    if (method === "PUT" && target === undefined) {
+      sendProblem(response, 404, "campaign.not_found", "No campaign with that id exists.");
+      return;
+    }
+
+    if (held.some((campaign) => campaign !== target && campaign.name === name)) {
+      sendProblem(
+        response,
+        409,
+        "campaign.name_taken",
+        `A campaign named '${name}' already exists.`,
+      );
+      return;
+    }
+
+    if (target !== undefined) {
+      target.name = name;
+      target.updatedAt = new Date().toISOString();
+      send(response, 200, withCount(userId, target));
+      return;
+    }
+
+    recordIdempotencyKey(userId, request);
+    const created: CampaignResponse = {
+      id: randomUUID(),
+      name,
+      isDefault: false,
+      applicationCount: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: null,
+    };
+    campaigns.set(userId, [...held, created]);
+    send(response, 201, created);
     return;
   }
 
