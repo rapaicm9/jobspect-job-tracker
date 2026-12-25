@@ -12,6 +12,7 @@ const SECTIONS = [
   { href: "/settings", label: "Account" },
   { href: "/settings/plan", label: "Plan" },
   { href: "/settings/campaigns", label: "Campaigns" },
+  { href: "/settings/follow-ups", label: "Follow-ups" },
 ];
 
 export function SettingsNav() {

@@ -48,6 +48,8 @@ type CreateContactRequest = components["schemas"]["CreateContactRequest"];
 type UpdateContactRequest = components["schemas"]["UpdateContactRequest"];
 type CreateCampaignRequest = components["schemas"]["CreateCampaignRequest"];
 type UpdateCampaignRequest = components["schemas"]["UpdateCampaignRequest"];
+type ReminderRuleResponse = components["schemas"]["ReminderRuleResponse"];
+type SetReminderRuleRequest = components["schemas"]["SetReminderRuleRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RefreshRequest = components["schemas"]["RefreshRequest"];
@@ -79,7 +81,8 @@ type FailableCall =
   | "purchase"
   | "export"
   | "delete-account"
-  | "delete-campaign";
+  | "delete-campaign"
+  | "clear-rule";
 
 /** The armings that outlive their first refusal. See `isFailing`. */
 const FAILING_READS: ReadonlySet<FailableCall> = new Set([
@@ -186,6 +189,8 @@ const interviews = new Map<string, InterviewResponse[]>();
  * is the one place on this screen where the same request does opposite things.
  */
 const plans = new Map<string, PlanTier>();
+
+const reminderRules = new Map<string, ReminderRuleResponse>();
 
 /** When a purchase moved the tier. A seeded tier has no such moment. */
 const planChanges = new Map<string, string>();
@@ -1172,6 +1177,68 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       200,
       (campaigns.get(userId) ?? []).map((campaign) => withCount(userId, campaign)),
     );
+    return;
+  }
+
+  if (path === "/api/v1/reminder-rule") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const rule = reminderRules.get(userId);
+
+    if (method === "PUT") {
+      if (plans.get(userId) !== "Pro") {
+        sendUncodedProblem(response, 403, "Forbidden.");
+        return;
+      }
+
+      const days = (await readJson<SetReminderRuleRequest>(request))?.daysAfterApplied ?? 0;
+      if (days < 1 || days > 90) {
+        sendValidationProblem(response, {
+          daysAfterApplied: [
+            "The number of days must be between 1 and 90. Delete the rule to stop following up automatically.",
+          ],
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const saved: ReminderRuleResponse = {
+        id: rule?.id ?? randomUUID(),
+        daysAfterApplied: days,
+        createdAt: rule?.createdAt ?? now,
+        updatedAt: now,
+      };
+      reminderRules.set(userId, saved);
+      send(response, 200, saved);
+      return;
+    }
+
+    if (method === "DELETE" && isFailing(userId, "clear-rule")) {
+      sendProblem(response, 500, "internal", "Clearing the rule is armed to fail.");
+      return;
+    }
+
+    if (rule === undefined) {
+      sendProblem(
+        response,
+        404,
+        "reminder_rule.not_found",
+        "No follow-up rule is configured for this account.",
+      );
+      return;
+    }
+
+    if (method === "DELETE") {
+      reminderRules.delete(userId);
+      response.writeHead(204).end();
+      return;
+    }
+
+    send(response, 200, rule);
     return;
   }
 
