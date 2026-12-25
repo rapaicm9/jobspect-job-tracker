@@ -23,6 +23,7 @@ import { PanelNote } from "@/ui/panel";
 import { dismissReminder } from "../actions/dismiss-reminder";
 import { fetchRemindersPage } from "../actions/fetch-reminders-page";
 import { describeReminder, groupByDay, type Reminder, type ReminderPage } from "../reminder";
+import { unreadChanged } from "../unread-signal";
 
 const QUERY_KEY = ["reminders"] as const;
 
@@ -88,7 +89,10 @@ function Feed({ initialPage, timeZoneId, today }: RemindersFeedProps) {
 
     // A rejection is a request that never came back, which is a refusal too.
     const { ok } = await dismissReminder({ id: reminder.id }).catch(() => ({ ok: false }));
-    if (ok) return;
+    if (ok) {
+      unreadChanged();
+      return;
+    }
 
     mark(reminder.id, false);
     setProblem("That reminder was not dismissed. Try again in a moment.");

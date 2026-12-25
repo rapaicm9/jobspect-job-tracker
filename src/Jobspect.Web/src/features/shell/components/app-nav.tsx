@@ -9,6 +9,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useScopedHref } from "@/features/campaigns";
+import { UnreadBadge } from "@/features/reminders";
 import { cn } from "@/lib/utils";
 
 import { NAV_ITEMS } from "../nav-items";
@@ -32,7 +33,7 @@ export function AppNav() {
           is the escape hatch rather than the layout: a drawer for five links
           buys a focus trap and an escape key nobody needed. */}
       <ul className="flex items-center gap-1 overflow-x-auto">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        {NAV_ITEMS.map(({ href, label, icon: Icon, unread }) => {
           const current = isCurrent(pathname, href);
 
           return (
@@ -57,6 +58,7 @@ export function AppNav() {
               >
                 <Icon aria-hidden className="size-4" />
                 {label}
+                {unread && <UnreadBadge />}
               </Link>
             </li>
           );

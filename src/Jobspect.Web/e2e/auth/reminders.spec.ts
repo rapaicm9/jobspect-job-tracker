@@ -110,3 +110,49 @@ test("tells an empty feed from one that could not be read", async ({ page }) => 
   await page.reload();
   await expect(page.getByText("Your reminders could not be loaded.")).toBeVisible();
 });
+
+test.describe("the unread badge", () => {
+  function reminders(page: Page) {
+    return page.getByRole("navigation", { name: "Primary" }).getByRole("link", {
+      name: /^Reminders/,
+    });
+  }
+
+  test("counts what has not been dismissed, on every screen", async ({ page }) => {
+    await openFeed(page, [DEADLINE, INTERVIEW, { ...DEADLINE, dismissed: true }]);
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 2 unread");
+
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /^Dismiss / })
+      .first()
+      .click();
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 1 unread");
+
+    await page.goto("/board");
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 1 unread");
+
+    await page.goto("/reminders");
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /^Dismiss / })
+      .click();
+    await expect(reminders(page)).toHaveAccessibleName("Reminders");
+  });
+
+  test("asks once a minute, and keeps the last count when it cannot", async ({ page }) => {
+    await page.clock.install();
+    const email = await openFeed(page, [DEADLINE]);
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 1 unread");
+
+    await seedReminders(email, [DEADLINE, INTERVIEW]);
+    await page.clock.runFor(61_000);
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 2 unread");
+
+    await page.route("**/reminders/unread-count", (route) => route.abort());
+    const refused = page.waitForEvent("requestfailed");
+    await page.clock.runFor(61_000);
+    await refused;
+    await expect(reminders(page)).toHaveAccessibleName("Reminders 2 unread");
+  });
+});
