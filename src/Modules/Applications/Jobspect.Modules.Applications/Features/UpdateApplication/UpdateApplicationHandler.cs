@@ -109,7 +109,8 @@ internal sealed class UpdateApplicationHandler(
     /// Entitlement decides whether the bag is writable at all, and the rest falls
     /// out of that. A caller who may write it gets the replace semantics every
     /// other field here has - send it and it is replaced, leave it off and it is
-    /// cleared. A caller who may not write it is refused if they try, and their
+    /// cleared - except that answers to archived fields stay, since no client can
+    /// offer an input for one. A caller who may not write it is refused if they try, and their
     /// edit leaves the stored answers exactly as they were if they don't. That
     /// second case is the whole of "retained read-only": an account that has lost
     /// the entitlement can go on editing the rest of an application forever
@@ -135,7 +136,10 @@ internal sealed class UpdateApplicationHandler(
         }
 
         var resolved = await customFieldValues.ResolveAsync(
-            ownerId, request.CustomFields ?? new Dictionary<Guid, JsonElement>(), cancellationToken);
+            ownerId,
+            request.CustomFields ?? new Dictionary<Guid, JsonElement>(),
+            application.CustomFieldValues,
+            cancellationToken);
         if (resolved.IsFailure)
         {
             return resolved.Error;

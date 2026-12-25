@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-07-16
 - **Amended:** 2026-07-27 — the storage mechanism and the indexing rule, once the slice was built. See *Revision history*.
+- **Amended:** 2026-12-25 — an edit keeps answers to archived fields, and an unchanged answer is never refused. See *Revision history*.
 
 ## Context
 
@@ -49,6 +50,8 @@ A relational table, account-scoped, with a label, data type (text, number, date,
 The whole custom-field capability sits behind `Feature:CustomFields` (ADR-0005), applied per operation rather than per route:
 
 - **Writing values is gated in the handler, not on the route.** Both tiers create and edit applications, so the entitlement covers one part of the payload rather than the call. Sending the bag without the entitlement is a **403**; leaving it off retains what is stored. For an entitled caller the bag replaces like every other field on a full-replace `PUT`, absent meaning cleared.
+- **Answers to archived fields are outside that replacement.** No client can offer an input for a retired field, so its absence from a request says nothing, and the stored answer stays. An explicit `null` still clears it.
+- **What is refused is a change, not a value.** An answer equal to the stored one is accepted even if its field has since been archived or its option withdrawn. A full replace sends back what it read, and refusing that would block every other edit of the application.
 - **Filtering and sorting by a custom field are gated the same way**, on the list endpoint's optional parameters. Unlike values there is no retention argument: reading applications is unaffected, and searching by a custom field is the paid capability itself.
 - **Reading values back is never gated.** An account that lost the entitlement must still be able to interpret its own applications.
 
@@ -84,3 +87,4 @@ The whole custom-field capability sits behind `Feature:CustomFields` (ADR-0005),
 - **2026-07-16 — original.** The hybrid model, and a mechanism named alongside it: values as an EF complex type mapped with `ToJson()`, with a GIN index over only the JSON paths actually queried.
 - **2026-07-27 — the named mechanism could not hold** *(recorded separately at the time as ADR 0013)*. An EF complex type has a shape fixed when the model is built; this bag's keys are definition ids that exist only at runtime. The nearest thing EF can express is a complex *collection*, which stores an array — `[{"fieldId":"…","text":"Platform"}, …]` — satisfying the word "complex type" while defeating everything else this ADR asks for: an array has no per-field path, so there is nothing to put on the left of `->`, nothing to index for one field, and sorting by a single custom field would need a lateral join. The mechanism and the requirement were in conflict and the requirement won. A value-converted object keyed by definition id replaced it.
 - **2026-07-27 — "GIN-index only the paths actually queried" is not executable** *(recorded separately at the time as ADR 0014)*. A path is a definition id, so paths are per-account data and per-path indexes would be DDL driven by user activity. One `jsonb_path_ops` index over the column replaced it, which is *narrower* than the original instruction in operator support and broader in coverage. Also settled here: `EF.Functions.JsonContains` does translate over the converted column, so the expectation recorded a day earlier — that all querying would have to be raw JSONB fragments — was wrong, and only ordering is written as SQL.
+- **2026-12-25 — an edit was discarding answers to archived fields.** Archiving promised to keep what was recorded, and it did until the next edit: a client may not send an archived field, and the replace read the gap as cleared. Withdrawing a select option had the opposite fault, refusing every edit that repeated the old answer. Both came from judging a replace without looking at what was stored, so the write now compares against it.
