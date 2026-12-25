@@ -1693,6 +1693,7 @@ export interface operations {
     listApplications: {
         parameters: {
             query?: {
+                ids?: string[];
                 campaignId?: string;
                 stage?: string[];
                 customFieldId?: string;

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-24
+- **Amended:** 2026-12-25 — the application list can be asked for particular rows. See *Revision history*.
 
 ## Context
 
@@ -28,6 +29,7 @@ A list takes `limit` (default 25, maximum 100) and `cursor`, and returns:
 - **A cursor is validated against the list it is used on.** It must decode, and its sort key must be the kind that list orders by, so a cursor from another list is a 422 rather than a silent restart from the top — a client looping forever on page one is worse than an error.
 - **The envelope and the cursor codec are shared**, not copied per module, precisely because the value of a consistent envelope is that it cannot drift.
 - **Indexes follow the order.** Each paged list has a composite index on `(owner or parent, sort key, id)` — the exact path the cursor walks.
+- **The application list takes `ids`, up to one page of them.** Reminders carry an application's id and nothing else about it, because the module that raises them may not read the one that owns the rest; a client joins the two, and this lets it do so in one request instead of one per reminder. An id that names nothing of the caller's is left out rather than refused, so a row deleted between the two reads costs one label and not the page. It narrows like any other filter and changes nothing about the cursor.
 - **No total count.** A keyset page is cheap because it never looks at the rows behind it; a count would put that cost back on every request.
 
 The company type-ahead (`GET /companies?query=`) is deliberately excluded. It is a search affordance that returns a capped shortlist, not a collection being enumerated, and paging a picker is not a thing users do.
@@ -45,3 +47,7 @@ The company type-ahead (`GET /companies?query=`) is deliberately excluded. It is
 - **A cursor that is just the last id** — rejected. It works only where the sort order matches the id order, which is true for the timeline and false for every other list here.
 - **Signed or encrypted cursors** — rejected as protecting nothing, given the ownership check is in the query and the payload is the caller's own data.
 - **Envelope with a total count** — rejected. It re-imposes the scan that keyset paging exists to avoid, for a number no current screen displays.
+
+## Revision history
+
+- **2026-12-25 — rows by id.** The first client screen to show reminders had ids and no names. Copying the role and company onto each reminder was the alternative, and it would go stale the first time either was edited.

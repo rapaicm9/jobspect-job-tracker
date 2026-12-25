@@ -453,6 +453,13 @@ paths:
         - applications
       operationId: listApplications
       parameters:
+        - name: ids
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              format: uuid
         - name: campaignId
           in: query
           schema:

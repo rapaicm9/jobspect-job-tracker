@@ -364,9 +364,12 @@ internal static class ApiClient
         Guid? sortCustomFieldId = null,
         string? sortDirection = null,
         string? sortBy = null,
+        IEnumerable<Guid>? ids = null,
         params string[] stages)
     {
         var query = new List<string>();
+        query.AddRange((ids ?? []).Select(id => $"ids={id}"));
+
         if (campaignId is { } campaign)
         {
             query.Add($"campaignId={campaign}");
