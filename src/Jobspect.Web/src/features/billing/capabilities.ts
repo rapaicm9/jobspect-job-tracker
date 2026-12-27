@@ -1,5 +1,9 @@
 import type { Entitlement } from "@/lib/enums";
 
+/** What unlocking Pro costs, wherever it is offered. */
+export const PRO_TERMS =
+  "Pro is a single unlock that does not expire. Payments aren't connected yet, so unlocking it costs nothing right now.";
+
 /**
  * What each paid capability is called and what it buys.
  *

@@ -1,7 +1,8 @@
 import Link from "next/link";
 
-import { PlanComparison } from "@/features/billing";
+import { PlanComparison, PRO_TERMS } from "@/features/billing";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/ui/badge";
 import { BrandMark } from "@/ui/brand-mark";
 import { buttonVariants } from "@/ui/button";
 
@@ -9,13 +10,15 @@ import { BoardPicture, FunnelPicture, RemindersPicture } from "./previews";
 
 const FEATURES = [
   {
-    title: "Hear about it in time",
-    text: "An interview reminds you the morning before and again an hour before. A deadline gives you three days. All in your own timezone.",
+    title: "See what's coming up",
+    pro: false,
+    text: "You get a reminder the day before an interview and again an hour before. For a deadline, it's three days before and again on the day. Reminders appear when you open Jobspect. It doesn't send email or phone alerts yet.",
     picture: <RemindersPicture />,
   },
   {
     title: "See where it stalls",
-    text: "How many applications get a reply, how far they go, and which stage most of them stop at. Part of Pro.",
+    pro: true,
+    text: "See how many applications get a reply, how far they go, and where most of them stop. On the free plan, you see how many are at each stage.",
     picture: <FunnelPicture />,
   },
 ];
@@ -25,14 +28,18 @@ interface LandingProps {
   returning: boolean;
 }
 
-function Start({ returning, className }: LandingProps & { className?: string }) {
+/** The way in, with what somebody without an account would want to know first. */
+function Start({ returning, note }: LandingProps & { note: string }) {
   return (
-    <Link
-      href={returning ? "/applications" : "/register"}
-      className={cn(buttonVariants({ size: "lg" }), "min-h-(--target-min)", className)}
-    >
-      {returning ? "Open Jobspect" : "Create an account"}
-    </Link>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <Link
+        href={returning ? "/applications" : "/register"}
+        className={cn(buttonVariants({ size: "lg" }), "min-h-(--target-min)")}
+      >
+        {returning ? "Open Jobspect" : "Create an account"}
+      </Link>
+      {!returning && <p className="text-sm text-muted-foreground">{note}</p>}
+    </div>
   );
 }
 
@@ -60,21 +67,27 @@ export function Landing({ returning }: LandingProps) {
         <div className="flex flex-col gap-10">
           <div className="flex max-w-2xl flex-col items-start gap-5">
             <h1 className="text-4xl font-semibold tracking-tight text-balance text-foreground sm:text-5xl">
-              Every job application in one pipeline
+              Know where every job application stands
             </h1>
             <p className="text-lg text-pretty text-muted-foreground">
-              Record what you applied for, move it along as you hear back, and stop keeping your
-              search in a spreadsheet and your head.
+              Stop keeping your search in a spreadsheet and your head. Jobspect reminds you before
+              interviews and deadlines, and shows how far your applications get.
             </p>
-            <Start returning={returning} />
+            <Start
+              returning={returning}
+              note="Free for unlimited applications. No ads, no trial."
+            />
           </div>
           <BoardPicture />
         </div>
 
-        {FEATURES.map(({ title, text, picture }) => (
+        {FEATURES.map(({ title, pro, text, picture }) => (
           <section key={title} className="grid items-center gap-8 md:grid-cols-2">
             <div className="flex flex-col gap-3">
-              <h2 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h2>
+              <div className="flex items-center gap-3">
+                <h2 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h2>
+                {pro && <Badge variant="outline">Pro</Badge>}
+              </div>
               <p className="text-base text-pretty text-muted-foreground">{text}</p>
             </div>
             {picture}
@@ -86,13 +99,13 @@ export function Landing({ returning }: LandingProps) {
             <h2 id="plans" className="text-2xl font-semibold tracking-tight text-foreground">
               Free to use, with one unlock for more
             </h2>
-            <p className="text-base text-pretty text-muted-foreground">
-              Pro is a single unlock that does not expire. No payment is taken while Jobspect has no
-              payment provider connected.
-            </p>
+            <p className="text-base text-pretty text-muted-foreground">{PRO_TERMS}</p>
           </div>
           <PlanComparison freeTitle="In every account" proTitle="Added by Pro" />
-          <Start returning={returning} className="self-start" />
+          <Start
+            returning={returning}
+            note="You enter each application yourself, and all it needs is a role."
+          />
         </section>
       </main>
     </>

@@ -9,7 +9,7 @@ test.describe("the plan page", () => {
     await page.goto("/analytics");
     await page.getByRole("link", { name: "See what Pro includes" }).first().click();
     await expect(page).toHaveURL(/\/settings\/plan$/);
-    await expect(page.getByRole("main")).toContainText("No payment is taken");
+    await expect(page.getByRole("main")).toContainText("unlocking it costs nothing right now");
 
     await page.getByRole("button", { name: "Unlock Pro" }).click();
 

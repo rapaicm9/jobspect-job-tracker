@@ -17,6 +17,9 @@ export default async function RegisterPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Create an account</h1>
         <p className="text-sm text-muted-foreground">
+          Free, with unlimited applications. Delete your account whenever you like.
+        </p>
+        <p className="text-sm text-muted-foreground">
           Already have one?{" "}
           <Link href="/login" className="text-primary underline underline-offset-4">
             Sign in
@@ -27,7 +30,7 @@ export default async function RegisterPage() {
 
       <CredentialForm
         action={register}
-        submitLabel="Create account"
+        submitLabel="Create an account"
         pendingLabel="Creating account…"
         passwordAutoComplete="new-password"
         // Stated before submitting rather than discovered afterwards. The API

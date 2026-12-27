@@ -5,7 +5,7 @@ import { Landing } from "@/features/landing";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 export const metadata: Metadata = {
-  title: "Jobspect — every job application in one pipeline",
+  title: "Jobspect — know where every job application stands",
   description:
     "Track job applications from applied to offer, with reminders for interviews and deadlines and a clear view of where your search stalls.",
 };

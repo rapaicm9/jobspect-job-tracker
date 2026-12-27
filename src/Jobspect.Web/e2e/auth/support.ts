@@ -56,7 +56,7 @@ export async function submitCredentials(page: Page, email: string, label: string
 /** Registers through the real form, which is what mints a session. */
 export async function registerThroughTheForm(page: Page, email: string): Promise<void> {
   await page.goto("/register");
-  await submitCredentials(page, email, "Create account");
+  await submitCredentials(page, email, "Create an account");
 
   // Longer than the default five seconds, because this one assertion waits on a
   // Server Action, a call to the API, a Redis write, a redirect and the render

@@ -5,9 +5,11 @@ import { CAPABILITIES } from "../capabilities";
 
 const FREE = [
   "Unlimited applications, with the board, list and timeline",
-  "Interviews, contacts and notes",
-  "Reminders for interviews and deadlines",
-  "Your pipeline at a glance",
+  "Companies, contacts, interviews and notes",
+  "Reminders for interviews, deadlines and offer decisions",
+  "A count of applications at each stage",
+  "One campaign, which holds one job search",
+  "Delete your account and everything in it at any time",
 ];
 
 export interface PlanComparisonProps {
