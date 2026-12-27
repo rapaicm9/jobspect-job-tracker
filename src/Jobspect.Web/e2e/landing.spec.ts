@@ -2,12 +2,14 @@ import { formatDate } from "@/lib/dates";
 
 import { expect, test } from "./theme";
 
-test("the pictured reminders are for days still to come", async ({ page }) => {
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+test("the pictured reminders keep up with the calendar", async ({ page }) => {
+  const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
 
   await page.goto("/");
 
-  await expect(page.getByText(`Interview on ${formatDate(tomorrow) ?? ""}, 10:00`)).toBeVisible();
+  await expect(
+    page.getByText(`Application deadline on ${formatDate(inThreeDays) ?? ""}`),
+  ).toBeVisible();
 });
 
 test("the pictured bars survive a high contrast theme", async ({ page }) => {
