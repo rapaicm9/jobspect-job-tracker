@@ -3,6 +3,8 @@ import { todayInZone } from "@/lib/instants";
 import type { Plan } from "@/server/dal";
 import { Panel, PanelNote } from "@/ui/panel";
 
+import { PRO_TERMS } from "../capabilities";
+
 import { PlanComparison } from "./plan-comparison";
 import { UnlockButton } from "./unlock-button";
 
@@ -32,10 +34,7 @@ export function PlanPanel({ plan, timeZoneId }: PlanPanelProps) {
 
           {plan.tier === "Free" && (
             <>
-              <PanelNote>
-                Pro is a single unlock that does not expire. No payment is taken while Jobspect has
-                no payment provider connected.
-              </PanelNote>
+              <PanelNote>{PRO_TERMS}</PanelNote>
               <UnlockButton />
             </>
           )}

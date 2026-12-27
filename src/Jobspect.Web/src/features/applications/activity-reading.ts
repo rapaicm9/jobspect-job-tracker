@@ -8,7 +8,7 @@ import type { ActivityEntry } from "./to-activity-entry";
  * Separate from `to-activity-entry.ts` because a Client Component runs both of
  * these and neither may drag `server-only` into the bundle. That file imports the
  * enum guards as values; this one imports two types, which are erased. The same
- * split `stage-chip.tsx` already relies on.
+ * split `src/ui/stage-chip.tsx` already relies on.
  */
 
 /**

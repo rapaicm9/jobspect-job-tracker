@@ -36,7 +36,7 @@ export function SettingsNav() {
                 className={cn(
                   "flex items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors",
                   "h-(--control-height-md) min-h-(--target-min)",
-                  "outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                  "outline-none focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:ring-inset",
                   current
                     ? "border-foreground text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground",

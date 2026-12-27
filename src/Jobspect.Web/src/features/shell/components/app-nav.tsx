@@ -57,7 +57,7 @@ export function AppNav() {
                   "flex items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors",
                   "h-(--control-height-md) min-h-(--target-min)",
                   "max-sm:relative max-sm:h-(--bottom-bar-height) max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-1 max-sm:text-[0.6875rem]",
-                  "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "outline-none focus-visible:ring-3 focus-visible:ring-focus-ring",
                   current
                     ? "bg-secondary text-secondary-foreground max-sm:bg-transparent max-sm:text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",

@@ -4,7 +4,9 @@
 - **Date:** 2026-08-08
 - **Amended:** 2026-08-21 — dark is the default rather than the system's choice, and light is an
   opt-in carried by a cookie the server reads; the selected tint no longer shares a value with the
-  hover tint; the provisional chart slots are settled. See _Revision history_.
+  hover tint; the provisional chart slots are settled.
+- **Amended:** 2026-12-27 — marks and control borders are solved against a card as well as the page;
+  the focus ring and the hover of a filled button have values of their own. See _Revision history_.
 
 ## Context
 
@@ -79,6 +81,22 @@ identifies a control. Using the subtle one on a text input is the most common wa
 fails 1.4.11 while looking tidy. In dark mode this is load-bearing rather than decorative: the card
 and page surfaces sit 1.22:1 apart, so a card rendered without a border has effectively no edge.
 
+**Anything somebody operates takes the strong one**, a select in a toolbar and an outlined button
+included, in both themes.
+
+### The focus ring is one solid colour
+
+`--focus-ring` is a teal between the two brand values, and the only step that clears 3:1 on the page
+and on a card in both themes. It is not the brand teal at half strength, which reads as the same thing
+and comes to 2.09:1 on a light page. A field that is both wrong and focused shows its red ring solid,
+because a refused form puts the focus there and the two states looked alike.
+
+### A filled button moves away from the ground on hover
+
+`--primary-hover` and `--destructive-hover` mix the fill with the foreground. Thinning it instead lets
+the page through and takes the label with it, which in light left white on teal at 3.62:1. An
+accessibility sweep looks at a page nobody is pointing at, so the token suite asserts both.
+
 ### Charts take their colour from the domain
 
 Most chart marks in this product already have a colour. A funnel bar _is_ the stage it counts and an
@@ -99,21 +117,30 @@ Two slots remain, for what the domain does not colour:
 
 ### Measured, not asserted
 
-Every value was solved against a contrast target. Measured ratios:
+Every value was solved against a contrast target, on the page and on a card. In dark the card is the
+harder ground, and it is where every chart and most controls are. Measured ratios:
 
 |                                  | light       | dark         |
 | -------------------------------- | ----------- | ------------ |
 | body text on page                | 17.57       | 17.57        |
 | muted text on page               | 4.52        | 7.10         |
+| muted text on card               | 4.73        | 5.81         |
 | primary on page                  | 4.94        | 8.52         |
-| `--border-strong` on page        | 3.00        | 3.07         |
+| filled button label, on hover    | 6.13 – 7.00 | 7.94 – 10.09 |
+| `--border-strong` on page        | 3.00        | 3.89         |
+| `--border-strong` on card        | 3.14        | 3.18         |
+| focus ring on page               | 3.62        | 4.87         |
+| focus ring on card               | 3.79        | 3.98         |
 | card vs page                     | 1.05        | 1.22         |
 | selected vs hover tint           | 1.37        | 1.32         |
-| stage identity vs page           | 3.05 – 6.99 | 3.05 – 11.00 |
+| stage identity vs page           | 3.05 – 6.99 | 3.80 – 11.00 |
+| stage identity vs card           | 3.19 – 7.31 | 3.11 – 9.01  |
 | outcome identity vs page         | 3.29 – 6.52 | 5.47 – 10.68 |
+| outcome identity vs card         | 3.44 – 6.82 | 4.48 – 8.74  |
 | chip text on chip surface        | 4.99 – 5.01 | 4.99 – 5.01  |
-| chart marks vs page              | 3.48 – 4.94 | 3.34 – 8.52  |
-| not-recorded vs Withdrawn        | 1.87        | 1.64         |
+| chart marks vs page              | 3.48 – 4.94 | 3.79 – 8.52  |
+| chart marks vs card              | 3.64 – 5.17 | 3.10 – 6.97  |
+| not-recorded vs Withdrawn        | 1.87        | 1.45         |
 | tightest outcome pair, greyscale | 1.14        | 1.09         |
 
 `e2e/tokens.spec.ts` asserts these floors in both themes, so a token edited to a nicer-looking
@@ -224,3 +251,10 @@ keyboard and pointer pass, not on the automated gate.
   other names, so domain marks read the domain tokens and two slots remain for a series the domain
   does not colour and for the marks that stand for an absence. The palette, the typeface, the
   density scale and the motion timings were all confirmed unchanged at the same sitting.
+- **2026-12-27 — measured where things are drawn.** The floors were checked against the page alone.
+  Charts and most controls sit on a card, which in dark is lighter, and there the control border came
+  to 2.51:1, the Applied mark to 2.75:1 and the neutral chart mark to 2.73:1. All three moved up a
+  step, and the token suite now asserts both grounds. **The focus ring and the filled hover stopped
+  being alpha of the brand teal**, which had measured 2.09:1 and 3.62:1 in light. Overlay timings
+  joined the duration tokens: menus and dialogs carried a literal 100ms, so the reduced motion setting
+  never reached them.

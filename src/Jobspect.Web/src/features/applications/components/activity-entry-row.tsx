@@ -1,9 +1,8 @@
 import { formatInAccountZone } from "@/lib/instants";
+import { StageChip } from "@/ui/stage-chip";
 
 import { describeEntry } from "../activity-reading";
 import type { ActivityEntry } from "../to-activity-entry";
-
-import { StageChip } from "./stage-chip";
 
 export interface ActivityEntryRowProps {
   entry: ActivityEntry;

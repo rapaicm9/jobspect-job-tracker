@@ -4,8 +4,13 @@ import { redirect } from "next/navigation";
 
 import { CredentialForm, login, SessionEndedNotice } from "@/features/auth";
 import { verifySession, type SessionEndedReason } from "@/server/dal";
+import { SiteHeader } from "@/ui/site-header";
 
-export const metadata: Metadata = { title: "Sign in — Jobspect" };
+export const metadata: Metadata = {
+  title: "Sign in — Jobspect",
+  // Without the reason a session ended, which the address can carry.
+  alternates: { canonical: "/login" },
+};
 
 function reasonFrom(value: string | string[] | undefined): SessionEndedReason | null {
   return value === "expired" || value === "revoked" || value === "deleted" ? value : null;
@@ -21,26 +26,32 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const reason = reasonFrom((await searchParams).reason);
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Sign in</h1>
-        <p className="text-sm text-muted-foreground">
-          New here?{" "}
-          <Link href="/register" className="text-primary underline underline-offset-4">
-            Create an account
-          </Link>
-          .
-        </p>
-      </div>
+    <>
+      <SiteHeader />
+      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Sign in</h1>
+          <p className="text-sm text-muted-foreground">
+            New here?{" "}
+            <Link
+              href="/register"
+              className="relative text-primary underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+            >
+              Create an account
+            </Link>
+            .
+          </p>
+        </div>
 
-      {reason !== null && <SessionEndedNotice reason={reason} />}
+        {reason !== null && <SessionEndedNotice reason={reason} />}
 
-      <CredentialForm
-        action={login}
-        submitLabel="Sign in"
-        pendingLabel="Signing in…"
-        passwordAutoComplete="current-password"
-      />
-    </main>
+        <CredentialForm
+          action={login}
+          submitLabel="Sign in"
+          pendingLabel="Signing in…"
+          passwordAutoComplete="current-password"
+        />
+      </main>
+    </>
   );
 }

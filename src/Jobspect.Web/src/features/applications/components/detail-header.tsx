@@ -3,10 +3,9 @@ import Link from "next/link";
 
 import { withCampaignScope } from "@/features/campaigns";
 import { formatDate } from "@/lib/dates";
+import { StageChip } from "@/ui/stage-chip";
 
 import type { ApplicationDetail } from "../application-detail";
-
-import { StageChip } from "./stage-chip";
 
 export interface DetailHeaderProps {
   application: ApplicationDetail;

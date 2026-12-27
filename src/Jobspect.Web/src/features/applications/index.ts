@@ -15,7 +15,6 @@ export { DetailQueryProvider } from "./components/detail-query-provider";
 export { EditableFacts } from "./components/editable-facts";
 export { InterviewsPanel } from "./components/interviews-panel";
 export { TransitionMenu } from "./components/transition-menu";
-export { StageChip } from "./components/stage-chip";
 export { ViewPreferencesForm } from "./components/view-preferences-form";
 export {
   applicationsQueryKey,

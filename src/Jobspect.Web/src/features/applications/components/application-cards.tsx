@@ -1,13 +1,13 @@
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { StageChip } from "@/ui/stage-chip";
 
 import type { ApplicationRow } from "../to-application-row";
 import { isColumnVisible, type ViewPreferences } from "../view-preferences";
 
 import { ApplicationLink } from "./application-link";
 import { DeleteRowButton } from "./delete-row-button";
-import { StageChip } from "./stage-chip";
 
 /**
  * The same rows below 768px.

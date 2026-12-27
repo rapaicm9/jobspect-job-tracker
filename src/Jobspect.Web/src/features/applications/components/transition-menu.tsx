@@ -25,13 +25,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { StageChip } from "@/ui/stage-chip";
 
 import { advanceApplication } from "../actions/advance-application";
 import { closeApplication } from "../actions/close-application";
 import { activityQueryKey, type TimelinePage } from "../activity-reading";
 import type { TransitionResult } from "../request-transition";
-
-import { StageChip } from "./stage-chip";
 
 export interface TransitionMenuProps {
   applicationId: string;

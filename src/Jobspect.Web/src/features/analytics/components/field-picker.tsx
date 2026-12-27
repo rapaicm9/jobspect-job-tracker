@@ -7,6 +7,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useTransition } from "react";
 
 import { cn } from "@/lib/utils";
+import { NativeSelect } from "@/ui/native-select";
 
 export interface FieldPickerProps {
   fields: { id: string; label: string }[];
@@ -27,14 +28,11 @@ export function FieldPicker({ fields, selected }: FieldPickerProps) {
       <label htmlFor="chart-field" className="text-sm text-muted-foreground">
         Field
       </label>
-      <select
+      <NativeSelect
         id="chart-field"
         value={selected}
         onChange={(event) => void setField(event.target.value)}
-        className={cn(
-          "h-(--control-height-md) min-h-(--target-min) max-w-56 rounded-lg border border-border bg-background px-2 text-sm text-foreground",
-          "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        )}
+        className="max-w-56"
       >
         {selected === "" && (
           <option value="" disabled>
@@ -46,7 +44,7 @@ export function FieldPicker({ fields, selected }: FieldPickerProps) {
             {label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }

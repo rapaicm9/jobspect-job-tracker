@@ -134,7 +134,7 @@ export function BoardCard({ card, href, stage }: BoardCardProps) {
               // resolves to 44px under a coarse pointer, and nothing automated
               // checks that floor - `target-size` in axe tests 24. It is held by
               // the manual pass alone, so it does not move with the density.
-              className="-mr-1 -mt-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="-mr-1 -mt-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
             >
               <GripVertical aria-hidden="true" className="size-4" />
             </button>

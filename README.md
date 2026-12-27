@@ -612,6 +612,7 @@ Compose file. The rest are optional.
 | `ConnectionStrings__cache` | Redis, in StackExchange.Redis or `redis://` form. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Base64 key of 16, 24 or 32 bytes. Every instance must share it, and `next build` needs it too. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Telemetry collector, over OTLP/HTTP. Nothing is exported without it. |
+| `JOBSPECT_SITE_URL` | Public address of the site, for link previews, canonical links and the sitemap. Taken from each request when it is not set. |
 | `GIT_SHA`, `DEPLOYMENT_VERSION` | Build and deployment ids, for running several instances. |
 
 ---
