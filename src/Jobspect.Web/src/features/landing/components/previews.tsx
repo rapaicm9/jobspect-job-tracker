@@ -1,5 +1,7 @@
 import { StageChip } from "@/features/applications";
+import { formatDate } from "@/lib/dates";
 import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
+import { todayInZone } from "@/lib/instants";
 import { cn } from "@/lib/utils";
 
 /**
@@ -50,17 +52,25 @@ export function BoardPicture() {
   );
 }
 
-const REMINDERS = [
-  { what: "Interview on 12 May 2027, 10:00", who: "Frontend Engineer at Tailspin" },
-  { what: "Application deadline on 14 May 2027", who: "Data Engineer at Proseware" },
-  { what: "Offer decision due on 20 May 2027", who: "Full-stack Engineer at Litware" },
-];
+const DAY = 86_400_000;
+
+/** Counted from today, so that the picture never shows a day long gone. */
+function inDays(days: number): string {
+  return formatDate(todayInZone(null, Date.now() + days * DAY)) ?? "";
+}
 
 export function RemindersPicture() {
+  // As far ahead as each of these really is when its reminder comes.
+  const reminders = [
+    { what: `Interview on ${inDays(1)}, 10:00`, who: "Frontend Engineer at Tailspin" },
+    { what: `Offer decision due on ${inDays(1)}`, who: "Full-stack Engineer at Litware" },
+    { what: `Application deadline on ${inDays(3)}`, who: "Data Engineer at Proseware" },
+  ];
+
   return (
-    <Picture label="Three reminders: an interview, an application deadline and an offer waiting for a decision.">
+    <Picture label="Three reminders: an interview, an offer waiting for a decision and an application deadline.">
       <ul className="divide-y divide-border">
-        {REMINDERS.map(({ what, who }) => (
+        {reminders.map(({ what, who }) => (
           <li key={what} className="py-3 first:pt-0 last:pb-0">
             <p className="text-sm font-medium text-foreground">{what}</p>
             <p className="text-sm text-muted-foreground">{who}</p>
@@ -89,7 +99,8 @@ export function FunnelPicture() {
               <span className="text-foreground">{stage}</span>
               <span className="text-muted-foreground tabular-nums">{count}</span>
             </div>
-            <div className={cn("h-3 rounded-sm", width, fill)} />
+            {/* A high contrast theme drops every background but its own colours. */}
+            <div className={cn("h-3 rounded-sm forced-colors:bg-[CanvasText]", width, fill)} />
           </div>
         ))}
       </div>
