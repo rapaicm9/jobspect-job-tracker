@@ -15,6 +15,7 @@ import {
   type Campaign,
 } from "@/features/campaigns";
 import { cn } from "@/lib/utils";
+import { DialogOverlay } from "@/ui/dialog";
 
 import { NAV_ITEMS } from "../nav-items";
 
@@ -118,7 +119,7 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
       <Combobox.Root items={items} inline open={open} onOpenChange={setOpen} onValueChange={run}>
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Portal>
-            <Dialog.Backdrop className="fixed inset-0 bg-foreground/20" />
+            <DialogOverlay />
 
             <Dialog.Popup
               className={cn(
@@ -138,7 +139,7 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
                 )}
               />
 
-              <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">
+              <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground empty:hidden">
                 Nothing matches that.
               </Combobox.Empty>
 
@@ -197,12 +198,12 @@ function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex h-(--control-height-md) min-h-(--target-min) items-center gap-2 rounded-lg border border-border px-3",
-        "text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex h-(--control-height-md) min-h-(--target-min) items-center gap-2 rounded-lg border border-input px-3",
+        "text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring",
       )}
     >
       Commands
-      {hint !== "" && <kbd className="text-xs">{hint}</kbd>}
+      {hint !== "" && <kbd className="font-sans text-xs">{hint}</kbd>}
     </button>
   );
 }

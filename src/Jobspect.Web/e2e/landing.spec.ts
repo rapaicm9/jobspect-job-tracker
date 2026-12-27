@@ -37,6 +37,48 @@ test("the pictured reminders keep up with the calendar", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("the header's sign-up link has the outline of a button", async ({ page }) => {
+  await page.goto("/");
+  const link = page.getByRole("banner").getByRole("link", { name: "Create an account" });
+
+  const [border, control] = await link.evaluate((element) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = "var(--input)";
+    return [getComputedStyle(element).borderTopColor, getComputedStyle(probe).color];
+  });
+
+  expect(border).toBe(control);
+});
+
+test("a shared link has a picture and a full address", async ({ page, request, baseURL }) => {
+  await page.goto("/");
+  const head = (selector: string, attribute: string) =>
+    page.locator(`head ${selector}`).getAttribute(attribute);
+
+  expect(await head('meta[property="og:title"]', "content")).toBe(await page.title());
+  expect(await head('meta[name="twitter:card"]', "content")).toBe("summary_large_image");
+  // The browser normalises a bare origin with a slash, and Next leaves it off.
+  expect(new URL((await head('link[rel="canonical"]', "href")) ?? "").href).toBe(`${baseURL}/`);
+
+  const picture = (await head('meta[property="og:image"]', "content")) ?? "";
+  expect(picture).toMatch(new RegExp(`^${baseURL}/`));
+  expect((await request.get(picture)).headers()["content-type"]).toBe("image/png");
+  expect(await head('meta[property="og:image:alt"]', "content")).toBeTruthy();
+});
+
+test("the sitemap lists the pages that need no account", async ({ request, baseURL }) => {
+  const listed = [
+    ...(await (await request.get("/sitemap.xml")).text()).matchAll(/<loc>(.*?)<\/loc>/g),
+  ];
+
+  expect(listed.map(([, address]) => address)).toEqual([
+    `${baseURL}/`,
+    `${baseURL}/register`,
+    `${baseURL}/login`,
+  ]);
+  expect(await (await request.get("/robots.txt")).text()).toContain(`${baseURL}/sitemap.xml`);
+});
+
 for (const route of ["/register", "/login"]) {
   test(`${route} leads back to the landing page`, async ({ page }) => {
     await page.goto(route);

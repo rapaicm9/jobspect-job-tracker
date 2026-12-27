@@ -37,6 +37,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -45,10 +46,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-focus-ring: var(--focus-ring);
 
   --color-stage-applied: var(--stage-applied);
   --color-stage-applied-surface: var(--stage-applied-surface);
@@ -89,6 +92,10 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
 
+  /* What `transition-colors` and the rest take when nothing says otherwise, so
+     that every one of them follows the reduced motion setting. */
+  --default-transition-duration: var(--duration-fast);
+
   --height-row-comfortable: var(--row-height-comfortable);
   --height-row-compact: var(--row-height-compact);
   --height-control-sm: var(--control-height-sm);
@@ -98,7 +105,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus-ring;
   }
 
   html {

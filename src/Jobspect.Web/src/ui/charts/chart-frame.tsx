@@ -40,7 +40,7 @@ export function ChartFrame({ summary, caption, table, children }: ChartFrameProp
       )}
 
       <details className="group">
-        <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring">
           <ChevronRight
             aria-hidden="true"
             className="size-4 transition-transform group-open:rotate-90"

@@ -91,7 +91,7 @@ export function CustomFieldInputs({ custom, entitled, unavailable }: CustomField
           Something missing from this form?{" "}
           <Link
             href="/settings/custom-fields"
-            className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-focus-ring"
           >
             Add a field of your own
           </Link>

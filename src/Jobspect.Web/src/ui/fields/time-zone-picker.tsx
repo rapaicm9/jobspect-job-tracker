@@ -57,7 +57,7 @@ export function TimeZonePicker({
         {(binding) => (
           <NativeSelect
             {...binding}
-            className="w-full max-w-none border-input"
+            className="w-full max-w-none"
             value={country?.code ?? ""}
             onChange={(event) => {
               chooseCountry(event.target.value);
@@ -86,7 +86,7 @@ export function TimeZonePicker({
           {(binding) => (
             <NativeSelect
               {...binding}
-              className="w-full max-w-none border-input"
+              className="w-full max-w-none"
               value={zone ?? ""}
               onChange={(event) => {
                 onChange(event.target.value);

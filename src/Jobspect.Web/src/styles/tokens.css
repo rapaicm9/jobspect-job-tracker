@@ -21,7 +21,6 @@
   --ink-400: oklch(0.708 0.018 255);
   --ink-450: oklch(0.657 0.02 255);
   --ink-500: oklch(0.556 0.022 257);
-  --ink-550: oklch(0.5 0.026 259);
   --ink-600: oklch(0.452 0.026 259);
   --ink-700: oklch(0.372 0.03 261);
   --ink-800: oklch(0.3 0.044 266);
@@ -35,14 +34,18 @@
   --teal-400: oklch(0.7474 0.0942 193.6); /* #5BC0BE, for dark grounds */
   --teal-600: oklch(0.5243 0.0897 193.8); /* #007A79, for light grounds */
 
+  /* Between the two, and never a brand mark: the one step that clears 3:1 on
+     every ground in both themes, which is all a focus ring has to do. */
+  --teal-500: oklch(0.6 0.092 193.7);
+
   /* Stage blue: sequential, and far enough from the teal at 193.8 that a stage
      mark never reads as a brand mark. */
   --blue-300: oklch(0.833 0.083 258);
   --blue-400: oklch(0.723 0.144 258);
   --blue-500: oklch(0.657 0.17 258);
   --blue-600: oklch(0.591 0.17 258);
+  --blue-650: oklch(0.555 0.17 258);
   --blue-700: oklch(0.526 0.17 258);
-  --blue-750: oklch(0.504 0.17 258);
   --blue-800: oklch(0.46 0.17 258);
 
   /* Outcome hues: categorical, one saturated step per theme. Withdrawn is
@@ -100,18 +103,30 @@
   /* Two borders, and the difference matters. --border is a divider and is
      exempt from WCAG 1.4.11; --border-strong clears 3:1 and is what identifies
      a control. Putting the subtle one on a text input is the usual way a
-     design system fails 1.4.11 while looking tidy. */
+     design system fails 1.4.11 while looking tidy.
+
+     3:1 on a card, that is, and not only on the page. Most controls and every
+     chart sit on one, and in dark it is the harder ground of the two. */
   --border: var(--ink-800);
-  --border-strong: var(--ink-550);
-  --input: var(--ink-550);
+  --border-strong: var(--ink-500);
+  --input: var(--ink-500);
   --ring: var(--teal-400);
+
+  /* The band around whatever has focus. Solid, because the brand teal at half
+     strength came to 2.09:1 on a light page. */
+  --focus-ring: var(--teal-500);
+
+  /* Away from the ground rather than towards it. Thinning a fill on hover walks
+     the label on top of it towards the page, which in light left it at 3.62:1. */
+  --primary-hover: color-mix(in oklab, var(--primary), var(--foreground) 12%);
+  --destructive-hover: color-mix(in oklab, var(--destructive), var(--foreground) 12%);
 
   /* Stages: ordered, so the scale is sequential. Each has an identity colour
      for dots, chart marks and chip borders, plus a chip surface and the text
      colour that sits on it. On a dark ground deepening recedes, so the ramp
      runs the other way and progression reads as brightening — the invariant is
      "further along is visually heavier", not a fixed lightness direction. */
-  --stage-applied: var(--blue-700);
+  --stage-applied: var(--blue-650);
   --stage-applied-surface: oklch(0.255 0.06 258);
   --stage-applied-foreground: oklch(0.658 0.14 258);
   --stage-screening: var(--blue-500);
@@ -152,13 +167,13 @@
      Withdrawn: that outcome is deliberately near-neutral, and "not recorded"
      sits beside it in the same chart. */
   --chart-series: var(--teal-400);
-  --chart-neutral: oklch(0.52 0 0);
+  --chart-neutral: oklch(0.55 0 0);
 }
 
 /* ------------------------------------------------ layer 2, light opt-in  */
 
-/* Reached only by `.light` on the root element, which nothing sets yet — the
-   settings screen is where it gets a control. `:root.light` outweighs the bare
+/* Reached only by `.light` on the root element, which the root layout sets from
+   the cookie the settings screen writes. `:root.light` outweighs the bare
    `:root` above on specificity, so the order of the two blocks does not
    matter. */
 :root.light {
@@ -242,6 +257,7 @@
      pointer is coarse and the AA floor binds everywhere else. */
   --target-min: 1.5rem;
 
+  --duration-overlay: 100ms;
   --duration-fast: 150ms;
   --duration-base: 200ms;
   --duration-slow: 300ms;
@@ -260,6 +276,7 @@
    it. 1ms rather than 0 keeps transitionend firing. */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --duration-overlay: 1ms;
     --duration-fast: 1ms;
     --duration-base: 1ms;
     --duration-slow: 1ms;

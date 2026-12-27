@@ -53,6 +53,10 @@ const NAMES = [
   "--secondary-foreground",
   "--primary",
   "--primary-foreground",
+  "--primary-hover",
+  "--destructive-foreground",
+  "--destructive-hover",
+  "--focus-ring",
   "--border",
   "--border-strong",
   "--chart-series",
@@ -64,6 +68,10 @@ const NAMES = [
     `--outcome-${o}-foreground`,
   ]),
 ];
+
+// What a mark or a control is drawn on. Cards are lighter than the page in dark,
+// so a colour measured against the page alone can fail where most of them are.
+const GROUNDS = ["--background", "--card"] as const;
 
 // Every floor below holds in both themes by construction, so a lane that had
 // quietly stopped applying its class would go on passing while testing dark
@@ -84,8 +92,25 @@ test("body text and UI boundaries clear their WCAG floors", async ({ page }) => 
   expect(contrast(t["--primary-foreground"], t["--primary"])).toBeGreaterThanOrEqual(4.5);
 
   // --border is a divider and exempt from 1.4.11; --border-strong identifies a
-  // control and is not.
-  expect(contrast(t["--border-strong"], t["--background"])).toBeGreaterThanOrEqual(3);
+  // control and is not. Neither is the ring that says which control has focus.
+  for (const ground of GROUNDS) {
+    expect(contrast(t["--muted-foreground"], t[ground]), ground).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["--border-strong"], t[ground]), ground).toBeGreaterThanOrEqual(3);
+    expect(contrast(t["--focus-ring"], t[ground]), ground).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test("a button keeps its label readable under the pointer", async ({ page }) => {
+  await page.goto("/");
+  const t = await readTokens(page, NAMES);
+
+  // axe looks at a page nobody is pointing at, so it never sees these.
+  for (const fill of ["--primary", "--destructive"]) {
+    expect(
+      contrast(t[`${fill}-foreground`], t[`${fill}-hover`]),
+      `${fill} label on hover`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("a selected control does not read as a hovered one", async ({ page }) => {
@@ -115,7 +140,9 @@ test("every chip reads against its own surface", async ({ page }) => {
     ).toBeGreaterThanOrEqual(4.5);
 
     // The identity colour is a non-text mark: dots, chart series, chip borders.
-    expect(contrast(t[`--${name}`], t["--background"]), `${name} mark`).toBeGreaterThanOrEqual(3);
+    for (const ground of GROUNDS) {
+      expect(contrast(t[`--${name}`], t[ground]), `${name} on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
   }
 });
 
@@ -123,12 +150,14 @@ test("both chart slots are legible marks and tell each other apart", async ({ pa
   await page.goto("/");
   const t = await readTokens(page, NAMES);
 
-  // Chart marks are non-text, so 3:1 against the page is the floor they answer
-  // to - the same one the stage and outcome identity colours clear above.
-  expect(contrast(t["--chart-series"], t["--background"]), "series mark").toBeGreaterThanOrEqual(3);
-  expect(contrast(t["--chart-neutral"], t["--background"]), "neutral mark").toBeGreaterThanOrEqual(
-    3,
-  );
+  // Chart marks are non-text, so 3:1 is the floor they answer to - the same one
+  // the stage and outcome identity colours clear above.
+  for (const ground of GROUNDS) {
+    expect(contrast(t["--chart-series"], t[ground]), `series, ${ground}`).toBeGreaterThanOrEqual(3);
+    expect(contrast(t["--chart-neutral"], t[ground]), `neutral, ${ground}`).toBeGreaterThanOrEqual(
+      3,
+    );
+  }
 
   // The neutral stands for "not recorded" and shares a chart with Withdrawn,
   // which is near-neutral by decision. Nothing else in the palette is at risk of

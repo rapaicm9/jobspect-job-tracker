@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { anEmail, registerThroughTheForm, seedApplications, seedCampaign } from "./support";
+import {
+  anEmail,
+  openPalette,
+  registerThroughTheForm,
+  seedApplications,
+  seedCampaign,
+} from "./support";
 
 // The frame every signed-in screen renders inside. Reachable only with a
 // session, which is what the stack beside this file exists to provide.
@@ -105,6 +111,19 @@ test.describe("the shell", () => {
 
     expect(violations).toEqual([]);
   });
+});
+
+test("an overlay appears at once for whoever asked for less motion", async ({ page }) => {
+  await registerThroughTheForm(page, anEmail());
+  const backdrop = page.locator('[data-slot="dialog-overlay"]');
+  const duration = () =>
+    backdrop.evaluate((element) => getComputedStyle(element).animationDuration);
+
+  await openPalette(page);
+  expect(await duration()).toBe("0.1s");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await duration()).toBe("0.001s");
 });
 
 test("the header gives no room to the input nobody can see", async ({ page }) => {

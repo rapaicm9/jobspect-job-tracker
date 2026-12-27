@@ -31,7 +31,7 @@ export function PasswordInput({
         onClick={() => {
           setShown(!shown);
         }}
-        className="absolute inset-y-0 right-0 min-w-(--target-min) rounded-lg px-2.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 noscript:hidden"
+        className="absolute inset-y-0 right-0 min-w-(--target-min) rounded-lg px-2.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring noscript:hidden"
       >
         {shown ? "Hide" : "Show"} <span className="sr-only">password</span>
       </button>
