@@ -20,18 +20,23 @@ const FEATURES = [
   },
 ];
 
-function CreateAccount({ className }: { className?: string }) {
+interface LandingProps {
+  /** Somebody with a session cookie, who has an account already. */
+  returning: boolean;
+}
+
+function Start({ returning, className }: LandingProps & { className?: string }) {
   return (
     <Link
-      href="/register"
+      href={returning ? "/applications" : "/register"}
       className={cn(buttonVariants({ size: "lg" }), "min-h-(--target-min)", className)}
     >
-      Create an account
+      {returning ? "Open Jobspect" : "Create an account"}
     </Link>
   );
 }
 
-export function Landing() {
+export function Landing({ returning }: LandingProps) {
   return (
     <>
       <header className="border-b border-border">
@@ -40,12 +45,14 @@ export function Landing() {
             <BrandMark className="size-5 text-primary" />
             Jobspect
           </p>
-          <Link
-            href="/login"
-            className={cn(buttonVariants({ variant: "outline" }), "min-h-(--target-min)")}
-          >
-            Sign in
-          </Link>
+          {!returning && (
+            <Link
+              href="/login"
+              className={cn(buttonVariants({ variant: "outline" }), "min-h-(--target-min)")}
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       </header>
 
@@ -59,7 +66,7 @@ export function Landing() {
               Record what you applied for, move it along as you hear back, and stop keeping your
               search in a spreadsheet and your head.
             </p>
-            <CreateAccount />
+            <Start returning={returning} />
           </div>
           <BoardPicture />
         </div>
@@ -85,7 +92,7 @@ export function Landing() {
             </p>
           </div>
           <PlanComparison freeTitle="In every account" proTitle="Added by Pro" />
-          <CreateAccount className="self-start" />
+          <Start returning={returning} className="self-start" />
         </section>
       </main>
     </>

@@ -21,8 +21,17 @@ const passwordCredential = z.object({
   password: z.string().min(1, "A password is required."),
 });
 
-export type CredentialParse =
-  { ok: true; credential: Credential } | { ok: false; fieldErrors: Record<string, string[]> };
+/** Presence only as well: the API knows which zones exist. */
+const registration = passwordCredential.extend({
+  timeZoneId: z.string().trim().min(1, "Choose a timezone.").nullable(),
+});
+
+type Refused = { ok: false; fieldErrors: Record<string, string[]> };
+
+export type CredentialParse = { ok: true; credential: Credential } | Refused;
+
+export type RegistrationParse =
+  { ok: true; credential: Credential; timeZoneId: string | null } | Refused;
 
 export function parsePasswordCredential(formData: FormData): CredentialParse {
   // Reading unknown form entries as unknown: a multipart body can carry a File
@@ -37,6 +46,25 @@ export function parsePasswordCredential(formData: FormData): CredentialParse {
   }
 
   return { ok: true, credential: { kind: "password", ...result.data } };
+}
+
+/**
+ * A null zone is a form that could not say, because it was sent before the page
+ * was running or without scripts. A blank one is a choice left half made.
+ */
+export function parseRegistration(formData: FormData): RegistrationParse {
+  const result = registration.safeParse({
+    email: valueOf(formData, "email"),
+    password: valueOf(formData, "password"),
+    timeZoneId: formData.has("timeZoneId") ? valueOf(formData, "timeZoneId") : null,
+  });
+
+  if (!result.success) {
+    return { ok: false, fieldErrors: z.flattenError(result.error).fieldErrors };
+  }
+
+  const { timeZoneId, ...credential } = result.data;
+  return { ok: true, credential: { kind: "password", ...credential }, timeZoneId };
 }
 
 function valueOf(formData: FormData, name: string): unknown {

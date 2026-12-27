@@ -33,6 +33,9 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: WEB_ORIGIN,
+    // Registering puts the account in the browser's zone, and the specs count
+    // their days in UTC. Left to the machine, they would hold in CI and not here.
+    timezoneId: "UTC",
     trace: "on-first-retry",
   },
   // One project, not the light/dark pair the other config runs: nothing here

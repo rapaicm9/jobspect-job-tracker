@@ -28,9 +28,9 @@ const DAY = 24 * 60 * 60 * 1000;
 /**
  * Dates relative to the machine's clock, because the chip is.
  *
- * An account registered through the form is on UTC - the form sends no zone and
- * the API defaults it - so a UTC calendar day is the day the screen is computing
- * against. Literal dates would pass this week and start failing next week.
+ * An account registered through the form is on UTC - the form sends the browser's
+ * zone, which this suite pins - so a UTC calendar day is the day the screen is
+ * computing against. Literal dates would pass this week and start failing next week.
  */
 function inDays(days: number): string {
   return new Date(Date.now() + days * DAY).toISOString().slice(0, 10);

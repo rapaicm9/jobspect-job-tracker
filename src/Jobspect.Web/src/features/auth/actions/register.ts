@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { api, callApi } from "@/server/api/client";
 import { createSession } from "@/server/session/lifecycle";
 
-import { parsePasswordCredential } from "../credential";
+import { parseRegistration } from "../credential";
 import { currentDeviceLabel, SIGNED_IN } from "../exchange";
 import { toFormState, type AuthFormState } from "../form-state";
 
@@ -13,7 +13,7 @@ export async function register(
   _previous: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
-  const parsed = parsePasswordCredential(formData);
+  const parsed = parseRegistration(formData);
   if (!parsed.ok) return { fieldErrors: parsed.fieldErrors, formError: null };
 
   const deviceLabel = await currentDeviceLabel();
@@ -23,10 +23,8 @@ export async function register(
       body: {
         email: parsed.credential.email,
         password: parsed.credential.password,
-        // The API defaults this to Etc/UTC. The settings screen that sets it
-        // properly can also say what it changes - every reminder instant - which
-        // a hidden field on a registration form could not.
-        timeZoneId: null,
+        // Null leaves the account on UTC, which the API defaults to.
+        timeZoneId: parsed.timeZoneId,
         deviceLabel,
       },
     }),

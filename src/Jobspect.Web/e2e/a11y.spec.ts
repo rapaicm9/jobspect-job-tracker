@@ -17,6 +17,17 @@ const ROUTES = ["/", "/login", "/register", "/no-such-page"];
 // target-size (2.5.8) is off unless the WCAG 2.2 ruleset is asked for by name.
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+test("choosing a timezone while registering has no accessibility violations", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByRole("button", { name: "Change timezone" }).click();
+  await page.getByLabel("Country").selectOption({ label: "United States" });
+  await expect(page.getByLabel("Timezone")).toBeVisible();
+
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+
+  expect(violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`)).toEqual([]);
+});
+
 for (const route of ROUTES) {
   test(`${route} has no accessibility violations`, async ({ page }) => {
     await page.goto(route);

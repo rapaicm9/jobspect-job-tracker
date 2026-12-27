@@ -47,7 +47,7 @@ export async function sessionCookie(context: BrowserContext) {
   return cookies.find((cookie) => cookie.name === SESSION_COOKIE);
 }
 
-async function submitCredentials(page: Page, email: string, label: string): Promise<void> {
+export async function submitCredentials(page: Page, email: string, label: string): Promise<void> {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: label }).click();
@@ -345,9 +345,8 @@ export async function liftCardWithKeyboard(page: Page, role: string): Promise<vo
  * Seeds an account straight into the fake API, bypassing the register form.
  *
  * The zone is worth naming when a spec asserts how an instant reads: the form
- * sends none and the API defaults it, so an account registered through the UI is
- * always UTC and an assertion against it would pass however the instant was
- * formatted.
+ * sends the browser's, which is UTC in this suite, so an assertion against an
+ * account registered through the UI would pass however the instant was formatted.
  */
 export async function seedAccount(email: string, timeZoneId?: string): Promise<void> {
   const response = await fetch(`${FAKE_API_ORIGIN}/__test/accounts`, {
