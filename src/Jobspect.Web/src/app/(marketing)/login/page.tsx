@@ -6,7 +6,11 @@ import { CredentialForm, login, SessionEndedNotice } from "@/features/auth";
 import { verifySession, type SessionEndedReason } from "@/server/dal";
 import { SiteHeader } from "@/ui/site-header";
 
-export const metadata: Metadata = { title: "Sign in — Jobspect" };
+export const metadata: Metadata = {
+  title: "Sign in — Jobspect",
+  // Without the reason a session ended, which the address can carry.
+  alternates: { canonical: "/login" },
+};
 
 function reasonFrom(value: string | string[] | undefined): SessionEndedReason | null {
   return value === "expired" || value === "revoked" || value === "deleted" ? value : null;

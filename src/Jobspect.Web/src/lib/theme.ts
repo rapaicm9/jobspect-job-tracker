@@ -37,6 +37,9 @@ export const THEME_COOKIE_ATTRIBUTES = {
   maxAge: 365 * 24 * 60 * 60,
 } as const;
 
+/** The page's own ground, for the browser to paint its bars in. */
+export const THEME_GROUND: Record<Theme, string> = { dark: "#0b132b", light: "#f8fafc" };
+
 /** Anything unreadable is the default: the user can edit this, so it is input. */
 export function parseTheme(value: string | null | undefined): Theme {
   return THEMES.find((theme) => theme === value) ?? DEFAULT_THEME;

@@ -7,7 +7,10 @@ import { listCountries } from "@/lib/time-zones";
 import { verifySession } from "@/server/dal";
 import { SiteHeader } from "@/ui/site-header";
 
-export const metadata: Metadata = { title: "Create an account — Jobspect" };
+export const metadata: Metadata = {
+  title: "Create an account — Jobspect",
+  alternates: { canonical: "/register" },
+};
 
 export default async function RegisterPage() {
   const state = await verifySession();

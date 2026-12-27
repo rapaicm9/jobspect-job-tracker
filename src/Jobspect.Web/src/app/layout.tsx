@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import localFont from "next/font/local";
 
 import { WebVitals } from "@/features/vitals";
-import { parseTheme, THEME_COOKIE, themeClass } from "@/lib/theme";
+import { siteAddress } from "@/lib/site";
+import { parseTheme, THEME_COOKIE, THEME_GROUND, themeClass, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 import "./globals.css";
@@ -19,14 +20,28 @@ const geistSans = localFont({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Jobspect",
-  description: "Track every job application through one pipeline.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: await siteAddress(),
+    title: "Jobspect",
+    description: "Track every job application through one pipeline.",
+    openGraph: { siteName: "Jobspect", type: "website" },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
-// Reaches under a phone's rounded edges, which is what makes the safe-area
-// insets anything but zero.
-export const viewport: Viewport = { viewportFit: "cover" };
+async function currentTheme(): Promise<Theme> {
+  return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return {
+    // Reaches under a phone's rounded edges, which is what makes the safe-area
+    // insets anything but zero.
+    viewportFit: "cover",
+    themeColor: THEME_GROUND[await currentTheme()],
+  };
+}
 
 // Every route, including the marketing page, renders per request. This is what
 // a nonce-based CSP costs: Next stamps the nonce during server rendering by
@@ -40,7 +55,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Server-rendered rather than set by a script, so the first paint is already
   // the right theme. A class applied afterwards makes every `transition-colors`
   // in the tree animate out of the old palette.
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const theme = await currentTheme();
 
   return (
     <html lang="en" className={cn(geistSans.variable, themeClass(theme), "h-full antialiased")}>
