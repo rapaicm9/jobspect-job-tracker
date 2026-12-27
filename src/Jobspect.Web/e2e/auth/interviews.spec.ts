@@ -182,10 +182,10 @@ test.describe("the account's timezone", () => {
   test("is what a typed time is placed in, and read back in", async ({ page }) => {
     const email = anEmail();
 
-    // Seeded rather than registered, because the register form sends no zone and
-    // the API defaults it - so an account made through the UI is always UTC and
-    // this assertion would pass however the time was converted. Adelaide is half
-    // an hour off the hour, which a whole-hour mistake cannot fake.
+    // Seeded rather than registered, because the register form sends the browser's
+    // zone, which is UTC in this suite - so an account made through the UI would
+    // pass this assertion however the time was converted. Adelaide is half an
+    // hour off the hour, which a whole-hour mistake cannot fake.
     await seedAccount(email, "Australia/Adelaide");
     await signInThroughTheForm(page, email);
     await expect(page).toHaveURL(/\/applications$/, { timeout: 15_000 });

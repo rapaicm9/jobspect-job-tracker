@@ -2,12 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   anEmail,
-  registerThroughTheForm,
+  seedAccount,
   seedApplications,
   seedCampaign,
   seedCustomFields,
   seedPlan,
   seedReminders,
+  signInThroughTheForm,
 } from "./support";
 
 // What axe has no rule for: 44px under a finger, focus that can be seen, and a
@@ -32,7 +33,10 @@ const SIGNED_IN = [
 
 async function signIn(page: Page): Promise<void> {
   const email = anEmail();
-  await registerThroughTheForm(page, email);
+  // Seeded in a zone of its own, so that Settings offers to take the device's.
+  await seedAccount(email, "Etc/UTC");
+  await signInThroughTheForm(page, email);
+  await expect(page).toHaveURL(/\/applications$/, { timeout: 15_000 });
   await seedPlan(email, "Pro");
   await seedCampaign(email, "Contracting and freelance work, spring 2027");
   await seedCustomFields(email, [
@@ -86,8 +90,7 @@ test.describe("under a finger", () => {
     viewport: { width: 412, height: 839 },
     hasTouch: true,
     isMobile: true,
-    // Not the account's, so that Settings offers to take it. A machine on UTC
-    // would never draw that button.
+    // Not the account's, so that Settings draws the button that takes it.
     timezoneId: "Europe/Belgrade",
   });
 

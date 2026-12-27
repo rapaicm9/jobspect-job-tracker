@@ -12,12 +12,16 @@
  * reinstall.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CredentialForm } from "@/features/auth/components/credential-form";
 import { SessionEndedNotice } from "@/features/auth/components/session-ended-notice";
 import { EMPTY_FORM_STATE, type AuthFormState } from "@/features/auth/form-state";
+import { listCountries } from "@/lib/time-zones";
 import { FieldError } from "@/ui/field";
+
+// The machine running this has a zone of its own.
+vi.mock("@/lib/use-device-zone", () => ({ useDeviceZone: () => "Europe/Belgrade" }));
 
 // Explicit because Testing Library only registers its own cleanup when Vitest
 // runs with globals, which this project does not. Without it each render stacks
@@ -104,6 +108,7 @@ function renderRegister(action: Action = inert) {
       pendingLabel="Creating account…"
       passwordAutoComplete="new-password"
       passwordHint={HINT}
+      countries={listCountries()}
     />,
   );
 }
@@ -115,7 +120,18 @@ function describedBy(field: HTMLElement): string[] {
 }
 
 function submit(name: string) {
-  fireEvent.click(screen.getByRole("button", { name }));
+  const button = screen.getByRole("button", { name });
+  // A click in a browser moves focus, and one fired here does not.
+  button.focus();
+  fireEvent.click(button);
+}
+
+function type(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function valueOf(label: string): string {
+  return screen.getByLabelText<HTMLInputElement>(label).value;
 }
 
 describe("the credential form as first rendered", () => {
@@ -207,6 +223,89 @@ describe("a password the API refused", () => {
   });
 });
 
+describe("what was typed into a refused form", () => {
+  const refuses: Action = () =>
+    Promise.resolve({ fieldErrors: { email: ["Taken."] }, formError: null });
+
+  it("is still there, with the first field to fix in focus", async () => {
+    renderRegister(refuses);
+    type("Email", "someone@example.com");
+    type("Password", "Sup3rSecret!");
+    submit("Create account");
+    await screen.findByText("Taken.");
+
+    expect(valueOf("Email")).toBe("someone@example.com");
+    expect(valueOf("Password")).toBe("Sup3rSecret!");
+    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+  });
+});
+
+describe("the password box", () => {
+  it("can be read back, and hidden again", () => {
+    renderSignIn();
+    const password = screen.getByLabelText("Password");
+    expect(password.getAttribute("type")).toBe("password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password.getAttribute("type")).toBe("text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password.getAttribute("type")).toBe("password");
+  });
+});
+
+describe("the timezone of a new account", () => {
+  /** What the form sent, or null for a field it left out. */
+  async function sent(change: () => void = () => undefined): Promise<FormDataEntryValue | null> {
+    const action = vi.fn(inert);
+    renderRegister(action);
+    change();
+    submit("Create account");
+    await vi.waitFor(() => {
+      expect(action).toHaveBeenCalled();
+    });
+
+    return action.mock.calls[0]?.[1].get("timeZoneId") ?? null;
+  }
+
+  const choose = (label: string, value: string) => () => {
+    fireEvent.click(screen.getByRole("button", { name: "Change timezone" }));
+    type(label, value);
+  };
+
+  it("is this device's, said out loud", async () => {
+    expect(await sent()).toBe("Europe/Belgrade");
+    expect(screen.getByText("Belgrade").parentElement?.textContent).toBe(
+      "Reminders will use Belgrade time.",
+    );
+  });
+
+  it("is a country's own where it has one", async () => {
+    expect(await sent(choose("Country", "IN"))).toBe("Asia/Kolkata");
+  });
+
+  it("is blank, and not this device's, while a choice is half made", async () => {
+    expect(await sent(choose("Country", "US"))).toBe("");
+  });
+
+  it("is not asked for when signing in", () => {
+    renderSignIn();
+
+    expect(screen.queryByText(/^Reminders will use/)).toBeNull();
+  });
+
+  it("opens on a refusal, with the message on the choice it is about", async () => {
+    renderRegister(() =>
+      Promise.resolve({ fieldErrors: { timeZoneId: ["No such zone."] }, formError: null }),
+    );
+    submit("Create account");
+    await screen.findByText("No such zone.");
+
+    expect(document.activeElement).toBe(screen.getByLabelText("Country"));
+    expect(screen.queryByRole("button", { name: /timezone$/ })).toBeNull();
+  });
+});
+
 describe("credentials that were simply wrong", () => {
   const refuses: Action = () =>
     Promise.resolve({ fieldErrors: {}, formError: "The email or password is incorrect." });
@@ -223,29 +322,34 @@ describe("credentials that were simply wrong", () => {
     // this side instead.
     expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBe("false");
+    // Nothing to send anybody to, so they stay where they were.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign in" }));
   });
 });
 
 describe("the form in flight", () => {
-  it("disables the button and says what it is doing", async () => {
+  it("refuses a second submit, and says what it is doing", async () => {
     let finish: (state: AuthFormState) => void = () => undefined;
     const pending = new Promise<AuthFormState>((resolve) => {
       finish = resolve;
     });
 
-    renderSignIn(() => pending);
+    const action = vi.fn(() => pending);
+    renderSignIn(action);
     submit("Sign in");
 
     // A second submit while the first is in flight is a second registration or
-    // a second login attempt against a rate limit, so the button has to refuse.
-    // The DOM property rather than a matcher: this suite has no jest-dom, which
-    // would be a dependency for sugar over one property read.
-    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Signing in…" });
-    expect(button.disabled).toBe(true);
+    // a second login attempt against a rate limit, so the form has to refuse.
+    const button = await screen.findByRole("button", { name: "Signing in…" });
+    submit("Signing in…");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    // Not `disabled`, which drops the focus of whoever just pressed it.
+    expect(document.activeElement).toBe(button);
 
     finish(EMPTY_FORM_STATE);
 
-    const settled = await screen.findByRole<HTMLButtonElement>("button", { name: "Sign in" });
-    expect(settled.disabled).toBe(false);
+    const settled = await screen.findByRole("button", { name: "Sign in" });
+    expect(settled.getAttribute("aria-disabled")).toBe("false");
+    expect(action).toHaveBeenCalledTimes(1);
   });
 });

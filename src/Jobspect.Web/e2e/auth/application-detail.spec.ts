@@ -127,9 +127,9 @@ test.describe("the application detail", () => {
   test("renders an interview in the account's zone rather than the browser's", async ({ page }) => {
     const email = anEmail();
 
-    // Seeded rather than registered, because the register form sends no zone and
-    // the API defaults it - so an account made through the UI is always UTC and
-    // this assertion would pass however the instant was formatted.
+    // Seeded rather than registered, because the register form sends the browser's
+    // zone, which is UTC in this suite - so an account made through the UI would
+    // pass this assertion however the instant was formatted.
     await seedAccount(email, "Australia/Sydney");
     await signInThroughTheForm(page, email);
     await expect(page).toHaveURL(/\/applications$/, { timeout: 15_000 });

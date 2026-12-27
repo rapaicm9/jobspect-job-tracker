@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePasswordCredential } from "@/features/auth/credential";
+import { parsePasswordCredential, parseRegistration } from "@/features/auth/credential";
 
 function form(entries: Record<string, string | File>): FormData {
   const data = new FormData();
@@ -52,6 +52,35 @@ describe("a submission with something missing", () => {
 
     expect(parsed.ok).toBe(false);
     expect(!parsed.ok && Object.keys(parsed.fieldErrors)).toEqual(["email"]);
+  });
+});
+
+describe("the timezone of a registration", () => {
+  const typed = { email: "someone@example.com", password: "Sup3rSecret!" };
+
+  it("is passed on as chosen", () => {
+    const parsed = parseRegistration(form({ ...typed, timeZoneId: "Europe/Belgrade" }));
+
+    expect(parsed).toEqual({
+      ok: true,
+      credential: { kind: "password", ...typed },
+      timeZoneId: "Europe/Belgrade",
+    });
+  });
+
+  it("is null when the form could not say", () => {
+    const parsed = parseRegistration(form(typed));
+
+    expect(parsed.ok && parsed.timeZoneId).toBeNull();
+  });
+
+  it("is refused when the choice was left half made, beside anything else wrong", () => {
+    const parsed = parseRegistration(form({ email: "", password: "x", timeZoneId: "" }));
+
+    expect(!parsed.ok && parsed.fieldErrors).toEqual({
+      email: ["An email address is required."],
+      timeZoneId: ["Choose a timezone."],
+    });
   });
 });
 

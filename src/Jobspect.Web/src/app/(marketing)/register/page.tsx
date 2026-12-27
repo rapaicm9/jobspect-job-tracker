@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CredentialForm, register } from "@/features/auth";
+import { listCountries } from "@/lib/time-zones";
 import { verifySession } from "@/server/dal";
 
 export const metadata: Metadata = { title: "Create an account — Jobspect" };
@@ -32,7 +33,8 @@ export default async function RegisterPage() {
         // Stated before submitting rather than discovered afterwards. The API
         // enforces these and answers with every unmet rule at once; showing them
         // up front means most people never see that list.
-        passwordHint="At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol."
+        passwordHint="At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol. There is no password reset yet, so save your password somewhere safe."
+        countries={listCountries()}
       />
     </main>
   );

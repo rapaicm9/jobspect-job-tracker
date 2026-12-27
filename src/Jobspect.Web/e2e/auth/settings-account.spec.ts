@@ -59,7 +59,12 @@ test.describe("the timezone", () => {
   test("takes the zone this device is in, in one click", async ({ browser }) => {
     const context = await browser.newContext({ timezoneId: "Europe/Belgrade" });
     const page = await context.newPage();
-    await openSettings(page);
+    // Seeded, because registering here would already have put it in Belgrade.
+    const email = anEmail();
+    await seedAccount(email, "Etc/UTC");
+    await signInThroughTheForm(page, email);
+    await expect(page).toHaveURL(/\/applications$/);
+    await page.goto("/settings");
 
     const device = page.getByRole("button", { name: "Use this device's timezone, Belgrade" });
     await device.click();
