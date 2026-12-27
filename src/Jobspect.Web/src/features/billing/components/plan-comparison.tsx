@@ -1,5 +1,5 @@
 import { ENTITLEMENTS } from "@/lib/enums";
-import { Panel } from "@/ui/panel";
+import { Panel, type PanelProps } from "@/ui/panel";
 
 import { CAPABILITIES } from "../capabilities";
 
@@ -12,29 +12,36 @@ const FREE = [
   "Delete your account and everything in it at any time",
 ];
 
-export interface PlanComparisonProps {
+export interface PlanComparisonProps extends Pick<PanelProps, "level" | "titleSize"> {
   freeTitle: string;
   proTitle: string;
 }
 
-/** What each plan holds, in the one place it is written down. */
-export function PlanComparison({ freeTitle, proTitle }: PlanComparisonProps) {
+/**
+ * What each plan holds, in the one place it is written down.
+ *
+ * One above the other, because Pro is added to what is there already. Side by
+ * side they read as two things to choose between.
+ */
+export function PlanComparison({ freeTitle, proTitle, ...heading }: PlanComparisonProps) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Panel title={freeTitle}>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-foreground">
+    <div className="flex flex-col gap-6">
+      <Panel title={freeTitle} {...heading}>
+        <ul className="grid list-disc gap-x-8 gap-y-2 pl-5 text-sm text-foreground sm:grid-cols-2">
           {FREE.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       </Panel>
 
-      <Panel title={proTitle}>
-        <dl className="flex flex-col gap-3 text-sm">
+      <Panel title={proTitle} {...heading}>
+        <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {ENTITLEMENTS.map((entitlement) => (
             <div key={entitlement}>
               <dt className="font-medium text-foreground">{CAPABILITIES[entitlement].name}</dt>
-              <dd className="text-muted-foreground">{CAPABILITIES[entitlement].adds}</dd>
+              <dd className="text-pretty text-muted-foreground">
+                {CAPABILITIES[entitlement].adds}
+              </dd>
             </div>
           ))}
         </dl>

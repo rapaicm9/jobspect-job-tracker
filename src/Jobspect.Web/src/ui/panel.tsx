@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { RefreshButton } from "@/ui/refresh-button";
 
 /**
@@ -7,16 +8,29 @@ import { RefreshButton } from "@/ui/refresh-button";
 
 export interface PanelProps {
   title: string;
+  /** 3 for a panel inside a section that has a heading of its own. */
+  level?: 2 | 3;
+  /** Larger where what is inside is in bold too, and would read as its equal. */
+  titleSize?: "sm" | "lg";
   /** A control belonging to the panel rather than to anything inside it. */
   action?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function Panel({ title, action, children }: PanelProps) {
+export function Panel({ title, level = 2, titleSize = "sm", action, children }: PanelProps) {
+  const Heading = level === 2 ? "h2" : "h3";
+
   return (
     <section className="rounded-lg border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-sm font-medium text-foreground">{title}</h2>
+        <Heading
+          className={cn(
+            "text-foreground",
+            titleSize === "sm" ? "text-sm font-medium" : "text-lg font-semibold tracking-tight",
+          )}
+        >
+          {title}
+        </Heading>
         {action}
       </div>
       <div className="mt-3">{children}</div>

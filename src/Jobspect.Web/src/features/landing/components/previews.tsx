@@ -141,7 +141,7 @@ export function RemindersPicture() {
         {days.map(({ day, reminders }) => (
           <div key={day} className="flex flex-col gap-2">
             <p className="text-sm font-medium text-muted-foreground">{day}</p>
-            <div className="divide-y divide-border rounded-lg border border-border bg-card">
+            <div className="divide-y divide-border-strong/40 rounded-lg border border-border bg-card">
               {reminders.map(({ at, what, card }) => (
                 <div key={at} className="space-y-1 p-4">
                   <p className="text-sm font-medium text-foreground">{what}</p>
@@ -178,36 +178,37 @@ export function FunnelPicture() {
       label="A chart of 24 applications: 12 reached screening, 6 an interview and 2 an offer. The largest drop is the 12 between applied and screening. 12 are still open, 4 were rejected, 1 was withdrawn and 7 were ghosted."
       className="rounded-lg border border-border bg-card p-4 sm:p-6"
     >
-      <div className="flex flex-col gap-2 text-sm text-foreground">
+      <div className="flex flex-col gap-2 text-sm text-foreground md:text-base">
         {REACHED.map(({ stage, value, width, fill, lost }) => (
-          <div key={stage} className="flex items-center gap-2 sm:gap-3">
-            <span className="w-18 shrink-0">{stage}</span>
-            <div className="flex h-9 min-w-0 flex-1">
+          <div key={stage} className="flex items-center gap-2 sm:gap-4">
+            <span className="w-18 shrink-0 md:w-24">{stage}</span>
+            <div className="flex h-9 min-w-0 flex-1 md:h-12">
               {/* A high contrast theme drops every background but its own colours. */}
               <div className={cn("rounded-xs forced-colors:bg-[CanvasText]", width, fill)} />
               {lost !== undefined && (
-                <div className="relative ml-1 flex flex-1 items-center justify-center font-semibold tabular-nums">
-                  <Corners arm="size-3.5" className="inset-0 text-primary" />−{lost}
+                <div className="relative ml-1 flex flex-1 items-center justify-center font-semibold md:text-2xl md:tracking-tight">
+                  <Corners arm="size-3.5 md:size-5" className="inset-0 text-primary" />−{lost}
                 </div>
               )}
             </div>
-            <span className="w-17 shrink-0 text-right tabular-nums">{value}</span>
+            <span className="w-17 shrink-0 text-right tabular-nums md:w-20">{value}</span>
           </div>
         ))}
       </div>
 
-      <p className="mt-5 text-sm font-medium text-foreground">
-        Largest drop: 12 applications between Applied and Screening.
-      </p>
-
-      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4 text-sm text-foreground tabular-nums">
-        <span className="max-sm:w-full">12 still open</span>
-        {ENDED.map(({ stage, count }) => (
-          <span key={stage} className="flex items-center gap-2">
-            <StageChip stage={stage} />
-            {count}
-          </span>
-        ))}
+      <div className="mt-5 flex flex-col gap-x-6 gap-y-4 border-t border-border-strong/40 pt-4 text-sm text-foreground tabular-nums lg:flex-row lg:items-center lg:justify-between">
+        <p className="font-medium text-pretty">
+          Largest drop: 12 applications between Applied and Screening.
+        </p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span className="max-sm:w-full">12 still open</span>
+          {ENDED.map(({ stage, count }) => (
+            <span key={stage} className="flex items-center gap-2">
+              <StageChip stage={stage} />
+              {count}
+            </span>
+          ))}
+        </div>
       </div>
     </Picture>
   );
