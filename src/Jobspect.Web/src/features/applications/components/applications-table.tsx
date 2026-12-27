@@ -1,6 +1,7 @@
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { StageChip } from "@/ui/stage-chip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 import type { ApplicationRow } from "../to-application-row";
@@ -8,7 +9,6 @@ import { isColumnVisible, type ViewPreferences } from "../view-preferences";
 
 import { ApplicationLink } from "./application-link";
 import { DeleteRowButton } from "./delete-row-button";
-import { StageChip } from "./stage-chip";
 
 /** A cell the API had nothing for. The dash is for the eye; a blank cell already
  * reads as blank to a screen reader, and "em dash" read aloud is noise. */

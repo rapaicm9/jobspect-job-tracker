@@ -1,6 +1,31 @@
 import { formatDate } from "@/lib/dates";
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./theme";
+
+/** The script a page loads, in bytes once unpacked. */
+async function scriptWeight(page: Page, route: string): Promise<number> {
+  const sizes: Promise<number>[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith(".js")) sizes.push(response.body().then((body) => body.length));
+  });
+
+  await page.goto(route, { waitUntil: "networkidle" });
+  page.removeAllListeners("response");
+
+  return (await Promise.all(sizes)).reduce((total, size) => total + size, 0);
+}
+
+test("the landing page loads no more script than signing in does", async ({ page, context }) => {
+  // It has links where that one has a form. A component taken from a slice's
+  // index brings every interactive one beside it, and nothing on screen shows it.
+  const landing = await scriptWeight(page, "/");
+  const signingIn = await scriptWeight(await context.newPage(), "/login");
+
+  expect(landing).toBeGreaterThan(0);
+  expect(landing).toBeLessThanOrEqual(signingIn);
+});
 
 test("the pictured reminders keep up with the calendar", async ({ page }) => {
   const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);

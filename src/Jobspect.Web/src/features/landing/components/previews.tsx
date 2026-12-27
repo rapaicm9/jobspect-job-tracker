@@ -1,4 +1,4 @@
-import { StageChip } from "@/features/applications";
+import { StageChip } from "@/ui/stage-chip";
 import { formatDate } from "@/lib/dates";
 import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
 import { todayInZone } from "@/lib/instants";
