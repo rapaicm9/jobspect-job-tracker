@@ -156,42 +156,46 @@ test.describe("the bar along the bottom", () => {
   });
 });
 
-test("focus can be seen on every control", async ({ page }) => {
-  test.slow();
-  await signIn(page);
+for (const forcedColors of ["none", "active"] as const) {
+  // Forced colours paints no shadows, and a shadow is what the focus ring is.
+  test(`focus can be seen on every control, forced colours ${forcedColors}`, async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ forcedColors });
+    await signIn(page);
 
-  for (const path of [...SIGNED_IN]) {
-    await page.goto(path);
-    await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
+    for (const path of [...SIGNED_IN]) {
+      await page.goto(path);
+      await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
 
-    const unmarked = await page.evaluate(() => {
-      const missing: string[] = [];
-      const controls = document.querySelectorAll<HTMLElement>(
-        'a[href], button:not(:disabled), select:not(:disabled), textarea, input:not([aria-hidden="true"]):not(:disabled), [role="checkbox"]',
-      );
+      const unmarked = await page.evaluate(() => {
+        const missing: string[] = [];
+        const controls = document.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), select:not(:disabled), textarea, input:not([aria-hidden="true"]):not(:disabled), [role="checkbox"]',
+        );
 
-      const look = (element: HTMLElement) => {
-        const { outlineStyle, outlineWidth, boxShadow, borderColor } = getComputedStyle(element);
-        return JSON.stringify([
-          outlineStyle === "none" ? "" : outlineWidth,
-          boxShadow,
-          borderColor,
-        ]);
-      };
+        const look = (element: HTMLElement) => {
+          const { outlineStyle, outlineWidth, boxShadow, borderColor } = getComputedStyle(element);
+          return JSON.stringify([
+            outlineStyle === "none" ? "" : outlineWidth,
+            boxShadow,
+            borderColor,
+          ]);
+        };
 
-      for (const control of controls) {
-        control.style.setProperty("transition", "none");
-        const before = look(control);
-        control.focus({ focusVisible: true } as FocusOptions);
-        if (document.activeElement === control && look(control) === before) {
-          missing.push(control.outerHTML.slice(0, 160));
+        for (const control of controls) {
+          control.style.setProperty("transition", "none");
+          const before = look(control);
+          control.focus({ focusVisible: true } as FocusOptions);
+          if (document.activeElement === control && look(control) === before) {
+            missing.push(control.outerHTML.slice(0, 160));
+          }
+          control.blur();
         }
-        control.blur();
-      }
 
-      return missing;
-    });
+        return missing;
+      });
 
-    expect.soft(unmarked, path).toEqual([]);
-  }
-});
+      expect.soft(unmarked, path).toEqual([]);
+    }
+  });
+}
