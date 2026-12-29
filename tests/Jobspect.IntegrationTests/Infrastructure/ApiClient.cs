@@ -255,6 +255,7 @@ internal sealed record ApplicationSummaryView(
     string? Source,
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
+    DateOnly? OfferDecisionDeadline,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 

@@ -16,7 +16,15 @@ const TODAY = "2026-08-19";
 
 function aCard(id: string, appliedDate: string): BoardCard {
   return toBoardCard(
-    { id, role: `Role ${id}`, companyName: null, appliedDate, applicationDeadline: null },
+    {
+      id,
+      role: `Role ${id}`,
+      companyName: null,
+      appliedDate,
+      applicationDeadline: null,
+      offerDecisionDeadline: null,
+      compensation: null,
+    },
     TODAY,
   );
 }

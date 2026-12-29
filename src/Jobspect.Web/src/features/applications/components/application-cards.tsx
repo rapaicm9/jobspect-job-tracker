@@ -95,7 +95,7 @@ export function ApplicationCards({ rows, preferences, onDeleted }: ApplicationCa
               opposite of the table, where the column has to keep its shape. */}
           <dl className="mt-3 flex flex-col gap-1 text-sm">
             <DateFact label="Applied" value={row.appliedDate} />
-            <DateFact label="Deadline" value={row.applicationDeadline} />
+            <DateFact label="Closes" value={row.applicationDeadline} />
             {row.source !== null && <Fact label="Source">{row.source}</Fact>}
             {compensation(row) !== null && (
               <Fact label="Compensation">

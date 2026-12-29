@@ -18,9 +18,8 @@ import Link from "next/link";
 
 import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
-import { cn } from "@/lib/utils";
 
-import type { BoardCard as Card } from "../board";
+import { factsFor, type BoardCard as Card, type DateNote } from "../board";
 
 import { CardMenuButton, type CardMenuHandle } from "./card-menu";
 
@@ -33,6 +32,22 @@ export interface BoardCardProps {
 }
 
 /**
+ * A date with something to say about it: a chip while it can still be acted on, and
+ * ordinary text once it has gone or is a while off. The words say which.
+ */
+function Note({ note }: { note: DateNote }) {
+  const time = <time dateTime={note.date}>{note.label}</time>;
+
+  return note.pressing ? (
+    <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap text-foreground">
+      {time}
+    </span>
+  ) : (
+    time
+  );
+}
+
+/**
  * One application: a link from edge to edge, with a menu on top of it.
  *
  * The link is the role and only the role, so what a screen reader hears is the name
@@ -42,7 +57,11 @@ export function BoardCard({ card, href, stage, menu }: BoardCardProps) {
   // `type` is the whole of the client's move rule: a column accepts a set of
   // types, so a drop the pipeline would refuse is never a drop.
   const { ref } = useDraggable({ id: card.id, type: stage });
-  const applied = formatDate(card.appliedDate);
+  const appliedOn = formatDate(card.appliedDate);
+  const { note, compensation } = factsFor(card, stage);
+  // On a line of their own above when it was applied to, because for an offer that
+  // is the part being weighed up.
+  const isOffer = stage === "Offer";
 
   return (
     // Named so a move between columns animates rather than jumping. Every card
@@ -73,6 +92,9 @@ export function BoardCard({ card, href, stage, menu }: BoardCardProps) {
                   names above and the message below. */}
               <Link
                 href={href}
+                // Here rather than on the date it explains. This covers the card, so
+                // nothing underneath is ever what the pointer is over.
+                title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
                 className="scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring"
               >
                 {card.role}
@@ -87,25 +109,38 @@ export function BoardCard({ card, href, stage, menu }: BoardCardProps) {
           <CardMenuButton card={card} stage={stage} menu={menu} />
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {applied !== null && (
-            <span>
-              Applied <time dateTime={card.appliedDate}>{applied}</time>
-            </span>
-          )}
+        {isOffer && (compensation !== null || note !== null) && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {compensation !== null && (
+              <span className="text-foreground tabular-nums">{compensation}</span>
+            )}
+            {note !== null && <Note note={note} />}
+          </p>
+        )}
 
-          {card.deadline !== null && (
-            // The words carry it and the colour carries nothing: near and overdue
-            // are told apart by what the chip says, not by what shade it is.
-            <span
-              className={cn(
-                "inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap",
-                card.deadline.overdue ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              <time dateTime={card.deadline.date}>{card.deadline.label}</time>
-            </span>
-          )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <p>
+            {card.applied !== null && (
+              <>
+                Applied <time dateTime={card.appliedDate}>{card.applied}</time>
+              </>
+            )}
+            {!isOffer && note !== null && !note.pressing && (
+              <>
+                {" · "}
+                <Note note={note} />
+              </>
+            )}
+            {card.campaignName !== null && (
+              <>
+                {" · "}
+                <span className="sr-only">Campaign: </span>
+                {card.campaignName}
+              </>
+            )}
+          </p>
+
+          {!isOffer && note?.pressing === true && <Note note={note} />}
         </div>
       </li>
     </ViewTransition>

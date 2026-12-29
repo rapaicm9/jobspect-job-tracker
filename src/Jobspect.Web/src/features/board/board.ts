@@ -1,5 +1,6 @@
-import { daysUntil } from "@/lib/dates";
+import { daysUntil, formatDaysAgo, formatShortDate } from "@/lib/dates";
 import type { ActiveStage, Stage } from "@/lib/enums";
+import { formatMoney, type Money } from "@/lib/money";
 
 /**
  * The board, as the screen needs it.
@@ -14,21 +15,34 @@ import type { ActiveStage, Stage } from "@/lib/enums";
  * One card. It carries no stage, because the column it is in is the stage - the
  * board asks for one stage per read, so a stage on the card would be a copy of
  * the request rather than a fact about the row.
+ *
+ * So it carries what every stage has to say about it, and `factsFor` picks. A card
+ * is drawn in its new column before the server has answered, and one that knew only
+ * its old stage's facts would go on saying them there.
  */
 export interface BoardCard {
   id: string;
   role: string;
   companyName: string | null;
-  /** Raw, so the card can render both the label and `<time dateTime>`. */
+  /** Raw, because the columns are sorted by it. */
   appliedDate: string;
-  deadline: DeadlineChip | null;
+  /** "41 days ago", or the date itself when that is still to come. */
+  applied: string | null;
+  /** When the posting stops taking applications. */
+  closing: DateNote | null;
+  /** When an offer has to be answered. */
+  decision: DateNote | null;
+  compensation: string | null;
+  /** Null unless the board is showing more than one campaign. */
+  campaignName: string | null;
 }
 
-export interface DeadlineChip {
+export interface DateNote {
   /** The date itself, for `<time dateTime>`. */
   date: string;
   label: string;
-  overdue: boolean;
+  /** Close enough to act on, and not gone yet. */
+  pressing: boolean;
 }
 
 export type BoardColumn =
@@ -61,46 +75,121 @@ export interface BoardCardSource {
   companyName: string | null;
   appliedDate: string;
   applicationDeadline: string | null;
+  offerDecisionDeadline: string | null;
+  compensation: Money | null;
 }
 
 /**
- * How close a deadline has to be before the card says anything about it.
+ * How close a date has to be before the card presses it.
  *
- * Three days because that is when the account's own reminder fires - the API
- * schedules `ApplicationDeadlineThreeDaysBefore` and then one on the morning
- * itself - so the chip appears exactly over the window the user is already being
- * told about, rather than on a threshold this client invented.
+ * Three days because that is when the account's own reminders start - the API
+ * schedules `ApplicationDeadlineThreeDaysBefore` and `OfferDecisionThreeDaysBefore`
+ * - so the chip appears exactly over the window the user is already being told
+ * about, rather than on a threshold this client invented.
  */
 const NEAR_DAYS = 3;
 
-export function toDeadlineChip(deadline: string | null, today: string): DeadlineChip | null {
+/**
+ * Worded as the posting's date and not as something owed. Everything on this board
+ * has been applied to already, so nothing about it can be overdue.
+ */
+export function toClosingNote(deadline: string | null, today: string): DateNote | null {
   const days = daysUntil(deadline, today);
   if (deadline === null || days === null) return null;
 
-  if (days < 0) return { date: deadline, label: "Overdue", overdue: true };
+  if (days < 0) {
+    return {
+      date: deadline,
+      label: `Closed ${formatShortDate(deadline, today) ?? deadline}`,
+      pressing: false,
+    };
+  }
   if (days > NEAR_DAYS) return null;
 
   const label =
-    days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `Due in ${String(days)} days`;
+    days === 0 ? "Closes today" : days === 1 ? "Closes tomorrow" : `Closes in ${String(days)} days`;
 
-  return { date: deadline, label, overdue: false };
+  return { date: deadline, label, pressing: true };
 }
 
 /**
- * `today` is passed in rather than read here, and that is the whole reason this
- * takes two arguments. It is the account's own calendar day, which only the
- * server knows - reading the browser's clock in commit 3's client card would put
- * a different answer in the markup than the one that was rendered, for every
- * reader whose zone disagrees with the account's.
+ * Said however far off it is, unlike the closing date: it is the one date on this
+ * board that is the user's own to meet.
  */
-export function toBoardCard(source: BoardCardSource, today: string): BoardCard {
+export function toDecisionNote(deadline: string | null, today: string): DateNote | null {
+  const days = daysUntil(deadline, today);
+  if (deadline === null || days === null) return null;
+
+  const date = formatShortDate(deadline, today) ?? deadline;
+  if (days < 0) return { date: deadline, label: `Decision was due ${date}`, pressing: false };
+
+  const label =
+    days === 0 ? "Decide today" : days === 1 ? "Decide by tomorrow" : `Decide by ${date}`;
+
+  return { date: deadline, label, pressing: days <= NEAR_DAYS };
+}
+
+/**
+ * `today` is passed in rather than read here. It is the account's own calendar day,
+ * which only the server knows - reading the browser's clock in the card would put a
+ * different answer in the markup than the one that was rendered, for every reader
+ * whose zone disagrees with the account's.
+ */
+export function toBoardCard(
+  source: BoardCardSource,
+  today: string,
+  campaignName: string | null = null,
+): BoardCard {
   return {
     id: source.id,
     role: source.role,
     companyName: source.companyName,
     appliedDate: source.appliedDate,
-    deadline: toDeadlineChip(source.applicationDeadline, today),
+    applied: formatDaysAgo(source.appliedDate, today) ?? formatShortDate(source.appliedDate, today),
+    closing: toClosingNote(source.applicationDeadline, today),
+    decision: toDecisionNote(source.offerDecisionDeadline, today),
+    compensation: formatMoney(source.compensation),
+    campaignName,
   };
+}
+
+/**
+ * What a card says for being in this stage, on top of what every card says.
+ *
+ * A posting's closing date stops mattering once somebody has answered. What it pays
+ * and when to decide start to matter when there is an offer.
+ */
+export function factsFor(
+  card: BoardCard,
+  stage: ActiveStage,
+): { note: DateNote | null; compensation: string | null } {
+  switch (stage) {
+    case "Applied":
+      return { note: card.closing, compensation: null };
+    case "Offer":
+      return { note: card.decision, compensation: card.compensation };
+    default:
+      return { note: null, compensation: null };
+  }
+}
+
+/**
+ * The names to put on the cards, by campaign, or none when they would all be the
+ * same one.
+ *
+ * By what is on the board and not by what the account holds: a second campaign with
+ * nothing active in it is not something to tell cards apart by.
+ */
+export function campaignNamesInView(
+  campaignIds: string[],
+  campaigns: { id: string; name: string }[],
+): Map<string, string> {
+  const inView = new Set(campaignIds);
+  const names = new Map(
+    campaigns.filter(({ id }) => inView.has(id)).map(({ id, name }) => [id, name]),
+  );
+
+  return names.size > 1 ? names : new Map<string, string>();
 }
 
 /** "Frontend Engineer at Acme", or just the role when no company is recorded. */
@@ -108,11 +197,14 @@ export function describeCard(card: BoardCard): string {
   return card.companyName === null ? card.role : `${card.role} at ${card.companyName}`;
 }
 
+/** No card to move, and known to be: a column that could not be read may be holding one. */
+export function hasNothingActive(columns: BoardColumn[]): boolean {
+  return columns.every((column) => column.kind === "loaded" && column.cards.length === 0);
+}
+
 /** Nothing recorded at all, as opposed to nothing left in the active stages. */
 export function isBoardEmpty(board: Board): boolean {
-  const columnsEmpty = board.columns.every(
-    (column) => column.kind === "loaded" && column.cards.length === 0,
+  return (
+    hasNothingActive(board.columns) && board.closed.kind === "counted" && board.closed.count === 0
   );
-
-  return columnsEmpty && board.closed.kind === "counted" && board.closed.count === 0;
 }

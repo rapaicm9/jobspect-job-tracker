@@ -107,7 +107,11 @@ export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
           <p className="text-xs">
             <ColumnCount column={column} />
             <span className="sr-only">
-              {column.truncated ? " shown, more not loaded" : " applications"}
+              {column.truncated
+                ? " shown, more not loaded"
+                : column.cards.length === 1
+                  ? " application"
+                  : " applications"}
             </span>
           </p>
         )}

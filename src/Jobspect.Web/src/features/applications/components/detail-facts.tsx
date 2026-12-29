@@ -73,7 +73,7 @@ export function DetailFacts({ application, campaignName, timeZoneId }: DetailFac
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
       {campaignName !== null && <Fact label="Campaign">{campaignName}</Fact>}
       <DateFact label="Applied" value={application.appliedDate} />
-      <DateFact label="Application deadline" value={application.applicationDeadline} />
+      <DateFact label="Closes" value={application.applicationDeadline} />
       {/* Only meaningful once there is an offer, and the API only lets it be
             set then - so its presence is the signal rather than the stage. */}
       <DateFact label="Offer decision by" value={application.offerDecisionDeadline} />

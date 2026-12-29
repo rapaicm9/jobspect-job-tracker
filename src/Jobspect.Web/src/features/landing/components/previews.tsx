@@ -1,5 +1,5 @@
 import { StageChip } from "@/ui/stage-chip";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDaysAgo } from "@/lib/dates";
 import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
 import { todayInZone } from "@/lib/instants";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,11 @@ const DAY = 86_400_000;
 /** Counted from today, so that no picture ever shows a day long gone. */
 function inDays(days: number): string {
   return formatDate(todayInZone(null, Date.now() + days * DAY)) ?? "";
+}
+
+function daysAgo(days: number): string {
+  const today = todayInZone(null);
+  return formatDaysAgo(todayInZone(null, Date.now() - days * DAY), today) ?? "";
 }
 
 interface Card {
@@ -72,10 +77,10 @@ function BoardCard({ card }: { card: Card }) {
       </p>
       <p className="mt-0.5 text-xs text-muted-foreground">{card.company}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        Applied {inDays(-card.age)}
+        Applied {daysAgo(card.age)}
         {due && (
           <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap text-foreground">
-            Due in 3 days
+            Closes in 3 days
           </span>
         )}
       </div>
@@ -93,7 +98,7 @@ function BoardCard({ card }: { card: Card }) {
 export function BoardPicture() {
   return (
     <Picture
-      label="A board of twelve applications: six applied, three in screening, two at interview and one offer. One of them, for a data analyst, is due in three days."
+      label="A board of twelve applications: six applied, three in screening, two at interview and one offer. One of them, for a data analyst, closes in three days."
       className="relative px-4 pt-5 sm:px-6"
     >
       <Corners arm="size-8" className="inset-0 text-border-strong" />

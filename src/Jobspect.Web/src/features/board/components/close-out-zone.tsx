@@ -15,6 +15,11 @@ import { dropTargetClass, QUIET_IN_TARGET } from "./drop-target";
 
 const HEADING_ID = "board-close-out";
 
+export interface CloseOutZoneProps {
+  /** With no card on the board there is nothing to say about dropping one. */
+  idle: boolean;
+}
+
 /**
  * Where an application leaves the board.
  *
@@ -29,7 +34,7 @@ const HEADING_ID = "board-close-out";
  * columns, because it holds nothing. Absent under a finger, which cannot drag
  * anything into it and has the menu on the card.
  */
-export function CloseOutZone() {
+export function CloseOutZone({ idle }: CloseOutZoneProps) {
   const { source } = useDragOperation();
 
   const { ref, isDropTarget } = useDroppable({
@@ -63,9 +68,11 @@ export function CloseOutZone() {
         >
           Close out
         </h2>
-        <p className={cn("pt-2 pb-3 text-xs lg:pt-3", QUIET_IN_TARGET)}>
-          Drop a card here, or use its menu.
-        </p>
+        {!idle && (
+          <p className={cn("pt-2 pb-3 text-xs lg:pt-3", QUIET_IN_TARGET)}>
+            Drop a card here, or use its menu.
+          </p>
+        )}
       </div>
     </section>
   );

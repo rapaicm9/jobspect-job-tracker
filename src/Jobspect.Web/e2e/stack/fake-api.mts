@@ -735,6 +735,7 @@ function toSummary(application: ApplicationResponse): ApplicationSummaryResponse
     source: application.source,
     appliedDate: application.appliedDate,
     applicationDeadline: application.applicationDeadline,
+    offerDecisionDeadline: application.offerDecisionDeadline,
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
   };

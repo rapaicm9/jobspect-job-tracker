@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { AddApplicationButton } from "@/features/applications";
-import { BoardDrag, ClosedChip, isBoardEmpty, readBoard } from "@/features/board";
-import { dropUnknownScope } from "@/features/campaigns/server";
+import { BoardDrag, BoardIntro, ClosedChip, isBoardEmpty, readBoard } from "@/features/board";
+import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { todayInZone } from "@/lib/instants";
 import { getAccount, requireSession } from "@/server/dal";
 
@@ -22,12 +22,13 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
   const { campaignId } = query;
   const scope = typeof campaignId === "string" ? campaignId : null;
 
-  // Memoised by the shell layout, so this costs the page nothing. The zone is
+  // Memoised by the shell layout, so these cost the page nothing. The zone is
   // what decides which day "today" is, and therefore whether a deadline is near.
-  const account = await getAccount();
+  const [account, campaigns] = await Promise.all([getAccount(), listCampaigns()]);
   const board = await readBoard({
     campaignId: scope,
     today: todayInZone(account?.timeZoneId ?? null),
+    campaigns,
   });
 
   // The proxy stamps this on the request and Next reads it off the incoming CSP
@@ -44,8 +45,7 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Board</h1>
           <p className="text-sm text-muted-foreground">
-            Your four active stages, side by side. Drag a card, or use its menu, to move it on or
-            close it out.
+            <BoardIntro board={board} scoped={scope !== null} />
           </p>
         </div>
 

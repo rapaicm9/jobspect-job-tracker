@@ -2575,6 +2575,7 @@ components:
         - source
         - appliedDate
         - applicationDeadline
+        - offerDecisionDeadline
         - createdAt
         - updatedAt
       type: object
@@ -2618,6 +2619,11 @@ components:
           type: string
           format: date
         applicationDeadline:
+          type:
+            - 'null'
+            - string
+          format: date
+        offerDecisionDeadline:
           type:
             - 'null'
             - string

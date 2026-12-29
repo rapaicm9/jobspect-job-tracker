@@ -4,7 +4,7 @@
 
 import { useEffect, useRef } from "react";
 
-import type { BoardColumn as Column } from "../board";
+import { hasNothingActive, type BoardColumn as Column } from "../board";
 
 import { BoardColumn } from "./board-column";
 import type { CardMenuHandle } from "./card-menu";
@@ -63,7 +63,7 @@ export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
           <BoardColumn key={column.stage} column={column} campaignId={campaignId} menu={menu} />
         ))}
 
-        <CloseOutZone />
+        <CloseOutZone idle={hasNothingActive(columns)} />
       </div>
     </div>
   );

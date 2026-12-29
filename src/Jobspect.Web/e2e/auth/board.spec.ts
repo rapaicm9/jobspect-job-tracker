@@ -16,6 +16,7 @@ import {
   openTransitionMenu,
   registerThroughTheForm,
   seedApplications,
+  seedCampaign,
 } from "./support";
 
 // Four columns from four filtered reads, honest answers at the three edges a
@@ -113,23 +114,21 @@ test.describe("the board", () => {
     await expect(column(page, "Offer")).toContainText("Got an offer");
   });
 
-  test("carries role, company and the applied date on a card", async ({ page }) => {
+  test("carries role, company and how long ago on a card", async ({ page }) => {
+    const applied = inDays(-41);
     await signInWith(page, [
-      {
-        stage: "Interview",
-        role: "Frontend Engineer",
-        companyName: "Acme",
-        appliedDate: "2026-08-01",
-      },
+      { stage: "Interview", role: "Frontend Engineer", companyName: "Acme", appliedDate: applied },
     ]);
 
     const card = column(page, "Interview").getByRole("listitem");
 
     await expect(card).toContainText("Frontend Engineer");
     await expect(card).toContainText("Acme");
-    // Formatted for a reader, and the machine-readable value kept beside it.
-    await expect(card).toContainText("1 Aug 2026");
-    await expect(card.locator("time").first()).toHaveAttribute("datetime", "2026-08-01");
+    // An age for a reader, and the machine-readable value kept beside it.
+    await expect(card).toContainText("Applied 41 days ago");
+    await expect(card.locator("time").first()).toHaveAttribute("datetime", applied);
+    // On the link, which covers the card and so is what the pointer is ever over.
+    await expect(card.getByRole("link")).toHaveAttribute("title", /^Applied \d+ \w+ \d{4}$/);
   });
 
   test("links a card to the application it names", async ({ page }) => {
@@ -146,6 +145,7 @@ test.describe("the board", () => {
 
     await expect(column(page, "Screening")).toContainText("3");
     await expect(column(page, "Screening").getByRole("listitem")).toHaveCount(3);
+    await expect(column(page, "Screening")).toContainText("3 applications");
   });
 
   test("says one line for a stage with nothing in it", async ({ page }) => {
@@ -154,6 +154,7 @@ test.describe("the board", () => {
     await signInWith(page, [{ stage: "Applied", role: "One" }]);
 
     await expect(column(page, "Offer")).toContainText("Nothing in this stage.");
+    await expect(column(page, "Applied")).toContainText(/1 application(?!s)/);
   });
 
   test("offers the empty account somewhere to start", async ({ page }) => {
@@ -161,6 +162,7 @@ test.describe("the board", () => {
 
     await expect(page.getByText("No applications yet")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Applied", level: 2 })).toBeHidden();
+    await expect(page.getByText("Drag a card")).toBeHidden();
   });
 
   test("does not call an account with everything closed empty", async ({ page }) => {
@@ -170,6 +172,12 @@ test.describe("the board", () => {
 
     await expect(page.getByText("No applications yet")).toBeHidden();
     await expect(page.getByRole("heading", { name: "Applied", level: 2 })).toBeVisible();
+    // Nor told to drag a card, when there is not one.
+    await expect(page.getByRole("main")).toContainText(
+      "Nothing active right now. 1 closed application is in the list.",
+    );
+    await expect(page.getByText("Drag a card")).toBeHidden();
+    await expect(closeOutZone(page)).not.toContainText("Drop a card");
   });
 
   test("paints in five reads", async ({ page }) => {
@@ -186,38 +194,121 @@ test.describe("the board", () => {
   });
 });
 
-test.describe("the deadline chip", () => {
-  test("appears over the window the account is already being reminded about", async ({ page }) => {
+test.describe("what a card says for its stage", () => {
+  test("presses a posting that is about to close", async ({ page }) => {
     await signInWith(page, [
-      { stage: "Applied", role: "Due today", applicationDeadline: inDays(0) },
-      { stage: "Applied", role: "Due tomorrow", applicationDeadline: inDays(1) },
-      { stage: "Applied", role: "Due in three", applicationDeadline: inDays(3) },
+      { stage: "Applied", role: "First", applicationDeadline: inDays(0) },
+      { stage: "Applied", role: "Second", applicationDeadline: inDays(1) },
+      { stage: "Applied", role: "Third", applicationDeadline: inDays(3) },
     ]);
 
-    const applied = column(page, "Applied");
-
-    await expect(applied).toContainText("Due today");
-    await expect(applied).toContainText("Due tomorrow");
-    await expect(applied).toContainText("Due in 3 days");
+    await expect(boardCard(page, "First")).toContainText("Closes today");
+    await expect(boardCard(page, "Second")).toContainText("Closes tomorrow");
+    await expect(boardCard(page, "Third")).toContainText("Closes in 3 days");
   });
 
-  test("says nothing about a deadline that is not near yet", async ({ page }) => {
+  test("says nothing about a closing date that is not near yet", async ({ page }) => {
     // A chip on every card is a chip that means nothing.
     await signInWith(page, [
       { stage: "Applied", role: "Far off", applicationDeadline: inDays(30) },
-      { stage: "Applied", role: "No deadline" },
+      { stage: "Applied", role: "Undated" },
     ]);
 
-    await expect(column(page, "Applied")).toContainText("Far off");
-    await expect(column(page, "Applied")).not.toContainText("Due in");
+    await expect(boardCard(page, "Far off")).toBeVisible();
+    await expect(column(page, "Applied")).not.toContainText("Closes");
   });
 
-  test("keeps saying so once the day has passed", async ({ page }) => {
+  test("calls nothing overdue, and drops the date once somebody has answered", async ({ page }) => {
+    // Everything here was sent before its posting closed.
     await signInWith(page, [
-      { stage: "Applied", role: "Missed it", applicationDeadline: inDays(-2) },
+      { stage: "Applied", role: "Waiting", applicationDeadline: inDays(-2) },
+      { stage: "Screening", role: "Answered", applicationDeadline: inDays(-2) },
+      { stage: "Interview", role: "Interviewing", applicationDeadline: inDays(1) },
     ]);
 
-    await expect(column(page, "Applied")).toContainText("Overdue");
+    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+ \w+/);
+    await expect(boardCard(page, "Answered")).not.toContainText("Closed");
+    await expect(boardCard(page, "Interviewing")).not.toContainText("Closes");
+    await expect(page.getByRole("main")).not.toContainText("Overdue");
+  });
+
+  test("says what an offer pays and when to answer it", async ({ page }) => {
+    const pay = { amount: 65000, currency: "GBP" };
+    await signInWith(page, [
+      {
+        stage: "Offer",
+        role: "Offered",
+        compensation: pay,
+        offerDecisionDeadline: inDays(1),
+        applicationDeadline: inDays(-20),
+      },
+      // Kept by the API after the offer has been left, and about nothing by then.
+      {
+        stage: "Interview",
+        role: "Stepped back",
+        compensation: pay,
+        offerDecisionDeadline: inDays(1),
+      },
+    ]);
+
+    await expect(boardCard(page, "Offered")).toContainText("£65,000");
+    await expect(boardCard(page, "Offered")).toContainText("Decide by tomorrow");
+    await expect(boardCard(page, "Offered")).not.toContainText("Closed");
+    await expect(boardCard(page, "Stepped back")).not.toContainText("£65,000");
+    await expect(boardCard(page, "Stepped back")).not.toContainText("Decide");
+  });
+
+  test("changes with the column, before the server has answered", async ({ page }) => {
+    await signInWith(page, [
+      {
+        stage: "Applied",
+        role: "Frontend Engineer",
+        applicationDeadline: inDays(1),
+        compensation: { amount: 65000, currency: "GBP" },
+      },
+    ]);
+    await expect(boardCard(page, "Frontend Engineer")).toContainText("Closes tomorrow");
+
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/board", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+
+    await dragCardTo(page, "Frontend Engineer", "Offer");
+
+    await expect(column(page, "Offer")).toContainText("£65,000");
+    await expect(column(page, "Offer")).not.toContainText("Closes tomorrow");
+    await expect(moveAnnouncement(page)).not.toContainText("moved to Offer");
+
+    answer();
+    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer moved to Offer");
+  });
+});
+
+test.describe("which campaign a card is in", () => {
+  test("is said only while the board is showing more than one", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const first = await seedCampaign(email, "Permanent roles");
+    const second = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [
+      { stage: "Applied", role: "One", campaignId: first },
+      { stage: "Interview", role: "Two", campaignId: second },
+      // Closed, so it puts nothing on the board to be told apart.
+      { stage: "Rejected", role: "Three", campaignId: second },
+    ]);
+
+    await page.goto("/board");
+    await expect(boardCard(page, "One")).toContainText("Permanent roles");
+    await expect(boardCard(page, "Two")).toContainText("Contracting");
+
+    await page.goto(`/board?campaignId=${second}`);
+    await expect(boardCard(page, "Two")).toBeVisible();
+    await expect(boardCard(page, "Two")).not.toContainText("Contracting");
   });
 });
 
@@ -924,6 +1015,9 @@ test.describe("a card's menu", () => {
     await expect(moveAnnouncement(page)).toContainText("closed out as Rejected");
     await expect(column(page, "Applied")).toContainText("Nothing in this stage.");
     await expect(page.getByRole("link", { name: "1 closed" })).toBeVisible();
+    // The last card there was, and still possible to take back.
+    await expect(page.getByRole("main")).toContainText("Nothing active right now.");
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     expect(await idempotencyKeys(email)).toHaveLength(1);
   });
 

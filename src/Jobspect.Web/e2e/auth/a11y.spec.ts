@@ -135,6 +135,32 @@ for (const theme of ["light", "dark"] as const) {
       await page.mouse.up();
     });
 
+    test("the board has none with a date on every card", async ({ page }) => {
+      // Near ones are the only text on a fill, and the sweep of every route has none:
+      // its dates are fixed, so whether one is near depends on the day it is run.
+      const inDays = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "Closing", applicationDeadline: inDays(1) },
+        { stage: "Applied", role: "Closed", applicationDeadline: inDays(-5) },
+        {
+          stage: "Offer",
+          role: "Deciding",
+          compensation: { amount: 65000, currency: "GBP" },
+          offerDecisionDeadline: inDays(2),
+        },
+        { stage: "Offer", role: "Weighing", offerDecisionDeadline: inDays(20) },
+        { stage: "Offer", role: "Missed", offerDecisionDeadline: inDays(-1) },
+      ]);
+      await page.goto("/board");
+      await expect(page.getByText("Closes tomorrow")).toBeVisible();
+
+      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+      expect(violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`)).toEqual([]);
+    });
+
     test("the board has none while it says what a move did", async ({ page }) => {
       const email = anEmail();
       await registerThroughTheForm(page, email);

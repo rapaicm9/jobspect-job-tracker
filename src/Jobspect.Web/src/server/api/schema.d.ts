@@ -589,6 +589,8 @@ export interface components {
             appliedDate: string;
             /** Format: date */
             applicationDeadline: null | string;
+            /** Format: date */
+            offerDecisionDeadline: null | string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
