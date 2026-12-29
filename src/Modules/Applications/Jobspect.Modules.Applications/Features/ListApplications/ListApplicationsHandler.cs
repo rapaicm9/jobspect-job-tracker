@@ -18,8 +18,8 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// unless asked otherwise - or one custom-field answer, which replaces it. Either
 /// way the id breaks ties: a UUIDv7, so time-ordered, and without it a page edge
 /// could repeat or skip an application among rows sharing a value. Narrowing by
-/// campaign, by stage and by a custom-field answer all compose with either
-/// ordering.
+/// campaign, by stage, by words in the role or company and by a custom-field answer
+/// all compose with either ordering.
 /// </para>
 /// <para>
 /// The custom-field parameters are Pro, and the check sits here rather than on the
@@ -39,6 +39,7 @@ internal sealed class ListApplicationsHandler(
     public async Task<Result<PagedResponse<ApplicationSummaryResponse>>> HandleAsync(
         UserId ownerId,
         IReadOnlyCollection<Guid> ids,
+        IReadOnlyCollection<string> terms,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         CustomFieldFilter? filter,
@@ -48,6 +49,7 @@ internal sealed class ListApplicationsHandler(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(terms);
         ArgumentNullException.ThrowIfNull(stages);
         ArgumentNullException.ThrowIfNull(builtInSort);
         ArgumentNullException.ThrowIfNull(page);
@@ -81,14 +83,14 @@ internal sealed class ListApplicationsHandler(
         if (sort is null)
         {
             return await ByColumnAsync(
-                ownerId, ids, campaignId, stages, probe, builtInSort, page, cancellationToken);
+                ownerId, ids, terms, campaignId, stages, probe, builtInSort, page, cancellationToken);
         }
 
         var plan = await sortResolver.ResolveAsync(ownerId, sort, cancellationToken);
         return plan.IsFailure
             ? plan.Error
             : await ByAnswerAsync(
-                ownerId, ids, campaignId, stages, probe, plan.Value, sort.Tag, page, cancellationToken);
+                ownerId, ids, terms, campaignId, stages, probe, plan.Value, sort.Tag, page, cancellationToken);
     }
 
     /// <summary>
@@ -104,6 +106,7 @@ internal sealed class ListApplicationsHandler(
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByColumnAsync(
         UserId ownerId,
         IReadOnlyCollection<Guid> ids,
+        IReadOnlyCollection<string> terms,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         string? probe,
@@ -111,7 +114,7 @@ internal sealed class ListApplicationsHandler(
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var query = Narrow(ownerId, ids, campaignId, stages, probe);
+        var query = Narrow(ownerId, ids, terms, campaignId, stages, probe);
 
         if (page.Position is { } position)
         {
@@ -210,6 +213,7 @@ internal sealed class ListApplicationsHandler(
     private IQueryable<Application> Narrow(
         UserId ownerId,
         IReadOnlyCollection<Guid> ids,
+        IReadOnlyCollection<string> terms,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         string? probe)
@@ -223,6 +227,17 @@ internal sealed class ListApplicationsHandler(
         if (ids.Count > 0)
         {
             query = query.Where(a => ids.Contains(a.Id));
+        }
+
+        // One predicate a word, so that each may be in either place. No index serves
+        // it: a substring has no place in a B-tree, and what is scanned is one owner's
+        // own applications.
+        foreach (var term in terms)
+        {
+            query = query.Where(a =>
+                a.Role.ToLower().Contains(term)
+                || dbContext.Companies.Any(c =>
+                    c.OwnerId == ownerId && c.Id == a.CompanyId && c.Name.ToLower().Contains(term)));
         }
 
         if (campaignId is { } id)
@@ -269,6 +284,7 @@ internal sealed class ListApplicationsHandler(
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByAnswerAsync(
         UserId ownerId,
         IReadOnlyCollection<Guid> ids,
+        IReadOnlyCollection<string> terms,
         Guid? campaignId,
         IReadOnlyCollection<Stage> stages,
         string? probe,
@@ -300,6 +316,18 @@ internal sealed class ListApplicationsHandler(
         {
             parameters.Add(new NpgsqlParameter("ids", ids.ToArray()));
             where.Append(" AND a.id = ANY(@ids)");
+        }
+
+        foreach (var (index, term) in terms.Index())
+        {
+            // strpos rather than LIKE, which would read a % or a _ in the term as a
+            // wildcard. EF escapes them on the other path.
+            parameters.Add(new NpgsqlParameter($"term{index}", term));
+            where.Append(
+                $" AND (strpos(lower(a.role), @term{index}) > 0"
+                + $" OR EXISTS (SELECT 1 FROM {ApplicationsDbContext.Schema}.companies AS c"
+                + " WHERE c.owner_id = @owner AND c.id = a.company_id"
+                + $" AND strpos(lower(c.name), @term{index}) > 0))");
         }
 
         if (campaignId is { } id)

@@ -460,6 +460,10 @@ paths:
             items:
               type: string
               format: uuid
+        - name: query
+          in: query
+          schema:
+            type: string
         - name: campaignId
           in: query
           schema:

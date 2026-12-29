@@ -1696,6 +1696,7 @@ export interface operations {
         parameters: {
             query?: {
                 ids?: string[];
+                query?: string;
                 campaignId?: string;
                 stage?: string[];
                 customFieldId?: string;
