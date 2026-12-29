@@ -5,8 +5,10 @@
 - **Amended:** 2026-08-20 — the closed chip counts approximately and does not move optimistically,
   the unrecognised-stage column turned out to be unreachable, the close-out zone is revealed by the
   gesture and sits in a reserved rail after Offer, the target model is traversed by target rather
-  than by distance and along one axis, and the board now moves cards in both directions. See
-  _Revision history_.
+  than by distance and along one axis, and the board now moves cards in both directions.
+- **Amended:** 2026-12-29 — the close-out area is always there, every card has a menu and the
+  keyboard drag it replaces is gone, the board says what a move did, and Tab stops at one card in
+  each column. See _Revision history_.
 
 ## Context
 
@@ -22,19 +24,24 @@ the domain.
 
 The board shows **four columns: Applied, Screening, Interview, Offer.**
 
-- Closing an application is a **different gesture** from advancing it: a "Close out" drop zone that
-  opens an outcome picker, or the transition menu on the card. A terminal move is not four more
-  columns. **The zone exists only while a card is in hand** — it appears when a drag starts and goes
-  with it — and **the picker offers only the outcomes the pipeline allows from that stage**, so
-  Accepted is on it from Offer and from nowhere else. The drop itself writes nothing: it asks the
-  question, and the picker is where it is answered.
-- **The zone is a narrow rail after Offer, in a track the board reserves permanently.** One target
-  at the end of the pipeline asserts no ordering among the outcomes — the picker is what chooses
-  between them — so the argument below rules out four terminal columns and not this. Reaching it
-  must not mean scrolling past a full column, which is what a strip beneath the board cost. The
-  track is held open whether or not a drag is running, and that is the load-bearing half: a track
-  that appeared with the gesture would resize the four columns at the moment a card is lifted,
-  moving every drop target after the drag library has measured it.
+- **Every card has a menu, and it holds everywhere the card can go**: the other active stages, and
+  the outcomes the pipeline allows from this one. It is the way to move a card with a keyboard or a
+  finger, and it needs no picker because it already names the outcome. **Dragging is a mouse's
+  shortcut for the same moves**, not a second set of them.
+- Closing an application is a **different gesture** from advancing it. Dropping a card on "Close out"
+  opens an outcome picker; a terminal move is not four more columns. **The picker offers only the
+  outcomes the pipeline allows from that stage**, so Accepted is on it from Offer and from nowhere
+  else. The drop itself writes nothing: it asks the question, and the picker is where it is answered.
+- **"Close out" is a narrow rail after Offer, always there and named level with the columns.** Most
+  applications go straight to an outcome, so the place they go is not something to be found out by
+  picking one up. One target at the end of the pipeline asserts no ordering among the outcomes — the
+  picker is what chooses between them — so the argument below rules out four terminal columns and not
+  this. It has a track of its own in the layout: one that appeared with the gesture would resize the
+  four columns at the moment a card is lifted, moving every drop target after the drag library has
+  measured it. On a touch screen, where nothing can be dropped on it, it is absent.
+- **The board says what a move did, on the screen rather than on the board, and offers to take it
+  back.** A column is longer than the screen, so a card often lands out of sight. Taking a move back
+  is a move of its own under its own key, not a rollback.
 - **Closed applications live in the Applications list**, behind an outcome filter. The board header
   carries a chip counting them, linking to that filtered list. **The count is an approximation and
   says so**: `GET /api/v1/applications` returns no totals (backend ADR 0008 settles paging as
@@ -68,14 +75,19 @@ Three arguments fix this, in order of weight:
 - The board route renders four columns; the drag-and-drop target model has four ordered targets
   plus one close-out zone, and the zone's drop handler opens a picker rather than committing a
   transition.
-- **That model is traversed by target, not by distance, along one axis.** Arrow keys move a lifted
-  card to the next legal target rather than nudging it a fixed number of pixels, which is what the
-  drag library provides. Five targets make the number of presses small and the set of destinations
-  exact; a pixel offset would make crossing the board a matter of dozens of presses and would have
-  to guess at a layout that is a flex row on small screens and a grid on large ones. With the
-  close-out rail beside Offer the five sit in a single row, so left and right traverse the whole
-  board and up and down reach nothing — inert rather than unimplemented, since there is nothing
-  above or below a lifted card to reach.
+- **There is no keyboard drag, and nothing to announce about one.** The menu is reached with one key,
+  read out as the menu it is, and works at any width without the board having to scroll a target into
+  view. The two menus — on a card and on the application's own page — share their items, so the same
+  choice reads the same in both.
+- **Tab stops at one card in each column, and the arrow keys reach the rest**: up and down a column,
+  across to the card the next one was left on. The card's menu is the next stop after it, rather than
+  a key to be known about, since on a keyboard it is the only way to move a card. The arrows work
+  from the card and not from the menu button, where they open the menu.
+- **A card is a link from edge to edge**, with the menu on top of it. A press that moves is a drag and
+  one that does not is a click, however long it is held. The cost is that text on a card cannot be
+  selected.
+- **Undoing a close-out does not bring back its reminders**, because reopening does not (backend ADR
+  0006), and the message says so.
 - **The closed chip is not corrected optimistically.** A close-out takes the card out of its column
   immediately and leaves the chip reporting its old number until the write's own re-render lands.
   Covering that window would mean putting the chip inside the optimistic subtree, which is a change
@@ -175,3 +187,22 @@ Three arguments fix this, in order of weight:
   described a board that walked a combined list, which is not the board that was built. What
   replaces it is the limitation stated plainly under _Consequences_: a stage this client never asks
   for is invisible here, and the list is where it surfaces.
+- **2026-12-29 — the close-out area is always there.** It was revealed by the gesture on the grounds
+  that closing happens once per application and is therefore rare. Once per application is every
+  application, and most of them go nowhere else first: it is the commonest move there is, and nothing
+  on the board at rest said it could be made. The heading is permanent and quieter than a column's;
+  only the outline still waits for a card to be lifted.
+- **2026-12-29 — a menu on the card, in place of the grip and the keyboard drag.** This record named
+  a transition menu on the card from the start and it had not been built, which left dragging as the
+  only way to move one. On a phone that meant holding a card against the edge of the screen until the
+  board scrolled round. The keyboard drag worked, by overriding how the library measures and picks its
+  targets, and took more key presses than a menu to reach the same places. The paragraph on traversal
+  by target went with it, along with the entry above that explains why it was needed, which is left as
+  it was written.
+- **2026-12-29 — the board says what a move did.** The only sign of a successful move had been the card
+  itself, and of a refused one a banner above the columns. Both are off the screen from low in a long
+  column, so neither was seen.
+- **2026-12-29 — one stop in each column.** Every card was two stops, so the first offer was sixty
+  presses of Tab from the top of an ordinary board and two hundred on a full one. One stop a column
+  with the menu behind an arrow key was the tighter form of this, and would have hidden the one
+  control a keyboard cannot do without.

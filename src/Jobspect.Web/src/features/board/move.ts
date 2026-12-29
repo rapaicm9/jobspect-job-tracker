@@ -30,28 +30,54 @@ export type MoveOutcome =
 /**
  * What a move that worked is announced as.
  *
- * Nothing on screen changes to say a drag succeeded - the card is simply in the
- * other column, which the eye reads and a screen reader does not. So the success
- * has a sentence of its own, where a refusal borrows the visible alert.
+ * Said on screen as well as to a screen reader. The card is in another column by
+ * now, and in a long one that is often somewhere nobody is looking.
  *
  * Closing out is worded differently on purpose: the card has left the board
  * rather than moved along it, and "moved to Rejected" would send someone looking
- * for a column that is not there.
+ * for a column that is not there. Accepting is worded differently again, because
+ * getting the job is not a thing being cleared away.
  */
 export function successFor(subject: string, to: Stage): string {
+  if (to === "Accepted") return `You accepted ${subject}.`;
+
   return isTerminalStage(to) ? `${subject} closed out as ${to}.` : `${subject} moved to ${to}.`;
+}
+
+/**
+ * What taking a move back is announced as.
+ *
+ * Closing an application drops the reminders it had, and reopening does not bring
+ * them back - they return when one of its dates is next saved. Said here because
+ * "undo" promises that nothing was lost, and that would be.
+ */
+export function undoneFor(subject: string, from: Stage, to: Stage): string {
+  const back = `${subject} is back in ${to}.`;
+
+  return isTerminalStage(from)
+    ? `${back} Its reminders stay off until you change one of its dates.`
+    : back;
+}
+
+/** Whether asking again could end differently, which is when a button to is worth having. */
+export function isWorthRetrying(result: MoveOutcome): boolean {
+  return result.kind === "unavailable" || result.kind === "in-flight" || result.kind === "failed";
 }
 
 /**
  * What to put in front of the user, or null when there is nothing to say.
  *
- * A function rather than a switch inside the component because two gestures now
+ * Every sentence starts with the application and what became of it. By the time it
+ * is read the card is back where it was, which may be off the screen, so "that
+ * move" would be asking somebody to remember which.
+ *
+ * A function rather than a switch inside the component because two gestures
  * answer with this union - dragging a card to a column and closing one out - and
- * the same five sentences written twice is the copy that drifts. It is also the
- * only way this is testable: the component's version needed a rendered board and
- * a drag to reach a single message.
+ * the same five sentences written twice is the copy that drifts.
  */
-export function problemFor(result: MoveOutcome): string | null {
+export function problemFor(result: MoveOutcome, subject: string, to: Stage): string | null {
+  const stayed = `${subject} was not ${isTerminalStage(to) ? "closed out" : "moved"}.`;
+
   switch (result.kind) {
     case "moved":
       return null;
@@ -60,22 +86,23 @@ export function problemFor(result: MoveOutcome): string | null {
       // The server's own sentence, which names both stages. It happens when this
       // tab's board is stale - another tab moved the card, and nothing
       // invalidates a Router Cache across tabs.
-      return result.detail;
+      return `${stayed} ${result.detail}`;
 
     case "unavailable":
-      return "The pipeline could not be reached just now. Try again in a moment.";
+      return `${stayed} Jobspect could not save the change just now.`;
 
     case "in-flight":
-      return "This move is still being applied. Give it a moment.";
+      // Not "was not moved", which nobody knows yet.
+      return `The change to ${subject} is still being saved. Give it a moment.`;
 
     case "rate-limited":
       // The one refusal where "try again" is the wrong advice, so it says how
       // long instead whenever the API named a figure.
       return result.retryAfterSeconds === null
-        ? "Too many requests just now. Wait a moment before moving anything else."
-        : `Too many requests just now. Try again in ${String(result.retryAfterSeconds)} seconds.`;
+        ? `${stayed} Too many changes at once. Wait a moment before moving anything else.`
+        : `${stayed} Too many changes at once. Try again in ${String(result.retryAfterSeconds)} seconds.`;
 
     case "failed":
-      return "That move did not go through. Try again.";
+      return `${stayed} Something went wrong while saving it.`;
   }
 }

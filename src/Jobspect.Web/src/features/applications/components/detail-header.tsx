@@ -7,10 +7,19 @@ import { StageChip } from "@/ui/stage-chip";
 
 import type { ApplicationDetail } from "../application-detail";
 
+/** The screens an application is opened from that it can lead back to. */
+export type OpenedFrom = "board" | "list";
+
+const WAY_BACK: Record<OpenedFrom, { href: string; label: string }> = {
+  board: { href: "/board", label: "Board" },
+  list: { href: "/applications", label: "All applications" },
+};
+
 export interface DetailHeaderProps {
   application: ApplicationDetail;
   /** The raw scope off the URL, so the way back lands on the list it came from. */
   campaignId: string | null;
+  from: OpenedFrom;
   /**
    * The transition menu, once there is one. Present as a slot rather than added
    * later so the header's layout is settled by the commit that builds it.
@@ -18,17 +27,18 @@ export interface DetailHeaderProps {
   actions?: React.ReactNode;
 }
 
-export function DetailHeader({ application, campaignId, actions }: DetailHeaderProps) {
+export function DetailHeader({ application, campaignId, from, actions }: DetailHeaderProps) {
+  const back = WAY_BACK[from];
   const deadline = formatDate(application.applicationDeadline);
 
   return (
     <div className="flex flex-col gap-4">
       <Link
-        href={withCampaignScope("/applications", campaignId)}
+        href={withCampaignScope(back.href, campaignId)}
         className="inline-flex min-h-(--target-min) w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
-        All applications
+        {back.label}
       </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-4">

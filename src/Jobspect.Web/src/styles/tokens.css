@@ -302,6 +302,17 @@
   animation: none;
 }
 
+/* What stays in front of the cards is named too, because anything that is not is
+   painted behind them while they move. That is the only reason, so none of it
+   animates: the old picture of it goes and the new one stands where it was. */
+::view-transition-group(.pinned),
+::view-transition-new(.pinned) {
+  animation: none;
+}
+::view-transition-old(.pinned) {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- layer 3 */
 
 /* Component overrides live here — the few that survive review, each with the

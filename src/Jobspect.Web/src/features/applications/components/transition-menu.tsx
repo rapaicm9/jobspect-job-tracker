@@ -13,19 +13,11 @@ import { ChevronDown } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 
 import { keyForIntent, type Intent } from "@/lib/idempotency";
-import type { Stage } from "@/lib/enums";
+import { isTerminalStage, type Stage, type UnknownStage } from "@/lib/enums";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
-import { StageChip } from "@/ui/stage-chip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
+import { MoveMenuItems } from "@/ui/move-menu";
 
 import { advanceApplication } from "../actions/advance-application";
 import { closeApplication } from "../actions/close-application";
@@ -34,12 +26,13 @@ import type { TransitionResult } from "../request-transition";
 
 export interface TransitionMenuProps {
   applicationId: string;
+  stage: Stage | UnknownStage;
   /** Computed on the server, where the stage lists live. */
   advanceTo: Stage[];
   closeAs: Stage[];
 }
 
-export function TransitionMenu({ applicationId, advanceTo, closeAs }: TransitionMenuProps) {
+export function TransitionMenu({ applicationId, stage, advanceTo, closeAs }: TransitionMenuProps) {
   const queryClient = useQueryClient();
   const queryKey = activityQueryKey(applicationId);
 
@@ -132,47 +125,15 @@ export function TransitionMenu({ applicationId, advanceTo, closeAs }: Transition
           }
         />
 
-        <DropdownMenuContent align="end">
-          {advanceTo.length > 0 && (
-            <DropdownMenuGroup>
-              {/* Direction-neutral on purpose. This group holds every active
-                  stage the pipeline allows, which is an advance, a step back or
-                  a reopen depending on where the application is - so a heading
-                  naming any one of them would be wrong above the other two. */}
-              <DropdownMenuLabel>Move to</DropdownMenuLabel>
-              {advanceTo.map((stage) => (
-                <DropdownMenuItem
-                  key={stage}
-                  onClick={() => {
-                    move(stage, false);
-                  }}
-                >
-                  <StageChip stage={stage} />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          )}
-
-          {/* Closing is a different kind of move, which is the distinction the
-              board's close-out drop zone makes visible with a separate gesture.
-              Here it is a group of its own. */}
-          {advanceTo.length > 0 && closeAs.length > 0 && <DropdownMenuSeparator />}
-
-          {closeAs.length > 0 && (
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Close out</DropdownMenuLabel>
-              {closeAs.map((stage) => (
-                <DropdownMenuItem
-                  key={stage}
-                  onClick={() => {
-                    move(stage, true);
-                  }}
-                >
-                  <StageChip stage={stage} />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          )}
+        <DropdownMenuContent align="end" className="w-auto">
+          <MoveMenuItems
+            from={stage}
+            advanceTo={advanceTo}
+            closeAs={closeAs}
+            onMove={(to) => {
+              move(to, isTerminalStage(to));
+            }}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -18,7 +18,7 @@ import {
 
 const SORT_LABEL: Record<SortKey, string> = {
   appliedDate: "Applied",
-  applicationDeadline: "Deadline",
+  applicationDeadline: "Closes",
 };
 
 const DIRECTION_LABEL: Record<SortDirection, string> = {

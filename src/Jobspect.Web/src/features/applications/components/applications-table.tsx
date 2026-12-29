@@ -54,7 +54,7 @@ export function ApplicationsTable({ rows, preferences, onDeleted }: Applications
             <TableHead scope="col">Company</TableHead>
             <TableHead scope="col">Stage</TableHead>
             <TableHead scope="col">Applied</TableHead>
-            <TableHead scope="col">Deadline</TableHead>
+            <TableHead scope="col">Closes</TableHead>
             <TableHead scope="col">Source</TableHead>
             <TableHead scope="col">Compensation</TableHead>
             {showWorkMode && <TableHead scope="col">Work mode</TableHead>}

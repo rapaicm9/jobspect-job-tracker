@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Jobspect.Modules.Applications.Features.ListApplications;
 
 /// <summary>
-/// <c>GET /applications?ids=&amp;campaignId=&amp;stage=&amp;customFieldId=&amp;customFieldValue=&amp;sortBy=</c>
+/// <c>GET /applications?ids=&amp;query=&amp;campaignId=&amp;stage=&amp;customFieldId=&amp;customFieldValue=&amp;sortBy=</c>
 /// - one page of the caller's own applications as list rows, newest applied first
 /// unless another order is asked for, optionally narrowed to one campaign, to a set
 /// of pipeline stages, and to those answering one of the account's custom fields
@@ -29,6 +29,10 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// may be deleted between the two reads, and the rest are still an answer.
 /// </para>
 /// <para>
+/// <c>query</c> finds applications by what they are called: every word of it has to
+/// be somewhere in the role or in the company's name, in any order and either case.
+/// </para>
+/// <para>
 /// <c>stage</c> repeats to mean "any of these", which is what makes "everything
 /// still alive" one request rather than four. <c>sortBy</c> and
 /// <c>sortCustomFieldId</c> are alternatives - a list has one order - and a
@@ -44,6 +48,7 @@ internal static class ListApplicationsEndpoint
 
     private static async Task<Results<Ok<PagedResponse<ApplicationSummaryResponse>>, ProblemHttpResult>> HandleAsync(
         Guid[]? ids,
+        string? query,
         Guid? campaignId,
         string[]? stage,
         Guid? customFieldId,
@@ -63,7 +68,7 @@ internal static class ListApplicationsEndpoint
         }
 
         if (ValidateQuery(
-                ids, stage, customFieldId, customFieldValue, sortBy, sortCustomFieldId, sortDirection)
+                ids, query, stage, customFieldId, customFieldValue, sortBy, sortCustomFieldId, sortDirection)
             is { } queryErrors)
         {
             return Problems.Validation(queryErrors);
@@ -86,6 +91,7 @@ internal static class ListApplicationsEndpoint
         var result = await handler.HandleAsync(
             ownerId,
             ids is null ? [] : [.. ids.Distinct()],
+            SearchTerms.From(query),
             campaignId,
             Stages(stage),
             filter,
@@ -116,6 +122,7 @@ internal static class ListApplicationsEndpoint
 
     private static Dictionary<string, string[]>? ValidateQuery(
         Guid[]? ids,
+        string? query,
         string[]? stage,
         Guid? customFieldId,
         string? customFieldValue,
@@ -130,6 +137,17 @@ internal static class ListApplicationsEndpoint
         if (ids?.Length > PagingParameters.MaxLimit)
         {
             errors.Add("ids", $"No more than {PagingParameters.MaxLimit} ids may be asked for at once.");
+        }
+
+        // Blank is refused for the reason half a filter is: a client that asked for a
+        // match and got the whole list has no way to tell.
+        if (query is not null && string.IsNullOrWhiteSpace(query))
+        {
+            errors.Add("query", "A query needs something to look for.");
+        }
+        else if (query?.Length > SearchTerms.MaxLength)
+        {
+            errors.Add("query", $"A query can be at most {SearchTerms.MaxLength} characters.");
         }
 
         ValidateFilter(customFieldId, customFieldValue, errors);

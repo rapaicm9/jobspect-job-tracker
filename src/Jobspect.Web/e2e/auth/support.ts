@@ -179,7 +179,7 @@ export async function openPalette(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: /⌘K|Ctrl K/ })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
 
-  await expect(page.getByPlaceholder("Go to a screen or switch campaign")).toBeVisible();
+  await expect(page.getByPlaceholder("Find an application, screen or campaign")).toBeVisible();
 }
 
 /**
@@ -204,40 +204,68 @@ export async function openTransitionMenu(page: Page) {
   return menu;
 }
 
-/**
- * The board's close-out zone, which only exists while a card is in hand.
- *
- * Matched on the half of the label that is unique: the picker it opens is titled
- * "Close out {role}", so the first two words are not enough to tell them apart.
- */
+/** The board's close-out area. */
 export function closeOutZone(page: Page): Locator {
-  return page.getByText("drop here");
+  return page.getByRole("region", { name: "Close out" });
+}
+
+/** A card on the board, by the role it names. */
+export function boardCard(page: Page, role: string): Locator {
+  return page.getByRole("listitem").filter({ has: page.getByRole("link", { name: role }) });
 }
 
 /**
- * Presses a card's grip and starts the drag, leaving the pointer just off it.
+ * Waits for the last drop to finish.
+ *
+ * A card takes a quarter of a second to settle. Until it has, it is not where it
+ * will be, a press starts nothing, and it still answers to `[data-dnd-dragging]`.
+ */
+export async function dropSettled(page: Page): Promise<void> {
+  await expect(page.locator("[data-dnd-dragging], [data-dnd-dropping]")).toHaveCount(0);
+}
+
+/**
+ * Presses a card and starts the drag, leaving the pointer just off where it began.
  *
  * Real pointer events rather than Playwright's `dragTo`, which dispatches the
  * HTML5 drag-and-drop events that dnd-kit's PointerSensor does not listen for -
  * that call succeeds and moves nothing, which is the worst shape a test failure
  * can take.
  *
- * Split out from the drag because the close-out zone does not exist until the
- * drag is live: a spec has to lift the card before it can find its target. No
- * pause after the press either - the sensor's default constraints return none at
- * all for a mouse whose press landed on the drag handle, so one small move is
- * enough to make the drag live.
+ * Low on the card's left, which is the link's area rather than its text, and well
+ * clear of the menu. Far enough to be a drag rather than a click.
  */
 export async function liftCard(page: Page, role: string): Promise<void> {
-  const handle = page.getByRole("button", { name: `Move ${role}` });
-  await handle.scrollIntoViewIfNeeded();
+  await dropSettled(page);
 
-  const from = await handle.boundingBox();
-  expect(from, "the card's drag handle is on screen").not.toBeNull();
+  const card = boardCard(page, role);
+  await card.scrollIntoViewIfNeeded();
 
-  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  const from = await card.boundingBox();
+  expect(from, "the card is on screen").not.toBeNull();
+
+  const at = { x: from!.x + 40, y: from!.y + from!.height - 12 };
+  await page.mouse.move(at.x, at.y);
   await page.mouse.down();
-  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2 + 4);
+  await page.mouse.move(at.x + 4, at.y + 8, { steps: 4 });
+  await expect(page.locator("[data-dnd-dragging]")).toHaveCount(1);
+}
+
+/**
+ * Opens the menu on a card.
+ *
+ * Retried for the reason `openTransitionMenu` is: a click that lands before the
+ * board has hydrated is simply lost.
+ */
+export async function openCardMenu(page: Page, role: string): Promise<Locator> {
+  const menu = page.getByRole("menu");
+
+  await expect(async () => {
+    await page.getByRole("button", { name: `Move ${role}` }).click();
+    await expect(menu).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+
+  return menu;
 }
 
 /**
@@ -259,18 +287,13 @@ export async function dropOnTarget(target: Locator, name: string): Promise<void>
   await page.mouse.up();
 }
 
-/** Drags a card by its grip and drops it on a column. */
+/** Drags a card and drops it on a column. */
 export async function dragCardTo(page: Page, role: string, stage: string): Promise<void> {
   await liftCard(page, role);
   await dropOnTarget(page.getByRole("region", { name: stage }), `the ${stage} column`);
 }
 
-/**
- * Drags a card onto the close-out zone and waits for the picker it opens.
- *
- * The zone is looked up after the lift rather than before it, which is the whole
- * shape of this helper: it is not on the board at rest.
- */
+/** Drags a card onto the close-out area and waits for the picker it opens. */
 export async function dragCardToCloseOut(page: Page, role: string): Promise<Locator> {
   await liftCard(page, role);
 
@@ -284,61 +307,9 @@ export async function dragCardToCloseOut(page: Page, role: string): Promise<Loca
   return picker;
 }
 
-/**
- * What dnd-kit is saying about the drag.
- *
- * Read by the element id the Accessibility plugin is configured with, because the
- * board has a second `role="status"` of its own for what a move did and a query
- * by role matches both.
- */
-export function dragAnnouncement(page: Page): Locator {
-  return page.locator("#dnd-kit-announcement-board");
-}
-
 /** What the board says the last move actually did. */
 export function moveAnnouncement(page: Page): Locator {
   return page.locator("#board-outcome");
-}
-
-/**
- * Picks a card up with the keyboard, the way the instructions say to.
- *
- * The grip is focused directly rather than tabbed to: how many stops away it is
- * depends on how many cards sit above it, which is a fact about the fixture
- * rather than about the keyboard path.
- *
- * Retried for the reason `openTransitionMenu` is - the sensor binds its keydown
- * listener when the component hydrates, and a press that lands before that is
- * simply lost. It shows up as a card that never lifted, and it shows up more on
- * the specs with large fixtures, because those take longer to hydrate.
- *
- * The retry checks `aria-pressed` before pressing rather than pressing blindly:
- * space both lifts and drops, so a second press on a drag that did start would
- * put the card down again.
- */
-export async function liftCardWithKeyboard(page: Page, role: string): Promise<void> {
-  const handle = page.getByRole("button", { name: `Move ${role}` });
-
-  // dnd-kit builds its live region and stamps the grip's drag state in one
-  // scheduled batch, and a lift dispatched before that batch has run is never
-  // announced at all: the listener finds no text node to write into and gives up,
-  // and dragstart happens once. Both of these wait for that batch - the region to
-  // exist, and the attribute to have been written even once.
-  await expect(dragAnnouncement(page)).toBeAttached();
-  await expect(handle).toHaveAttribute("aria-pressed", "false");
-
-  await expect(async () => {
-    if ((await handle.getAttribute("aria-pressed")) !== "true") {
-      await handle.focus();
-      await page.keyboard.press("Space");
-    }
-
-    await expect(handle).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-
-  // The lift has to have been announced before a direction key means anything,
-  // and the close-out zone only mounts on the render that follows.
-  await expect(dragAnnouncement(page)).toContainText("Picked up");
 }
 
 /**

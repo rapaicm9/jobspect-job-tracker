@@ -5,14 +5,19 @@ namespace Jobspect.Modules.Applications.Features;
 /// <summary>
 /// An application as a list row - what a board or table shows at a glance, not the
 /// full record. Narrower than <see cref="ApplicationResponse"/> on purpose: no
-/// posting url, no offer-decision deadline, no document labels and no custom-field
-/// answers, all of which belong to the one application a reader has opened.
+/// posting url, no document labels and no custom-field answers, all of which
+/// belong to the one application a reader has opened.
 /// <para>
 /// What it does carry is every column a table shows, because the alternative is a
 /// screen that reads the detail of each row it renders. <see cref="CompanyName"/>
 /// is the reason this matters more than convenience: company search is a
 /// type-ahead with a minimum term and a result cap, so a client holding an id has
 /// no way to turn it into a name.
+/// </para>
+/// <para>
+/// <see cref="OfferDecisionDeadline"/> is here for the board. An offer waiting for
+/// an answer is the one row where missing a date costs the job, and it is sent
+/// whatever the stage because an application keeps it after leaving Offer.
 /// </para>
 /// </summary>
 internal sealed record ApplicationSummaryResponse(
@@ -28,6 +33,7 @@ internal sealed record ApplicationSummaryResponse(
     string? Source,
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
+    DateOnly? OfferDecisionDeadline,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
@@ -52,6 +58,7 @@ internal static class ApplicationSummaryMapping
         application.Source,
         application.AppliedDate,
         application.ApplicationDeadline,
+        application.OfferDecisionDeadline,
         application.CreatedAt,
         application.UpdatedAt);
 }

@@ -3,19 +3,23 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   anEmail,
   applicationRequestCount,
+  boardCard,
   closeOutZone,
-  dragAnnouncement,
   dragCardTo,
   dragCardToCloseOut,
+  dropOnTarget,
+  dropSettled,
   failCalls,
   failStageReads,
   idempotencyKeys,
   liftCard,
-  liftCardWithKeyboard,
   moveAnnouncement,
+  openCardMenu,
   openTransitionMenu,
   registerThroughTheForm,
   seedApplications,
+  seedCampaign,
+  setOutage,
 } from "./support";
 
 // Four columns from four filtered reads, honest answers at the three edges a
@@ -113,23 +117,21 @@ test.describe("the board", () => {
     await expect(column(page, "Offer")).toContainText("Got an offer");
   });
 
-  test("carries role, company and the applied date on a card", async ({ page }) => {
+  test("carries role, company and how long ago on a card", async ({ page }) => {
+    const applied = inDays(-41);
     await signInWith(page, [
-      {
-        stage: "Interview",
-        role: "Frontend Engineer",
-        companyName: "Acme",
-        appliedDate: "2026-08-01",
-      },
+      { stage: "Interview", role: "Frontend Engineer", companyName: "Acme", appliedDate: applied },
     ]);
 
     const card = column(page, "Interview").getByRole("listitem");
 
     await expect(card).toContainText("Frontend Engineer");
     await expect(card).toContainText("Acme");
-    // Formatted for a reader, and the machine-readable value kept beside it.
-    await expect(card).toContainText("1 Aug 2026");
-    await expect(card.locator("time").first()).toHaveAttribute("datetime", "2026-08-01");
+    // An age for a reader, and the machine-readable value kept beside it.
+    await expect(card).toContainText("Applied 41 days ago");
+    await expect(card.locator("time").first()).toHaveAttribute("datetime", applied);
+    // On the link, which covers the card and so is what the pointer is ever over.
+    await expect(card.getByRole("link")).toHaveAttribute("title", /^Applied \d+ \w+ \d{4}$/);
   });
 
   test("links a card to the application it names", async ({ page }) => {
@@ -138,7 +140,7 @@ test.describe("the board", () => {
 
     await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
   });
 
   test("counts what the column is showing", async ({ page }) => {
@@ -146,6 +148,7 @@ test.describe("the board", () => {
 
     await expect(column(page, "Screening")).toContainText("3");
     await expect(column(page, "Screening").getByRole("listitem")).toHaveCount(3);
+    await expect(column(page, "Screening")).toContainText("3 applications");
   });
 
   test("says one line for a stage with nothing in it", async ({ page }) => {
@@ -154,6 +157,7 @@ test.describe("the board", () => {
     await signInWith(page, [{ stage: "Applied", role: "One" }]);
 
     await expect(column(page, "Offer")).toContainText("Nothing in this stage.");
+    await expect(column(page, "Applied")).toContainText(/1 application(?!s)/);
   });
 
   test("offers the empty account somewhere to start", async ({ page }) => {
@@ -161,6 +165,7 @@ test.describe("the board", () => {
 
     await expect(page.getByText("No applications yet")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Applied", level: 2 })).toBeHidden();
+    await expect(page.getByText("Drag a card")).toBeHidden();
   });
 
   test("does not call an account with everything closed empty", async ({ page }) => {
@@ -170,6 +175,12 @@ test.describe("the board", () => {
 
     await expect(page.getByText("No applications yet")).toBeHidden();
     await expect(page.getByRole("heading", { name: "Applied", level: 2 })).toBeVisible();
+    // Nor told to drag a card, when there is not one.
+    await expect(page.getByRole("main")).toContainText(
+      "Nothing active right now. 1 closed application is in the list.",
+    );
+    await expect(page.getByText("Drag a card")).toBeHidden();
+    await expect(closeOutZone(page)).not.toContainText("Drop a card");
   });
 
   test("paints in five reads", async ({ page }) => {
@@ -186,38 +197,121 @@ test.describe("the board", () => {
   });
 });
 
-test.describe("the deadline chip", () => {
-  test("appears over the window the account is already being reminded about", async ({ page }) => {
+test.describe("what a card says for its stage", () => {
+  test("presses a posting that is about to close", async ({ page }) => {
     await signInWith(page, [
-      { stage: "Applied", role: "Due today", applicationDeadline: inDays(0) },
-      { stage: "Applied", role: "Due tomorrow", applicationDeadline: inDays(1) },
-      { stage: "Applied", role: "Due in three", applicationDeadline: inDays(3) },
+      { stage: "Applied", role: "First", applicationDeadline: inDays(0) },
+      { stage: "Applied", role: "Second", applicationDeadline: inDays(1) },
+      { stage: "Applied", role: "Third", applicationDeadline: inDays(3) },
     ]);
 
-    const applied = column(page, "Applied");
-
-    await expect(applied).toContainText("Due today");
-    await expect(applied).toContainText("Due tomorrow");
-    await expect(applied).toContainText("Due in 3 days");
+    await expect(boardCard(page, "First")).toContainText("Closes today");
+    await expect(boardCard(page, "Second")).toContainText("Closes tomorrow");
+    await expect(boardCard(page, "Third")).toContainText("Closes in 3 days");
   });
 
-  test("says nothing about a deadline that is not near yet", async ({ page }) => {
+  test("says nothing about a closing date that is not near yet", async ({ page }) => {
     // A chip on every card is a chip that means nothing.
     await signInWith(page, [
       { stage: "Applied", role: "Far off", applicationDeadline: inDays(30) },
-      { stage: "Applied", role: "No deadline" },
+      { stage: "Applied", role: "Undated" },
     ]);
 
-    await expect(column(page, "Applied")).toContainText("Far off");
-    await expect(column(page, "Applied")).not.toContainText("Due in");
+    await expect(boardCard(page, "Far off")).toBeVisible();
+    await expect(column(page, "Applied")).not.toContainText("Closes");
   });
 
-  test("keeps saying so once the day has passed", async ({ page }) => {
+  test("calls nothing overdue, and drops the date once somebody has answered", async ({ page }) => {
+    // Everything here was sent before its posting closed.
     await signInWith(page, [
-      { stage: "Applied", role: "Missed it", applicationDeadline: inDays(-2) },
+      { stage: "Applied", role: "Waiting", applicationDeadline: inDays(-2) },
+      { stage: "Screening", role: "Answered", applicationDeadline: inDays(-2) },
+      { stage: "Interview", role: "Interviewing", applicationDeadline: inDays(1) },
     ]);
 
-    await expect(column(page, "Applied")).toContainText("Overdue");
+    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+ \w+/);
+    await expect(boardCard(page, "Answered")).not.toContainText("Closed");
+    await expect(boardCard(page, "Interviewing")).not.toContainText("Closes");
+    await expect(page.getByRole("main")).not.toContainText("Overdue");
+  });
+
+  test("says what an offer pays and when to answer it", async ({ page }) => {
+    const pay = { amount: 65000, currency: "GBP" };
+    await signInWith(page, [
+      {
+        stage: "Offer",
+        role: "Offered",
+        compensation: pay,
+        offerDecisionDeadline: inDays(1),
+        applicationDeadline: inDays(-20),
+      },
+      // Kept by the API after the offer has been left, and about nothing by then.
+      {
+        stage: "Interview",
+        role: "Stepped back",
+        compensation: pay,
+        offerDecisionDeadline: inDays(1),
+      },
+    ]);
+
+    await expect(boardCard(page, "Offered")).toContainText("£65,000");
+    await expect(boardCard(page, "Offered")).toContainText("Decide by tomorrow");
+    await expect(boardCard(page, "Offered")).not.toContainText("Closed");
+    await expect(boardCard(page, "Stepped back")).not.toContainText("£65,000");
+    await expect(boardCard(page, "Stepped back")).not.toContainText("Decide");
+  });
+
+  test("changes with the column, before the server has answered", async ({ page }) => {
+    await signInWith(page, [
+      {
+        stage: "Applied",
+        role: "Frontend Engineer",
+        applicationDeadline: inDays(1),
+        compensation: { amount: 65000, currency: "GBP" },
+      },
+    ]);
+    await expect(boardCard(page, "Frontend Engineer")).toContainText("Closes tomorrow");
+
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/board", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+
+    await dragCardTo(page, "Frontend Engineer", "Offer");
+
+    await expect(column(page, "Offer")).toContainText("£65,000");
+    await expect(column(page, "Offer")).not.toContainText("Closes tomorrow");
+    await expect(moveAnnouncement(page)).not.toContainText("moved to Offer");
+
+    answer();
+    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer moved to Offer");
+  });
+});
+
+test.describe("which campaign a card is in", () => {
+  test("is said only while the board is showing more than one", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const first = await seedCampaign(email, "Permanent roles");
+    const second = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [
+      { stage: "Applied", role: "One", campaignId: first },
+      { stage: "Interview", role: "Two", campaignId: second },
+      // Closed, so it puts nothing on the board to be told apart.
+      { stage: "Rejected", role: "Three", campaignId: second },
+    ]);
+
+    await page.goto("/board");
+    await expect(boardCard(page, "One")).toContainText("Permanent roles");
+    await expect(boardCard(page, "Two")).toContainText("Contracting");
+
+    await page.goto(`/board?campaignId=${second}`);
+    await expect(boardCard(page, "Two")).toBeVisible();
+    await expect(boardCard(page, "Two")).not.toContainText("Contracting");
   });
 });
 
@@ -232,6 +326,8 @@ test.describe("a column holding more than one page", () => {
 
     await expect(column(page, "Applied").getByRole("listitem")).toHaveCount(100);
     await expect(column(page, "Applied")).toContainText("Showing the first 100");
+    // In the heading too, which is read a long way above that line.
+    await expect(column(page, "Applied").getByText("100+", { exact: true })).toBeVisible();
     await expect(column(page, "Applied")).toContainText("More are not loaded");
   });
 
@@ -394,6 +490,36 @@ test.describe("dragging a card", () => {
     expect(await idempotencyKeys(email), "one write was attempted").toHaveLength(1);
   });
 
+  test("puts a refused card back whole", async ({ page }) => {
+    // The answer can beat the card to the column it was dropped on. Taking the card
+    // back then left it on its way to somewhere that had gone, and it shrank to nothing
+    // in the corner of the page first.
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failCalls(email, ["transition-unavailable"]);
+    const width = (await boardCard(page, "Frontend Engineer").boundingBox())!.width;
+
+    await liftCard(page, "Frontend Engineer");
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      root.dataset.narrowest = "9999";
+      const look = () => {
+        for (const button of document.querySelectorAll("[data-card-menu]")) {
+          const card = button.closest("li")!.getBoundingClientRect().width;
+          root.dataset.narrowest = String(Math.min(Number(root.dataset.narrowest), card));
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await dropOnTarget(column(page, "Interview"), "the Interview column");
+
+    await expect(refusal(page)).toContainText("Frontend Engineer was not moved.");
+    await dropSettled(page);
+    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
+    const narrowest = await page.evaluate(() => Number(document.documentElement.dataset.narrowest));
+    expect(narrowest).toBeGreaterThan(width - 2);
+  });
+
   test("returns the card and says why when the pipeline refuses", async ({ page }) => {
     // The real route to this is a second tab: nothing invalidates another tab's
     // Router Cache, so its board can offer a move the server has already made
@@ -410,6 +536,52 @@ test.describe("dragging a card", () => {
     // moved, so the optimistic value simply stopped rendering.
     await expect(column(page, "Applied")).toContainText("Frontend Engineer");
     await expect(column(page, "Screening")).toContainText("Nothing in this stage.");
+  });
+
+  test("moves nothing while the pointer is still over the card's own column", async ({ page }) => {
+    // A card is as wide as a column, so one picked up by its right edge and nudged
+    // left lies mostly over the column behind it while the hand has not left this
+    // one. Judged by what the card overlaps, that is a step back nobody asked for.
+    const email = await signInWith(page, [{ stage: "Screening", role: "Frontend Engineer" }]);
+    const own = await column(page, "Screening").boundingBox();
+
+    const card = await boardCard(page, "Frontend Engineer").boundingBox();
+    await page.mouse.move(card!.x + card!.width - 8, card!.y + card!.height - 8);
+    await page.mouse.down();
+    await page.mouse.move(own!.x + own!.width * 0.2, own!.y + 90, { steps: 16 });
+    await page.mouse.up();
+
+    await expect(page.locator("[data-dnd-dragging]")).toHaveCount(0);
+    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
+    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
+  });
+
+  test("does not hand a drop on a failed column to the one beside it", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failStageReads(email, ["Interview"]);
+    await page.reload();
+
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+
+    await expect(page.locator("[data-dnd-dragging]")).toHaveCount(0);
+    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
+    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
+  });
+
+  test("takes a drop low on the screen when the columns are short", async ({ page }) => {
+    // One application makes four columns two lines tall, and this is the first
+    // drag a new account makes. Everything under a heading is that column.
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const target = await column(page, "Screening").boundingBox();
+
+    await liftCard(page, "Frontend Engineer");
+    const low = page.viewportSize()!.height - 60;
+    await page.mouse.move(target!.x + target!.width / 2, low - 8, { steps: 16 });
+    await page.mouse.move(target!.x + target!.width / 2, low, { steps: 4 });
+    await page.mouse.up();
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Screening");
+    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
   });
 
   test("reuses one key when the first attempt is still in flight", async ({ page }) => {
@@ -477,19 +649,186 @@ test.describe("dragging a card", () => {
   });
 });
 
-test.describe("closing a card out", () => {
-  test("offers no zone until a card is in hand", async ({ page }) => {
-    // Closing happens once per application, and a strip standing across the board
-    // for it would be weight the rest of the time. It arrives with the gesture
-    // that can use it.
-    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+test.describe("while a card is in hand", () => {
+  /** Whether a column is outlined as somewhere the card could go. */
+  function isOffered(page: Page, stage: string): Promise<boolean> {
+    return column(page, stage).evaluate((element) => {
+      const { borderTopColor } = getComputedStyle(element);
+      return !/(?:, 0\)|\/ 0\)|transparent)$/.test(borderTopColor);
+    });
+  }
 
-    await expect(closeOutZone(page)).toBeHidden();
+  test("outlines every column that would take it, and only those", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Screening", role: "Frontend Engineer" }]);
+    await failStageReads(email, ["Offer"]);
+    await page.reload();
 
+    const offered = async () => {
+      const stages = ["Applied", "Screening", "Interview", "Offer"];
+      const answers = await Promise.all(stages.map((stage) => isOffered(page, stage)));
+      return stages.filter((_, index) => answers[index]);
+    };
+
+    await expect.poll(offered).toEqual([]);
+
+    // Not its own column, and not the one that could not show it arriving.
     await liftCard(page, "Frontend Engineer");
-    await expect(closeOutZone(page)).toBeVisible();
+    await expect.poll(offered).toEqual(["Applied", "Interview"]);
 
     await page.mouse.up();
+    await expect.poll(offered).toEqual([]);
+  });
+
+  test("keeps every name on screen, however far down it was picked up", async ({ page }) => {
+    await signInWith(page, manyIn("Applied", 30));
+
+    await liftCard(page, "Engineer 029");
+
+    for (const stage of ["Applied", "Screening", "Interview", "Offer"]) {
+      await expect(page.getByRole("heading", { name: stage, level: 2 })).toBeInViewport();
+    }
+    await expect(page.getByRole("heading", { name: "Close out" })).toBeInViewport();
+
+    await page.mouse.up();
+  });
+
+  test("keeps the names over their columns where the board scrolls", async ({ page }) => {
+    // The headings cannot stay put in there, so the names are drawn outside it and
+    // have to be kept in step by hand.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWith(page, manyIn("Interview", 20));
+
+    await page.getByRole("button", { name: "Move Engineer 015" }).focus();
+    const name = page.locator('[aria-hidden="true"]').getByText("Interview", { exact: true });
+
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        // The space the name is given rather than the name, which holds at the edge
+        // of the screen for as long as any of its column shows.
+        const [label, cards] = await Promise.all([
+          name.locator("..").boundingBox(),
+          column(page, "Interview").getByRole("listitem").first().boundingBox(),
+        ]);
+        return Math.round(label!.x - cards!.x);
+      })
+      .toBe(0);
+  });
+
+  test("does not leave the keyboard behind a name", async ({ page }) => {
+    // A browser scrolls to what has focus only as far as the edge of the screen,
+    // and the names are what is at the edge now.
+    await signInWith(page, manyIn("Applied", 30));
+    await page.getByRole("link", { name: "Engineer 029" }).focus();
+
+    const heading = page.getByRole("heading", { name: "Applied", level: 2 });
+    for (let presses = 0; presses < 24; presses += 1) {
+      await page.keyboard.press("ArrowUp");
+      const [name, focused] = await Promise.all([
+        heading.boundingBox(),
+        page.locator(":focus").boundingBox(),
+      ]);
+      expect(focused!.y).toBeGreaterThan(name!.y + name!.height);
+    }
+  });
+});
+
+test.describe("what a move says it did", () => {
+  /** Drags from low in a long column, which is out of sight of the top of the board. */
+  async function dragFromLow(page: Page, role: string, stage: string) {
+    await liftCard(page, role);
+    const target = await column(page, stage).boundingBox();
+    const height = page.viewportSize()!.height;
+
+    await page.mouse.move(target!.x + target!.width / 2, height / 2, { steps: 16 });
+    await page.mouse.move(target!.x + target!.width / 2, height / 2 + 8, { steps: 4 });
+    await page.mouse.up();
+  }
+
+  test("can be read from wherever the card was dropped", async ({ page }) => {
+    await signInWith(page, manyIn("Applied", 30));
+
+    await dragFromLow(page, "Engineer 028", "Interview");
+
+    await expect(moveAnnouncement(page)).toContainText("Engineer 028 moved to Interview.");
+    await expect(moveAnnouncement(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test("says so there when it was refused, without moving the board", async ({ page }) => {
+    const email = await signInWith(page, manyIn("Applied", 30));
+    await failCalls(email, ["transition-illegal"]);
+    const top = () =>
+      column(page, "Applied").evaluate(
+        (element) => element.getBoundingClientRect().top + window.scrollY,
+      );
+    const before = await top();
+
+    await dragFromLow(page, "Engineer 028", "Interview");
+
+    await expect(refusal(page)).toContainText("Engineer 028 was not moved.");
+    await expect(refusal(page)).toBeInViewport({ ratio: 1 });
+    expect(await top()).toBe(before);
+
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(refusal(page)).toBeEmpty();
+  });
+
+  test("takes a move back", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer is back in Applied.");
+    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
+    await expect(column(page, "Interview")).toContainText("Nothing in this stage.");
+    await expect(page.getByRole("button", { name: "Move Frontend Engineer" })).toBeFocused();
+
+    // Two intents, so two keys: replaying the first would be answered with the move
+    // it made rather than with a new one.
+    expect(new Set(await idempotencyKeys(email)).size).toBe(2);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeHidden();
+  });
+
+  test("takes a close-out back, and says what did not come with it", async ({ page }) => {
+    await signInWith(page, [{ stage: "Interview", role: "Frontend Engineer" }]);
+
+    const picker = await dragCardToCloseOut(page, "Frontend Engineer");
+    await picker.getByRole("button", { name: "Rejected" }).click();
+    await expect(page.getByRole("link", { name: "1 closed" })).toBeVisible();
+
+    await page.keyboard.press("ControlOrMeta+z");
+
+    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer is back in Interview.");
+    await expect(moveAnnouncement(page)).toContainText("Its reminders stay off");
+    await expect(column(page, "Interview")).toContainText("Frontend Engineer");
+    await expect(page.getByRole("link", { name: "0 closed" })).toBeVisible();
+  });
+
+  test("tries again with the key it started with", async ({ page }) => {
+    // The first attempt may have landed and only its answer been lost, so another
+    // go under a new key is how one drag becomes two moves.
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failCalls(email, ["transition-unavailable"]);
+
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+    await expect(refusal(page)).toContainText("was not moved");
+
+    await failCalls(email, []);
+    await page.getByRole("button", { name: "Try again" }).click();
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Interview");
+    expect(new Set(await idempotencyKeys(email)).size).toBe(1);
+  });
+});
+
+test.describe("closing a card out", () => {
+  test("says where a card is closed out before anybody has picked one up", async ({ page }) => {
+    // Most applications go straight to an outcome, and a target that only appeared
+    // mid-drag was one nobody could know about.
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await expect(closeOutZone(page)).toContainText("Drop a card here, or use its menu.");
   });
 
   test("asks which outcome rather than deciding one", async ({ page }) => {
@@ -500,7 +839,8 @@ test.describe("closing a card out", () => {
 
     const picker = await dragCardToCloseOut(page, "Frontend Engineer");
 
-    await expect(picker).toContainText("Close out Frontend Engineer");
+    await expect(picker).toContainText("How did it end?");
+    await expect(picker).toContainText("Frontend Engineer, in Applied.");
     expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
 
     // The columns are deliberately not read here. The picker is modal, so the
@@ -519,6 +859,11 @@ test.describe("closing a card out", () => {
     ]);
 
     const fromOffer = await dragCardToCloseOut(page, "Has an offer");
+    await expect(fromOffer).toContainText("How did the offer end?");
+    // The one outcome whose name does not say who said no.
+    await expect(fromOffer.getByRole("button", { name: "Withdrawn" })).toContainText(
+      "You turned it down",
+    );
     for (const outcome of ["Accepted", "Rejected", "Withdrawn", "Ghosted"]) {
       await expect(fromOffer.getByRole("button", { name: outcome })).toBeVisible();
     }
@@ -528,6 +873,9 @@ test.describe("closing a card out", () => {
 
     const fromApplied = await dragCardToCloseOut(page, "Just applied");
     await expect(fromApplied.getByRole("button", { name: "Accepted" })).toBeHidden();
+    await expect(fromApplied.getByRole("button", { name: "Withdrawn" })).toContainText(
+      "You pulled out",
+    );
     for (const outcome of ["Rejected", "Withdrawn", "Ghosted"]) {
       await expect(fromApplied.getByRole("button", { name: outcome })).toBeVisible();
     }
@@ -621,153 +969,491 @@ test.describe("closing a card out", () => {
   });
 });
 
-test.describe("the keyboard", () => {
-  test("announces the application rather than its id", async ({ page }) => {
-    // The assertion that earns the whole announcements module. dnd-kit ships
-    // announcements of its own and they read "Picked up draggable item
-    // 88888888-8888-…", because an id is the only thing the library knows about
-    // a card. Restore the default and this goes red.
-    const id = "88888888-8888-4888-8888-888888888888";
+test.describe("a card", () => {
+  test("opens from anywhere on it", async ({ page }) => {
+    const id = "77777777-7777-4777-8777-777777777778";
+    await signInWith(page, [{ id, stage: "Applied", role: "Frontend Engineer" }]);
+    const card = await boardCard(page, "Frontend Engineer").boundingBox();
+
+    await page.mouse.click(card!.x + card!.width / 2, card!.y + card!.height - 8);
+
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
+  });
+
+  test("does not open because it was dragged", async ({ page }) => {
+    // The press that ends a drag ends on a link as well.
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await liftCard(page, "Frontend Engineer");
+    await page.mouse.up();
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Interview");
+    await expect(page).toHaveURL(/\/board$/);
+  });
+
+  test("is a click however long the button is held", async ({ page }) => {
+    // dnd-kit's own rule starts a drag after a fifth of a second of stillness.
+    const id = "77777777-7777-4777-8777-777777777779";
+    await signInWith(page, [{ id, stage: "Applied", role: "Frontend Engineer" }]);
+
+    await boardCard(page, "Frontend Engineer")
+      .getByRole("link")
+      .click({ delay: 600, position: { x: 20, y: 8 } });
+
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
+  });
+});
+
+test.describe("the board on a keyboard", () => {
+  const focused = (page: Page) => page.locator(":focus");
+
+  test("stops at one card in each column, and goes between the rest by arrow", async ({ page }) => {
     await signInWith(page, [
-      { id, stage: "Applied", role: "Frontend Engineer", companyName: "Acme" },
+      ...manyIn("Applied", 30),
+      { stage: "Interview", role: "Interviewing" },
+      { stage: "Offer", role: "Offered" },
     ]);
+    await page.getByRole("link", { name: "Add application" }).focus();
 
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-
-    await expect(dragAnnouncement(page)).toContainText("Frontend Engineer at Acme");
-    await expect(dragAnnouncement(page)).toContainText("in Applied");
-    await expect(dragAnnouncement(page)).not.toContainText(id);
-  });
-
-  test("steps one column per press rather than nudging pixels", async ({ page }) => {
-    // dnd-kit's own keyboard sensor moves the drag ten pixels an arrow press, so
-    // crossing this board would take sixty of them. Each press here is a column.
-    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-
-    await page.keyboard.press("ArrowRight");
-    await expect(dragAnnouncement(page)).toContainText("over Screening, column 2 of 4");
-
-    await page.keyboard.press("ArrowRight");
-    await expect(dragAnnouncement(page)).toContainText("over Interview, column 3 of 4");
+    // The card and its menu, and then the next column. It was sixty to the offer.
+    for (const name of [
+      "Engineer 000",
+      "Move Engineer 000",
+      "Interviewing",
+      "Move Interviewing",
+      "Offered",
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(focused(page)).toHaveAccessibleName(name);
+    }
 
     await page.keyboard.press("ArrowLeft");
-    await expect(dragAnnouncement(page)).toContainText("over Screening, column 2 of 4");
-  });
-
-  test("moves the card and says that it moved", async ({ page }) => {
-    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-    await page.keyboard.press("ArrowRight");
-    await expect(dragAnnouncement(page)).toContainText("over Screening");
-    await page.keyboard.press("Space");
-
-    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
-    await expect(column(page, "Applied")).toContainText("Nothing in this stage.");
-
-    // Nothing on screen says a drag worked - the card is simply somewhere else,
-    // which the eye reads and a screen reader does not.
-    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer moved to Screening");
-  });
-
-  test("puts the card back on escape, and writes nothing", async ({ page }) => {
-    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Escape");
-
-    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
-    await expect(dragAnnouncement(page)).toContainText("left where it was");
-    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
-  });
-
-  test("puts the card back on tab, rather than moving an application", async ({ page }) => {
-    // dnd-kit's default ends the drag on tab, which drops the card on whatever it
-    // is over - so tabbing away from a lifted card commits a pipeline transition,
-    // using the key people press to leave something alone.
-    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-    await page.keyboard.press("ArrowRight");
-    await expect(dragAnnouncement(page)).toContainText("over Screening");
-
-    await page.keyboard.press("Tab");
-
-    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
-    await expect(column(page, "Screening")).toContainText("Nothing in this stage.");
-    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
-  });
-
-  test("steps a card back into an earlier column", async ({ page }) => {
-    // The correction path, and the reason it is a keyboard test as well as a
-    // pointer one: an earlier column used to be no drop target at all, so the
-    // left arrow had nowhere to go and this move could not be made without one.
-    await signInWith(page, [{ stage: "Interview", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
+    await expect(focused(page)).toHaveAccessibleName("Interviewing");
+    // Over the column with nothing in it.
     await page.keyboard.press("ArrowLeft");
-    await expect(dragAnnouncement(page)).toContainText("over Screening, column 2 of 4");
-    await page.keyboard.press("Space");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
 
-    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
-    await expect(column(page, "Interview")).toContainText("Nothing in this stage.");
-    await expect(moveAnnouncement(page)).toContainText("Frontend Engineer moved to Screening");
-  });
-
-  test("offers nothing above or below, because the board is one row", async ({ page }) => {
-    // The close-out rail moved out from under the columns into a track beside
-    // Offer, which leaves the vertical axis empty. A press that did something
-    // here would mean the geometry had found a target that is not on the row.
-    const email = await signInWith(page, [{ stage: "Screening", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 002");
+    await page.keyboard.press("End");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 029");
+    await expect(focused(page)).toBeInViewport({ ratio: 1 });
+
+    // Each column is come back to where it was left, by arrow and by Tab.
     await page.keyboard.press("ArrowUp");
-
-    await expect(dragAnnouncement(page)).not.toContainText("over");
-
-    await page.keyboard.press("Space");
-    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
-    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
-  });
-
-  test("reaches the close-out area past the last column and opens the picker", async ({ page }) => {
-    await signInWith(page, [{ stage: "Offer", role: "Frontend Engineer" }]);
-
-    await liftCardWithKeyboard(page, "Frontend Engineer");
     await page.keyboard.press("ArrowRight");
-    await expect(dragAnnouncement(page)).toContainText("close-out area");
-
-    await page.keyboard.press("Space");
-
-    // Announced as something that wants an answer, because a listener told only
-    // "dropped" has no idea anything is now waiting for them.
-    await expect(dragAnnouncement(page)).toContainText("Choose an outcome");
-
-    const picker = page.getByRole("dialog");
-    await expect(picker).toBeVisible();
-    await picker.getByRole("button", { name: "Accepted" }).click();
-
-    await expect(column(page, "Offer")).toContainText("Nothing in this stage.");
-    await expect(moveAnnouncement(page)).toContainText("closed out as Accepted");
+    await page.keyboard.press("ArrowLeft");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 028");
+    await page.keyboard.press("Tab");
+    await expect(focused(page)).toHaveAccessibleName("Move Engineer 028");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Home");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
+    // Nothing above it, so it stays.
+    await page.keyboard.press("ArrowUp");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
   });
 
-  test("never announces a count it does not have", async ({ page }) => {
-    // The API returns no totals, so a truncated column says what it is showing
-    // for the same reason its header does.
+  test("says so to whoever is using one", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const help = page.getByText("Arrow keys go from card to card");
+    // The loading screen has the sentence in it too, unseen, to be as tall as it.
+    await expect(boardCard(page, "Frontend Engineer")).toBeVisible();
+    await expect(help).toBeHidden();
+
+    await page.getByRole("link", { name: "Add application" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(focused(page)).toHaveAccessibleName("Frontend Engineer");
+    await expect(help).toBeVisible();
+    await expect(page.getByText("Drag a card")).toBeHidden();
+  });
+
+  test("keeps a stop when the card it was on has gone", async ({ page }) => {
+    await signInWith(page, manyIn("Applied", 3));
+    await page.getByRole("link", { name: "Engineer 001" }).focus();
+
+    const menu = await openCardMenu(page, "Engineer 001");
+    await menu.getByRole("menuitem", { name: "Rejected" }).click();
+    await expect(moveAnnouncement(page)).toContainText("closed out as Rejected");
+
+    await expect(column(page, "Applied").locator('[tabindex="0"]')).toHaveCount(2);
+  });
+});
+
+test.describe("coming back from a card", () => {
+  test("leads to the board it was opened from, in the same campaign", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const campaignId = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [{ stage: "Applied", role: "Frontend Engineer", campaignId }]);
+    await page.goto(`/board?campaignId=${campaignId}`);
+
+    await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Frontend Engineer" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All applications" })).toHaveCount(0);
+    await page.getByRole("main").getByRole("link", { name: "Board" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/board\\?campaignId=${campaignId}$`));
+    await expect(boardCard(page, "Frontend Engineer")).toBeVisible();
+  });
+
+  test("leads there after deleting it too", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
+    await expect(async () => {
+      await page.getByRole("button", { name: "Delete" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    await expect(page).toHaveURL(/\/board$/);
+    await expect(page.getByText("No applications yet")).toBeVisible();
+  });
+});
+
+test.describe("while it loads", () => {
+  for (const { name, width, touch } of [
+    { name: "a laptop", width: 1280, touch: false },
+    { name: "a tablet", width: 820, touch: true },
+    // Where the sentence under the title is longer than its line.
+    { name: "a narrow window", width: 640, touch: false },
+    { name: "a phone", width: 390, touch: true },
+  ]) {
+    test(`stands where the board will be on ${name}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: touch,
+        isMobile: touch,
+        timezoneId: "UTC",
+      });
+      const page = await context.newPage();
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "One", companyName: "Acme" },
+        { stage: "Screening", role: "Two", companyName: "Acme" },
+      ]);
+
+      // Until the loading screen has been fetched ahead of the click. Without it the
+      // click is a page load, which may well have the board ready with the rest of it
+      // and nothing to stand in for.
+      await page.waitForLoadState("networkidle");
+      // Held at its reads, so that what stands in for it can be measured.
+      await setOutage(email, { mode: "slow" });
+      await page.getByRole("navigation", { name: "Primary" }).getByText("Board").click();
+      const main = page.getByRole("main");
+      const blocks = main.locator('[data-slot="skeleton"].rounded-lg');
+      await expect(blocks).toHaveCount(12);
+      const stood = [await blocks.nth(0).boundingBox(), await blocks.nth(3).boundingBox()];
+
+      await expect(boardCard(page, "One")).toBeVisible({ timeout: 20_000 });
+      const stands = [
+        await boardCard(page, "One").boundingBox(),
+        await boardCard(page, "Two").boundingBox(),
+      ];
+
+      for (const [index, before] of stood.entries()) {
+        const after = stands[index]!;
+        expect(Math.abs(after.x - before!.x), "sideways").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.y - before!.y), "down").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.width - before!.width), "wider").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.height - before!.height), "taller").toBeLessThanOrEqual(1);
+      }
+      await context.close();
+    });
+  }
+});
+
+test.describe("a card's menu", () => {
+  test("offers what a drop would, and nothing else", async ({ page }) => {
     await signInWith(page, [
-      { stage: "Screening", role: "Frontend Engineer" },
-      ...manyIn("Interview", 101),
+      { stage: "Offer", role: "Has an offer" },
+      { stage: "Applied", role: "Just applied" },
     ]);
 
-    await liftCardWithKeyboard(page, "Frontend Engineer");
-    await page.keyboard.press("ArrowRight");
+    const offers = async (role: string) => {
+      const menu = await openCardMenu(page, role);
+      const names = await menu.getByRole("menuitem").allInnerTexts();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      return names.map((name) => name.split("\n")[0]);
+    };
 
-    await expect(dragAnnouncement(page)).toContainText("showing 100");
-    await expect(dragAnnouncement(page)).not.toContainText("100 applications");
+    expect(await offers("Just applied")).toEqual([
+      "Screening",
+      "Interview",
+      "Offer",
+      "Rejected",
+      "Withdrawn",
+      "Ghosted",
+    ]);
+    expect(await offers("Has an offer")).toEqual([
+      "Applied",
+      "Screening",
+      "Interview",
+      "Accepted",
+      "Rejected",
+      "Withdrawn",
+      "Ghosted",
+    ]);
+  });
+
+  test("closes an application in two clicks", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    const menu = await openCardMenu(page, "Frontend Engineer");
+    await menu.getByRole("menuitem", { name: "Rejected" }).click();
+
+    await expect(moveAnnouncement(page)).toContainText("closed out as Rejected");
+    await expect(column(page, "Applied")).toContainText("Nothing in this stage.");
+    await expect(page.getByRole("link", { name: "1 closed" })).toBeVisible();
+    // The last card there was, and still possible to take back.
+    await expect(page.getByRole("main")).toContainText("Nothing active right now.");
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    expect(await idempotencyKeys(email)).toHaveLength(1);
+  });
+
+  test("does not call a job somebody took closed out", async ({ page }) => {
+    await signInWith(page, [{ stage: "Offer", role: "Product Designer", companyName: "Quillon" }]);
+
+    const menu = await openCardMenu(page, "Product Designer");
+    await menu.getByRole("menuitem", { name: "Accepted" }).click();
+
+    await expect(moveAnnouncement(page)).toContainText("You accepted Product Designer at Quillon.");
+  });
+
+  test("moves a card without a pointer, and keeps hold of it", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "Moving" },
+      { stage: "Interview", role: "Already there" },
+    ]);
+    const button = page.getByRole("button", { name: "Move Moving" });
+
+    await expect(async () => {
+      await button.press("Enter");
+      await expect(page.getByRole("menu")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(page.getByRole("menuitem", { name: "Screening" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+
+    await expect(moveAnnouncement(page)).toContainText("Moving moved to Interview");
+    await expect(
+      column(page, "Interview").getByRole("button", { name: "Move Moving" }),
+    ).toBeFocused();
+
+    // Still there once everything the move set off has finished.
+    await page.waitForTimeout(700);
+    await expect(button).toBeFocused();
+  });
+
+  test("goes to the card beside the one that closed", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "Somewhere else" },
+      { stage: "Interview", role: "Closing", appliedDate: "2026-08-02" },
+      { stage: "Interview", role: "Staying", appliedDate: "2026-08-01" },
+    ]);
+
+    const rejectWithKeys = async (role: string) => {
+      await openCardMenu(page, role);
+      await page.keyboard.press("r");
+      await expect(page.getByRole("menuitem", { name: "Rejected" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(moveAnnouncement(page)).toContainText(`${role} closed out`);
+    };
+
+    // Left alone, it is the same card.
+    await openCardMenu(page, "Closing");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Move Closing" })).toBeFocused();
+
+    await rejectWithKeys("Closing");
+    await expect(page.getByRole("button", { name: "Move Staying" })).toBeFocused();
+
+    await rejectWithKeys("Staying");
+    await expect(page.getByRole("heading", { name: "Interview" })).toBeFocused();
+  });
+
+  test("gives the card back when the pipeline refuses", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failCalls(email, ["transition-illegal"]);
+
+    const menu = await openCardMenu(page, "Frontend Engineer");
+    await menu.getByRole("menuitem", { name: "Interview" }).press("Enter");
+
+    await expect(refusal(page)).toContainText("Frontend Engineer was not moved.");
+    await expect(
+      column(page, "Applied").getByRole("button", { name: "Move Frontend Engineer" }),
+    ).toBeFocused();
+  });
+
+  test("tells two cards for the same role apart", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "Product Manager", companyName: "Acme" },
+      { stage: "Applied", role: "Product Manager", companyName: "Globex" },
+    ]);
+
+    for (const company of ["Acme", "Globex"]) {
+      const button = page.getByRole("button", { name: `Move Product Manager at ${company}` });
+      await expect(button).toHaveCount(1);
+    }
+  });
+});
+
+test.describe("under a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("moves with the menu, and holds the board still", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const scrolled = () =>
+      column(page, "Applied").evaluate((element) => element.parentElement!.scrollLeft);
+
+    await expect(async () => {
+      await page.getByRole("button", { name: "Move Frontend Engineer" }).tap();
+      await expect(page.getByRole("menu")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+
+    // Polled, because it opens from slightly smaller than it ends up.
+    for (const item of await page.getByRole("menuitem").all()) {
+      await expect.poll(async () => (await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.getByRole("menuitem", { name: "Offer" }).tap();
+    await expect(moveAnnouncement(page)).toContainText("moved to Offer");
+    expect(await scrolled()).toBe(0);
+  });
+
+  test("gives the screen to the cards", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    // A third of the way down is where they were.
+    expect((await boardCard(page, "Frontend Engineer").boundingBox())!.y).toBeLessThan(240);
+    await expect(page.getByText("Your four active stages")).toBeHidden();
+    // Nor a key to press, on something that has none.
+    await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
+    await expect(page.getByText("Ctrl K")).toBeHidden();
+  });
+
+  test("still says so when there is nothing on it", async ({ page }) => {
+    await signInWith(page, [{ stage: "Rejected", role: "One" }]);
+
+    await expect(page.getByText("Nothing active right now.")).toBeVisible();
+  });
+
+  test("puts a card's menu level with its role", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const card = boardCard(page, "Frontend Engineer");
+    const middle = async (locator: ReturnType<typeof card.locator>) => {
+      const box = await locator.boundingBox();
+      return box!.y + box!.height / 2;
+    };
+
+    const role = await middle(card.getByRole("link"));
+    const dots = await middle(card.getByRole("button").locator("svg"));
+    expect(Math.abs(role - dots)).toBeLessThanOrEqual(1);
+  });
+
+  test("is where it was left when a card is opened and closed again", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "One" }, ...manyIn("Offer", 30)]);
+    const place = () =>
+      column(page, "Offer").evaluate((element) => [
+        Math.round(element.parentElement!.scrollLeft),
+        Math.round(window.scrollY),
+      ]);
+
+    await boardCard(page, "Engineer 020").scrollIntoViewIfNeeded();
+    const left = await place();
+    expect(left[0]).toBeGreaterThan(600);
+    expect(left[1]).toBeGreaterThan(600);
+
+    await boardCard(page, "Engineer 020").getByRole("link").tap();
+    await expect(page).toHaveURL(/\/applications\//);
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer 020" })).toBeVisible();
+    await page.goBack();
+
+    await expect(boardCard(page, "Engineer 020")).toBeInViewport();
+    await expect.poll(place).toEqual(left);
+    await expect(page.getByRole("button", { name: /^Offer/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  test("names all four stages, and goes to one", async ({ page }) => {
+    await signInWith(page, [...manyIn("Applied", 30), { stage: "Offer", role: "The only offer" }]);
+    const stages = page.getByRole("navigation", { name: "Stages" }).getByRole("button");
+
+    await expect(stages).toHaveText(["Applied30", "Screening0", "Interview0", "Offer1"]);
+    for (const stage of await stages.all()) await expect(stage).toBeInViewport({ ratio: 1 });
+    await expect(stages.first()).toHaveAttribute("aria-current", "true");
+
+    // From low in a long column, where the one card in the next is a long way up.
+    await boardCard(page, "Engineer 025").scrollIntoViewIfNeeded();
+    await expect(stages.last()).toBeInViewport({ ratio: 1 });
+    await stages.last().tap();
+
+    await expect(boardCard(page, "The only offer")).toBeInViewport({ ratio: 1 });
+    await expect(stages.last()).toHaveAttribute("aria-current", "true");
+    await expect(stages.first()).not.toHaveAttribute("aria-current");
+    await expect(page.getByRole("heading", { name: "Offer", level: 2 })).toBeFocused();
+  });
+
+  test("shows there is a next column, however narrow it is", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "One" },
+      { stage: "Screening", role: "Two" },
+    ]);
+
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 700 });
+      const [first, second] = await Promise.all([
+        column(page, "Applied").boundingBox(),
+        boardCard(page, "Two").boundingBox(),
+      ]);
+      const edge = width - 24;
+
+      expect(first!.x + first!.width, `Applied fits at ${String(width)}px`).toBeLessThan(edge);
+      expect(second!.x, `Screening begins at ${String(width)}px`).toBeLessThan(edge - 8);
+    }
+  });
+
+  test("has no place to drop a card, having no way to drag one", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await expect(column(page, "Applied")).toBeVisible();
+    await expect(closeOutZone(page)).toHaveCount(0);
+    await expect(
+      page.getByText("Close out", { exact: true }).filter({ visible: true }),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe("on a very wide screen", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test("takes the room, without moving the header it shares", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const measure = async () => {
+      const [main, brand, title] = await Promise.all([
+        page.getByRole("main").boundingBox(),
+        page.getByRole("link", { name: "Jobspect" }).boundingBox(),
+        page.getByRole("heading", { level: 1 }).boundingBox(),
+      ]);
+      return { width: main!.width, brand: brand!.x, title: title!.x };
+    };
+
+    const board = await measure();
+    expect(board.width).toBe(1536);
+    expect(board.title).toBe(board.brand);
+
+    // Lines of text and a table have no use for it.
+    await page.goto("/applications");
+    const list = await measure();
+    expect(list.width).toBe(1152);
+    expect(list.brand).toBe(board.brand);
   });
 });
 
@@ -890,6 +1576,27 @@ test.describe("the move as motion", () => {
     // through the token is also what gives the reduced-motion case below its
     // answer without a second mechanism.
     expect((await transitionFor(page, GROUP))?.duration).toBe(200);
+  });
+
+  test("passes under the names at the top of the columns", async ({ page }) => {
+    // What is named is painted over what is not for as long as a transition runs,
+    // and the cards are named - so a heading that is not disappears beneath them.
+    // Read off the styles because the names do not animate, which leaves nothing
+    // running to find.
+    await signInWith(page, [{ id: ID, stage: "Applied", role: "Frontend Engineer" }]);
+
+    await expect(column(page, "Applied")).toBeVisible();
+    const layers = await page
+      .getByRole("heading", { name: /^(Applied|Screening|Interview|Offer)$/, level: 2 })
+      .evaluateAll((headings) =>
+        headings.map((heading) => {
+          const style = getComputedStyle(heading.parentElement!);
+          return style.getPropertyValue("view-transition-name");
+        }),
+      );
+
+    expect(layers).not.toContain("none");
+    expect(new Set(layers).size).toBe(4);
   });
 
   test("proves the policy does not block the name", async ({ page }) => {

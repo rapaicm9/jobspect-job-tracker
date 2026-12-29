@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-24
-- **Amended:** 2026-12-25 — the application list can be asked for particular rows. See *Revision history*.
+- **Amended:** 2026-12-25 — the application list can be asked for particular rows. 2026-12-29 — and searched. See *Revision history*.
 
 ## Context
 
@@ -30,6 +30,7 @@ A list takes `limit` (default 25, maximum 100) and `cursor`, and returns:
 - **The envelope and the cursor codec are shared**, not copied per module, precisely because the value of a consistent envelope is that it cannot drift.
 - **Indexes follow the order.** Each paged list has a composite index on `(owner or parent, sort key, id)` — the exact path the cursor walks.
 - **The application list takes `ids`, up to one page of them.** Reminders carry an application's id and nothing else about it, because the module that raises them may not read the one that owns the rest; a client joins the two, and this lets it do so in one request instead of one per reminder. An id that names nothing of the caller's is left out rather than refused, so a row deleted between the two reads costs one label and not the page. It narrows like any other filter and changes nothing about the cursor.
+- **The application list takes `query`, and matches it a word at a time.** Every word has to be somewhere in the role or in the company's name, in any order and either case, so that "designer quillon" finds the one application it names. It narrows like any other filter: it composes with them, with either ordering and with the cursor. A blank one is refused, because a client that asked for a match and received the whole list could not tell. No index serves it. A substring has no place in a B-tree, and what is scanned is one owner's own applications, which is what every query here is already narrowed to.
 - **No total count.** A keyset page is cheap because it never looks at the rows behind it; a count would put that cost back on every request.
 
 The company type-ahead (`GET /companies?query=`) is deliberately excluded. It is a search affordance that returns a capped shortlist, not a collection being enumerated, and paging a picker is not a thing users do.
@@ -50,4 +51,5 @@ The company type-ahead (`GET /companies?query=`) is deliberately excluded. It is
 
 ## Revision history
 
+- **2026-12-29 — search.** The web client could jump to a screen by name and not to an application. A search endpoint beside this one was the alternative, on the model of the company type-ahead; it would have returned the same rows under the same ownership rule, and left a client that wanted to search within a stage or a campaign with nowhere to ask.
 - **2026-12-25 — rows by id.** The first client screen to show reminders had ids and no names. Copying the role and company onto each reminder was the alternative, and it would go stale the first time either was edited.

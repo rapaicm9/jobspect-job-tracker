@@ -130,6 +130,16 @@ function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
+/**
+ * Waited for, because the form moves focus in an effect. The message it moves to is in
+ * the page before that has run, and finding the one says nothing about the other.
+ */
+function focusReaches(element: HTMLElement): Promise<void> {
+  return vi.waitFor(() => {
+    expect(document.activeElement).toBe(element);
+  });
+}
+
 function valueOf(label: string): string {
   return screen.getByLabelText<HTMLInputElement>(label).value;
 }
@@ -236,7 +246,7 @@ describe("what was typed into a refused form", () => {
 
     expect(valueOf("Email")).toBe("someone@example.com");
     expect(valueOf("Password")).toBe("Sup3rSecret!");
-    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+    await focusReaches(screen.getByLabelText("Email"));
   });
 });
 
@@ -301,7 +311,7 @@ describe("the timezone of a new account", () => {
     submit("Create account");
     await screen.findByText("No such zone.");
 
-    expect(document.activeElement).toBe(screen.getByLabelText("Country"));
+    await focusReaches(screen.getByLabelText("Country"));
     expect(screen.queryByRole("button", { name: /timezone$/ })).toBeNull();
   });
 });

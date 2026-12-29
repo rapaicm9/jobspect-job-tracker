@@ -6,9 +6,15 @@ import {
   MAX_PAGE_SIZE,
   type ApplicationPage,
 } from "@/features/applications";
-import { ACTIVE_STAGES, TERMINAL_STAGES, type ActiveStage } from "@/lib/enums";
+import { ACTIVE_STAGES, TERMINAL_STAGES } from "@/lib/enums";
 
-import { toBoardCard, type Board, type BoardColumn, type ClosedCount } from "../board";
+import {
+  campaignNamesInView,
+  toBoardCard,
+  type Board,
+  type BoardColumn,
+  type ClosedCount,
+} from "../board";
 
 /**
  * Five reads, one per column plus the closed count, issued together.
@@ -29,29 +35,6 @@ function readStages(stages: string[], campaignId: string | null): Promise<Applic
     filters: { ...DEFAULT_FILTERS, stage: stages, campaignId },
     limit: MAX_PAGE_SIZE,
   });
-}
-
-async function readColumn(
-  stage: ActiveStage,
-  campaignId: string | null,
-  today: string,
-): Promise<BoardColumn> {
-  const page = await readStages([stage], campaignId);
-
-  // `reset` cannot happen here - it answers a cursor that no longer describes the
-  // list, and this read sends none - so both failures mean the same thing to a
-  // column: it has nothing to show and has to say so.
-  if (page.kind !== "page") return { kind: "failed", stage };
-
-  return {
-    kind: "loaded",
-    stage,
-    cards: page.rows.map((row) => toBoardCard(row, today)),
-    // Non-null means the stage holds more than one page. There is no second read:
-    // a board is a snapshot of what is in play, so the column says so and points
-    // at the list rather than growing a walk of its own.
-    truncated: page.nextCursor !== null,
-  };
 }
 
 /**
@@ -75,17 +58,49 @@ export interface ReadBoardOptions {
   /**
    * The account's own calendar day, which is what decides whether a deadline is
    * near. Passed in rather than read here so that one board is judged against one
-   * instant, and so the value the server rendered is the value commit 3's client
-   * card keeps holding.
+   * instant, and so the value the server rendered is the value the client card keeps
+   * holding.
    */
   today: string;
+  /** Every campaign on the account, for the names. */
+  campaigns: { id: string; name: string }[];
 }
 
-export async function readBoard({ campaignId, today }: ReadBoardOptions): Promise<Board> {
-  const [columns, closed] = await Promise.all([
-    Promise.all(ACTIVE_STAGES.map((stage) => readColumn(stage, campaignId, today))),
+export async function readBoard({
+  campaignId,
+  today,
+  campaigns,
+}: ReadBoardOptions): Promise<Board> {
+  const [pages, closed] = await Promise.all([
+    Promise.all(
+      ACTIVE_STAGES.map(async (stage) => ({ stage, page: await readStages([stage], campaignId) })),
+    ),
     readClosed(campaignId),
   ]);
+
+  const names = campaignNamesInView(
+    pages.flatMap(({ page }) =>
+      page.kind === "page" ? page.rows.map((row) => row.campaignId) : [],
+    ),
+    campaigns,
+  );
+
+  const columns = pages.map(({ stage, page }): BoardColumn => {
+    // `reset` cannot happen here - it answers a cursor that no longer describes the
+    // list, and this read sends none - so both failures mean the same thing to a
+    // column: it has nothing to show and has to say so.
+    if (page.kind !== "page") return { kind: "failed", stage };
+
+    return {
+      kind: "loaded",
+      stage,
+      cards: page.rows.map((row) => toBoardCard(row, today, names.get(row.campaignId))),
+      // Non-null means the stage holds more than one page. There is no second read:
+      // a board is a snapshot of what is in play, so the column says so and points
+      // at the list rather than growing a walk of its own.
+      truncated: page.nextCursor !== null,
+    };
+  });
 
   return { columns, closed };
 }

@@ -32,7 +32,10 @@ export function AddApplicationButton({ campaignId }: AddApplicationButtonProps) 
       className={buttonVariants({ size: "sm" })}
     >
       <Plus aria-hidden="true" className="size-4" />
-      Add application
+      {/* Shorter on the narrowest phones, where it shares a line with the title. */}
+      <span>
+        Add<span className="max-[23.25rem]:sr-only"> application</span>
+      </span>
     </Link>
   );
 }

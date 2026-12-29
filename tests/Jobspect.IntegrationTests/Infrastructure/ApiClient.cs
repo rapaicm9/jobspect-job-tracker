@@ -255,6 +255,7 @@ internal sealed record ApplicationSummaryView(
     string? Source,
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
+    DateOnly? OfferDecisionDeadline,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
@@ -365,10 +366,16 @@ internal static class ApiClient
         string? sortDirection = null,
         string? sortBy = null,
         IEnumerable<Guid>? ids = null,
+        string? matching = null,
         params string[] stages)
     {
         var query = new List<string>();
         query.AddRange((ids ?? []).Select(id => $"ids={id}"));
+
+        if (matching is not null)
+        {
+            query.Add($"query={Uri.EscapeDataString(matching)}");
+        }
 
         if (campaignId is { } campaign)
         {

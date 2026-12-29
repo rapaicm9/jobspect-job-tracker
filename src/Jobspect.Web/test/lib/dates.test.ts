@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysUntil, formatDate } from "@/lib/dates";
+import { daysUntil, formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
 
 describe("formatDate", () => {
   it("renders a plain date the way it was sent", () => {
@@ -74,5 +74,43 @@ describe("daysUntil", () => {
     expect(daysUntil("2026-08-19", "not a date")).toBeNull();
     expect(daysUntil(null, "2026-08-19")).toBeNull();
     expect(daysUntil("2026-08-19", undefined)).toBeNull();
+  });
+});
+
+describe("formatShortDate", () => {
+  it("leaves out the year while it is this one, or could not be another", () => {
+    expect(formatShortDate("2026-08-11", "2026-08-19")).toBe("11 Aug");
+    expect(formatShortDate("2026-01-05", "2026-12-29")).toBe("5 Jan");
+    // Either side of New Year.
+    expect(formatShortDate("2025-12-30", "2026-01-02")).toBe("30 Dec");
+    expect(formatShortDate("2027-01-10", "2026-12-29")).toBe("10 Jan");
+  });
+
+  it("gives it for one a long way off in another year", () => {
+    expect(formatShortDate("2025-08-11", "2026-08-19")).toBe("11 Aug 2025");
+    expect(formatShortDate("2027-07-30", "2026-12-29")).toBe("30 Jul 2027");
+  });
+
+  it("answers null for something that is not a plain date", () => {
+    expect(formatShortDate(null, "2026-08-19")).toBeNull();
+    expect(formatShortDate("2026-08-19T09:00:00Z", "2026-08-19")).toBeNull();
+  });
+});
+
+describe("formatDaysAgo", () => {
+  it("counts in days however many there are", () => {
+    expect(formatDaysAgo("2026-08-19", "2026-08-19")).toBe("today");
+    expect(formatDaysAgo("2026-08-18", "2026-08-19")).toBe("yesterday");
+    expect(formatDaysAgo("2026-07-09", "2026-08-19")).toBe("41 days ago");
+    expect(formatDaysAgo("2025-08-19", "2026-08-19")).toBe("365 days ago");
+  });
+
+  it("gives no age to a day still to come", () => {
+    expect(formatDaysAgo("2026-08-20", "2026-08-19")).toBeNull();
+  });
+
+  it("answers null for something that is not a plain date", () => {
+    expect(formatDaysAgo("not a date", "2026-08-19")).toBeNull();
+    expect(formatDaysAgo("2026-08-19", null)).toBeNull();
   });
 });

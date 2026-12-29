@@ -6,6 +6,8 @@ import {
   applyOptimisticMove,
   closeOutcomesFor,
   findCard,
+  movesFrom,
+  neighbourOf,
   stagesAcceptedBy,
 } from "@/features/board/drag";
 import { ACTIVE_STAGES, TERMINAL_STAGES, type ActiveStage } from "@/lib/enums";
@@ -14,7 +16,15 @@ const TODAY = "2026-08-19";
 
 function aCard(id: string, appliedDate: string): BoardCard {
   return toBoardCard(
-    { id, role: `Role ${id}`, companyName: null, appliedDate, applicationDeadline: null },
+    {
+      id,
+      role: `Role ${id}`,
+      companyName: null,
+      appliedDate,
+      applicationDeadline: null,
+      offerDecisionDeadline: null,
+      compensation: null,
+    },
     TODAY,
   );
 }
@@ -122,12 +132,14 @@ describe("findCard", () => {
 });
 
 describe("applyOptimisticMove", () => {
-  const move = { cardId: "b", from: "Applied", to: "Interview" } as const;
+  /** The card being moved, on the date the test puts it in its column under. */
+  const moving = (appliedDate = "2026-08-07") =>
+    ({ card: aCard("b", appliedDate), from: "Applied", to: "Interview" }) as const;
 
   it("takes the card out of the column it came from", () => {
     const columns = [loaded("Applied", [aCard("a", "2026-08-10"), aCard("b", "2026-08-05")])];
 
-    const [applied] = applyOptimisticMove(columns, move);
+    const [applied] = applyOptimisticMove(columns, moving("2026-08-05"));
 
     expect(applied?.kind === "loaded" && applied.cards.map((c) => c.id)).toEqual(["a"]);
   });
@@ -141,7 +153,7 @@ describe("applyOptimisticMove", () => {
       loaded("Interview", [aCard("x", "2026-08-10"), aCard("y", "2026-08-05")]),
     ];
 
-    const [, interview] = applyOptimisticMove(columns, move);
+    const [, interview] = applyOptimisticMove(columns, moving());
 
     expect(interview?.kind === "loaded" && interview.cards.map((c) => c.id)).toEqual([
       "x",
@@ -158,7 +170,7 @@ describe("applyOptimisticMove", () => {
       loaded("Interview", [aCard("c", "2026-08-10"), aCard("a", "2026-08-10")]),
     ];
 
-    const [, interview] = applyOptimisticMove(columns, move);
+    const [, interview] = applyOptimisticMove(columns, moving("2026-08-10"));
 
     expect(interview?.kind === "loaded" && interview.cards.map((c) => c.id)).toEqual([
       "c",
@@ -173,7 +185,7 @@ describe("applyOptimisticMove", () => {
       loaded("Interview", [aCard("x", "2026-08-10")]),
     ];
 
-    const [, interview] = applyOptimisticMove(columns, move);
+    const [, interview] = applyOptimisticMove(columns, moving("2020-01-01"));
 
     expect(interview?.kind === "loaded" && interview.cards.map((c) => c.id)).toEqual(["x", "b"]);
   });
@@ -186,7 +198,7 @@ describe("applyOptimisticMove", () => {
       loaded("Interview", [aCard("x", "2026-08-10")], true),
     ];
 
-    const [, interview] = applyOptimisticMove(columns, move);
+    const [, interview] = applyOptimisticMove(columns, moving());
 
     expect(interview?.kind === "loaded" && interview.truncated).toBe(true);
     expect(interview?.kind === "loaded" && interview.cards).toHaveLength(2);
@@ -200,7 +212,10 @@ describe("applyOptimisticMove", () => {
       { kind: "failed", stage: "Interview" },
     ];
 
-    expect(applyOptimisticMove(columns, move)[1]).toEqual({ kind: "failed", stage: "Interview" });
+    expect(applyOptimisticMove(columns, moving())[1]).toEqual({
+      kind: "failed",
+      stage: "Interview",
+    });
   });
 
   it("changes nothing when the card has already left", () => {
@@ -208,7 +223,7 @@ describe("applyOptimisticMove", () => {
     // already been reconciled, not a move to apply again.
     const columns = [loaded("Applied", [aCard("a", "2026-08-10")]), loaded("Interview", [])];
 
-    expect(applyOptimisticMove(columns, move)).toBe(columns);
+    expect(applyOptimisticMove(columns, moving())).toBe(columns);
   });
 
   it("takes a closed-out card off the board entirely", () => {
@@ -219,7 +234,7 @@ describe("applyOptimisticMove", () => {
       loaded("Interview", []),
     ];
 
-    const applied = applyOptimisticMove(columns, { cardId: "b", from: "Applied", to: "Rejected" });
+    const applied = applyOptimisticMove(columns, { ...moving("2026-08-05"), to: "Rejected" });
 
     expect(applied[0]?.kind === "loaded" && applied[0].cards.map((c) => c.id)).toEqual(["a"]);
     expect(applied[1]?.kind === "loaded" && applied[1].cards).toEqual([]);
@@ -228,13 +243,34 @@ describe("applyOptimisticMove", () => {
   it("leaves a truncated column truncated when a card is closed out of it", () => {
     const columns = [loaded("Applied", [aCard("b", "2026-08-05")], true)];
 
-    const [applied] = applyOptimisticMove(columns, {
-      cardId: "b",
-      from: "Applied",
-      to: "Withdrawn",
-    });
+    const [applied] = applyOptimisticMove(columns, { ...moving("2026-08-05"), to: "Withdrawn" });
 
     expect(applied?.kind === "loaded" && applied.truncated).toBe(true);
+  });
+
+  it("puts a closed-out card back where it was", () => {
+    // Nothing on the board has it, which is why the move carries the card.
+    const columns = [loaded("Applied", [aCard("a", "2026-08-10"), aCard("c", "2026-08-01")])];
+
+    const [applied] = applyOptimisticMove(columns, {
+      card: aCard("b", "2026-08-05"),
+      from: "Rejected",
+      to: "Applied",
+    });
+
+    expect(applied?.kind === "loaded" && applied.cards.map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not put it back twice once the server has", () => {
+    const columns = [loaded("Applied", [aCard("b", "2026-08-05")])];
+
+    expect(
+      applyOptimisticMove(columns, {
+        card: aCard("b", "2026-08-05"),
+        from: "Rejected",
+        to: "Applied",
+      }),
+    ).toBe(columns);
   });
 
   it("does not mutate the columns it was given", () => {
@@ -242,8 +278,45 @@ describe("applyOptimisticMove", () => {
     const source = loaded("Applied", [aCard("b", "2026-08-07")]);
     const columns = [source, loaded("Interview", [])];
 
-    applyOptimisticMove(columns, move);
+    applyOptimisticMove(columns, moving());
 
     expect(source.kind === "loaded" && source.cards.map((c) => c.id)).toEqual(["b"]);
+  });
+});
+
+describe("movesFrom", () => {
+  it("gives the board's menu what the detail screen's has", () => {
+    // Two menus on two screens over one state machine. `legalMoves` is held to the
+    // pipeline by a test of its own.
+    for (const stage of ACTIVE_STAGES) expect(movesFrom(stage)).toEqual(legalMoves(stage));
+  });
+});
+
+describe("neighbourOf", () => {
+  const board = [
+    loaded("Applied", [
+      aCard("a", "2026-08-03"),
+      aCard("b", "2026-08-02"),
+      aCard("c", "2026-08-01"),
+    ]),
+    loaded("Screening", [aCard("d", "2026-08-01")]),
+    { kind: "failed", stage: "Interview" } as const,
+  ];
+
+  it("is the card that moves up into the gap", () => {
+    expect(neighbourOf(board, "a")?.id).toBe("b");
+    expect(neighbourOf(board, "b")?.id).toBe("c");
+  });
+
+  it("is the one above when nothing moves up", () => {
+    expect(neighbourOf(board, "c")?.id).toBe("b");
+  });
+
+  it("is nobody when the card was alone, whatever the next column holds", () => {
+    expect(neighbourOf(board, "d")).toBeUndefined();
+  });
+
+  it("is nobody for a card the board does not hold", () => {
+    expect(neighbourOf(board, "z")).toBeUndefined();
   });
 });

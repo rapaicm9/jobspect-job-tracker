@@ -14,11 +14,14 @@ import { toStage, toWorkMode, type Stage, type UnknownStage, type WorkMode } fro
  */
 export interface ApplicationRow {
   id: string;
+  campaignId: string;
   role: string;
   companyName: string | null;
   stage: Stage | UnknownStage;
   appliedDate: string;
   applicationDeadline: string | null;
+  /** Kept by an application that has left Offer, so it means nothing without the stage. */
+  offerDecisionDeadline: string | null;
   source: string | null;
   compensation: Money | null;
   location: string | null;
@@ -28,11 +31,13 @@ export interface ApplicationRow {
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface ApplicationSummary {
   id: string;
+  campaignId: string;
   role: string;
   companyName: null | string;
   stage: string;
   appliedDate: string;
   applicationDeadline: null | string;
+  offerDecisionDeadline: null | string;
   source: null | string;
   compensation: null | { amount: number; currency: string };
   location: null | string;
@@ -42,6 +47,7 @@ export interface ApplicationSummary {
 export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
   return {
     id: summary.id,
+    campaignId: summary.campaignId,
     role: summary.role,
     companyName: summary.companyName,
     // Never throws and never drops the row: a stage this build has not heard of
@@ -50,6 +56,7 @@ export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
     stage: toStage(summary.stage),
     appliedDate: summary.appliedDate,
     applicationDeadline: summary.applicationDeadline,
+    offerDecisionDeadline: summary.offerDecisionDeadline,
     source: summary.source,
     compensation: summary.compensation,
     location: summary.location,

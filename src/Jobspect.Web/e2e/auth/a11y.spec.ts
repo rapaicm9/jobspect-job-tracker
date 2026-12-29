@@ -5,8 +5,12 @@ import { applyTheme, expectTheme } from "../theme";
 
 import {
   anEmail,
+  dragCardTo,
   dragCardToCloseOut,
-  liftCardWithKeyboard,
+  dropSettled,
+  failCalls,
+  liftCard,
+  openCardMenu,
   openPalette,
   openTransitionMenu,
   registerThroughTheForm,
@@ -81,9 +85,18 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     test("the command palette has none while it is open", async ({ page }) => {
-      await registerThroughTheForm(page, anEmail());
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(
+        email,
+        Array.from({ length: 9 }, () => ({ role: "Analyst", companyName: "Acme" })),
+      );
 
       await openPalette(page);
+      // With a command, an application and the line under them all showing.
+      await page.getByPlaceholder("Find an application, screen or campaign").fill("anal");
+      await expect(page.getByText("Keep typing")).toBeVisible();
+      await page.keyboard.press("ArrowDown");
 
       // A dialog over a combobox is the most accessibility-sensitive thing on
       // this screen, and a sweep with it closed would never see any of it.
@@ -95,10 +108,96 @@ for (const theme of ["light", "dark"] as const) {
       ).toEqual([]);
     });
 
-    test("the board has none with a card lifted", async ({ page }) => {
-      // A lifted card carries aria-pressed, aria-grabbed and aria-roledescription
-      // that only exist while a drag is live, and the close-out zone only exists
-      // then at all - so a sweep of the board at rest judges none of it.
+    test("the board has none with a card lifted, or a menu open", async ({ page }) => {
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Offer", role: "Frontend Engineer", companyName: "Acme" },
+      ]);
+      await page.goto("/board");
+
+      const sweep = async () => {
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        return violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      };
+
+      await openCardMenu(page, "Frontend Engineer");
+      expect(await sweep(), "axe found violations with a card's menu open").toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toBeHidden();
+
+      await liftCard(page, "Frontend Engineer");
+      expect(await sweep(), "axe found violations with a card lifted").toEqual([]);
+
+      // Over each kind of target, whose ground changes under its text.
+      for (const name of ["Screening", "Close out"]) {
+        const target = await page.getByRole("region", { name }).boundingBox();
+        await page.mouse.move(target!.x + target!.width / 2, target!.y + 200, { steps: 8 });
+        await expect(page.getByRole("region", { name })).toHaveAttribute("data-over", "true");
+        expect(await sweep(), `axe found violations with a card over ${name}`).toEqual([]);
+      }
+
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+    });
+
+    test("the board has none with a date on every card", async ({ page }) => {
+      // Near ones are the only text on a fill, and the sweep of every route has none:
+      // its dates are fixed, so whether one is near depends on the day it is run.
+      const inDays = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "Closing", applicationDeadline: inDays(1) },
+        { stage: "Applied", role: "Closed", applicationDeadline: inDays(-5) },
+        {
+          stage: "Offer",
+          role: "Deciding",
+          compensation: { amount: 65000, currency: "GBP" },
+          offerDecisionDeadline: inDays(2),
+        },
+        { stage: "Offer", role: "Weighing", offerDecisionDeadline: inDays(20) },
+        { stage: "Offer", role: "Missed", offerDecisionDeadline: inDays(-1) },
+      ]);
+      await page.goto("/board");
+      await expect(page.getByText("Closes tomorrow")).toBeVisible();
+
+      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+      expect(violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`)).toEqual([]);
+    });
+
+    test.describe("on a phone", () => {
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+      test("the board has none, at either end of it", async ({ page }) => {
+        const email = anEmail();
+        await registerThroughTheForm(page, email);
+        await seedCampaign(email, "Contracting");
+        await seedApplications(email, [
+          { stage: "Applied", role: "Frontend Engineer", companyName: "Acme" },
+          { stage: "Offer", role: "Product Designer", companyName: "Quillon" },
+        ]);
+        await page.goto("/board");
+
+        for (const stage of ["Applied", "Offer"]) {
+          const link = page.getByRole("navigation", { name: "Stages" }).getByText(stage);
+          await link.tap();
+          await expect(link).toHaveAttribute("aria-current", "true");
+
+          const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+          expect(
+            violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
+            `axe found violations at ${stage}`,
+          ).toEqual([]);
+        }
+      });
+    });
+
+    test("the board has none while it says what a move did", async ({ page }) => {
       const email = anEmail();
       await registerThroughTheForm(page, email);
       await seedApplications(email, [
@@ -106,14 +205,24 @@ for (const theme of ["light", "dark"] as const) {
       ]);
       await page.goto("/board");
 
-      await liftCardWithKeyboard(page, "Frontend Engineer");
+      const sweep = async () => {
+        await dropSettled(page);
+        // Faded in, and judged part way through it would be judged at half its colour.
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        return violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      };
 
-      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+      await dragCardTo(page, "Frontend Engineer", "Interview");
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      expect(await sweep(), "axe found violations with a move announced").toEqual([]);
 
-      expect(
-        violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
-        "axe found violations with a card lifted",
-      ).toEqual([]);
+      await failCalls(email, ["transition-unavailable"]);
+      await dragCardTo(page, "Frontend Engineer", "Offer");
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+      expect(await sweep(), "axe found violations with a refusal showing").toEqual([]);
     });
 
     test("the board's outcome picker has none while it is open", async ({ page }) => {
@@ -127,6 +236,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/board");
 
       await dragCardToCloseOut(page, "Frontend Engineer");
+      await page.evaluate(() =>
+        Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+      );
 
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
 

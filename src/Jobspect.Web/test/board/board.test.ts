@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  campaignNamesInView,
+  describeCard,
+  factsFor,
+  hasNothingActive,
   isBoardEmpty,
   toBoardCard,
-  toDeadlineChip,
+  toClosingNote,
+  toDecisionNote,
   type Board,
   type BoardCardSource,
 } from "@/features/board/board";
@@ -17,54 +22,96 @@ function aSource(overrides: Partial<BoardCardSource> = {}): BoardCardSource {
     companyName: "Acme",
     appliedDate: "2026-08-01",
     applicationDeadline: null,
+    offerDecisionDeadline: null,
+    compensation: null,
     ...overrides,
   };
 }
 
-describe("toDeadlineChip", () => {
-  it("names the day for anything inside the reminder window", () => {
+describe("toClosingNote", () => {
+  it("presses anything inside the reminder window", () => {
     // The window is three days because that is when the account's own reminder
     // fires, so the chip appears over exactly the days they are already being
     // told about rather than on a threshold this client invented.
-    expect(toDeadlineChip("2026-08-19", TODAY)?.label).toBe("Due today");
-    expect(toDeadlineChip("2026-08-20", TODAY)?.label).toBe("Due tomorrow");
-    expect(toDeadlineChip("2026-08-21", TODAY)?.label).toBe("Due in 2 days");
-    expect(toDeadlineChip("2026-08-22", TODAY)?.label).toBe("Due in 3 days");
+    expect(toClosingNote("2026-08-19", TODAY)?.label).toBe("Closes today");
+    expect(toClosingNote("2026-08-20", TODAY)?.label).toBe("Closes tomorrow");
+    expect(toClosingNote("2026-08-21", TODAY)?.label).toBe("Closes in 2 days");
+    expect(toClosingNote("2026-08-22", TODAY)).toEqual({
+      date: "2026-08-22",
+      label: "Closes in 3 days",
+      pressing: true,
+    });
   });
 
-  it("says nothing about a deadline that is not near yet", () => {
+  it("says nothing about a date that is not near yet", () => {
     // A chip on every card is a chip that means nothing. Four days out is the
     // first day the account has heard nothing about.
-    expect(toDeadlineChip("2026-08-23", TODAY)).toBeNull();
-    expect(toDeadlineChip("2027-01-01", TODAY)).toBeNull();
+    expect(toClosingNote("2026-08-23", TODAY)).toBeNull();
+    expect(toClosingNote("2027-01-01", TODAY)).toBeNull();
   });
 
-  it("keeps saying so once the day has passed", () => {
-    // A deadline that has gone is more worth showing than one approaching, and it
-    // never ages out of the window the way a future one ages into it.
-    const chip = toDeadlineChip("2026-08-18", TODAY);
-
-    expect(chip?.label).toBe("Overdue");
-    expect(chip?.overdue).toBe(true);
-    expect(toDeadlineChip("2020-01-01", TODAY)?.label).toBe("Overdue");
+  it("states a date that has gone without pressing it", () => {
+    // The application was sent before it closed, so nothing here is late.
+    expect(toClosingNote("2026-08-18", TODAY)).toEqual({
+      date: "2026-08-18",
+      label: "Closed 18 Aug",
+      pressing: false,
+    });
+    expect(toClosingNote("2025-08-30", TODAY)?.label).toBe("Closed 30 Aug 2025");
   });
 
-  it("carries the date itself, so the chip can be a <time>", () => {
-    expect(toDeadlineChip("2026-08-20", TODAY)?.date).toBe("2026-08-20");
+  it("answers null when there is no date or it cannot be read", () => {
+    expect(toClosingNote(null, TODAY)).toBeNull();
+    expect(toClosingNote("2026-08-20T09:00:00Z", TODAY)).toBeNull();
+  });
+});
+
+describe("toDecisionNote", () => {
+  it("is said however far off it is, and pressed once it is near", () => {
+    expect(toDecisionNote("2026-08-19", TODAY)).toMatchObject({
+      label: "Decide today",
+      pressing: true,
+    });
+    expect(toDecisionNote("2026-08-20", TODAY)).toMatchObject({
+      label: "Decide by tomorrow",
+      pressing: true,
+    });
+    expect(toDecisionNote("2026-08-22", TODAY)).toMatchObject({
+      label: "Decide by 22 Aug",
+      pressing: true,
+    });
+    expect(toDecisionNote("2026-08-23", TODAY)).toMatchObject({
+      label: "Decide by 23 Aug",
+      pressing: false,
+    });
+    expect(toDecisionNote("2027-01-04", TODAY)?.label).toBe("Decide by 4 Jan");
   });
 
-  it("answers null when there is no deadline or it cannot be read", () => {
-    expect(toDeadlineChip(null, TODAY)).toBeNull();
-    expect(toDeadlineChip("2026-08-20T09:00:00Z", TODAY)).toBeNull();
+  it("says when it was once it has gone", () => {
+    expect(toDecisionNote("2026-08-18", TODAY)).toMatchObject({
+      label: "Decision was due 18 Aug",
+      pressing: false,
+    });
+  });
+
+  it("answers null when no date was recorded", () => {
+    expect(toDecisionNote(null, TODAY)).toBeNull();
   });
 });
 
 describe("toBoardCard", () => {
-  it("keeps the applied date raw, so the card can render it twice", () => {
-    // The same reason the list's mapper does: a date cell renders a label for a
-    // reader and the ISO value into `<time dateTime>`, and formatting in here
-    // would throw the second one away.
-    expect(toBoardCard(aSource(), TODAY).appliedDate).toBe("2026-08-01");
+  it("says how long ago it was, and keeps the date", () => {
+    // The age is what a reader compares cards by. The date is what the columns
+    // are sorted by, and what the card says on hover.
+    const card = toBoardCard(aSource(), TODAY);
+
+    expect(card.applied).toBe("18 days ago");
+    expect(card.appliedDate).toBe("2026-08-01");
+  });
+
+  it("gives the date itself for a day still to come", () => {
+    // The API takes one, and "in 3 days" would be a promise rather than an age.
+    expect(toBoardCard(aSource({ appliedDate: "2026-08-22" }), TODAY).applied).toBe("22 Aug");
   });
 
   it("carries an application with no company", () => {
@@ -82,12 +129,59 @@ describe("toBoardCard", () => {
     expect(toBoardCard(aSource(), TODAY)).not.toHaveProperty("stage");
   });
 
-  it("resolves the deadline against the day it is handed, not the machine's", () => {
+  it("resolves its dates against the day it is handed, not the machine's", () => {
     const source = aSource({ applicationDeadline: "2026-08-20" });
 
-    expect(toBoardCard(source, "2026-08-19").deadline?.label).toBe("Due tomorrow");
+    expect(toBoardCard(source, "2026-08-19").closing?.label).toBe("Closes tomorrow");
     // The same card, read by an account whose day has already turned over.
-    expect(toBoardCard(source, "2026-08-21").deadline?.label).toBe("Overdue");
+    expect(toBoardCard(source, "2026-08-21").closing?.label).toBe("Closed 20 Aug");
+  });
+});
+
+describe("factsFor", () => {
+  const card = toBoardCard(
+    aSource({
+      applicationDeadline: "2026-08-20",
+      offerDecisionDeadline: "2026-08-21",
+      compensation: { amount: 65000, currency: "GBP" },
+    }),
+    TODAY,
+  );
+
+  it("gives the posting's date only while nobody has answered", () => {
+    expect(factsFor(card, "Applied")).toEqual({ note: card.closing, compensation: null });
+    expect(factsFor(card, "Screening")).toEqual({ note: null, compensation: null });
+    expect(factsFor(card, "Interview")).toEqual({ note: null, compensation: null });
+  });
+
+  it("gives the decision and the pay once there is an offer", () => {
+    expect(factsFor(card, "Offer")).toEqual({ note: card.decision, compensation: "£65,000" });
+  });
+});
+
+describe("campaignNamesInView", () => {
+  const campaigns = [
+    { id: "a", name: "Permanent" },
+    { id: "b", name: "Contracting" },
+    { id: "c", name: "Last year" },
+  ];
+
+  it("names the campaigns the cards are spread across", () => {
+    expect([...campaignNamesInView(["a", "b", "a"], campaigns)]).toEqual([
+      ["a", "Permanent"],
+      ["b", "Contracting"],
+    ]);
+  });
+
+  it("names none when every card is in the same one", () => {
+    // However many the account holds: the name would be on every card and tell
+    // none of them apart.
+    expect(campaignNamesInView(["a", "a"], campaigns).size).toBe(0);
+    expect(campaignNamesInView([], campaigns).size).toBe(0);
+  });
+
+  it("names none when the names could not be read", () => {
+    expect(campaignNamesInView(["a", "b"], []).size).toBe(0);
   });
 });
 
@@ -120,6 +214,7 @@ describe("isBoardEmpty", () => {
     };
 
     expect(isBoardEmpty(board)).toBe(false);
+    expect(hasNothingActive(board.columns)).toBe(true);
   });
 
   it("is not empty when a column is simply holding something", () => {
@@ -141,6 +236,16 @@ describe("isBoardEmpty", () => {
     };
 
     expect(isBoardEmpty(board)).toBe(false);
+    expect(hasNothingActive(board.columns)).toBe(false);
     expect(isBoardEmpty({ columns: [loaded(0)], closed: { kind: "failed" } })).toBe(false);
+  });
+});
+
+describe("describeCard", () => {
+  it("names the company when there is one", () => {
+    expect(describeCard(toBoardCard(aSource(), TODAY))).toBe("Frontend Engineer at Acme");
+    expect(describeCard(toBoardCard(aSource({ companyName: null }), TODAY))).toBe(
+      "Frontend Engineer",
+    );
   });
 });

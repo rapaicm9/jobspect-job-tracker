@@ -13,34 +13,37 @@
 // in its original column, so every drop resolves to the column the card started
 // in - or, once the accept rules are on, to nothing at all.
 
-import { Accessibility, KeyboardSensor, StyleInjector } from "@dnd-kit/dom";
-import {
-  DragDropProvider,
-  type DragEndEvent,
-  type DragOverEvent,
-  type DragStartEvent,
-} from "@dnd-kit/react";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { Accessibility, StyleInjector } from "@dnd-kit/dom";
+import { DragDropProvider } from "@dnd-kit/react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 
-import { ACTIVE_STAGES, type ActiveStage, type TerminalStage } from "@/lib/enums";
+import {
+  ACTIVE_STAGES,
+  isTerminalStage,
+  type ActiveStage,
+  type Stage,
+  type TerminalStage,
+} from "@/lib/enums";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
-import { Alert, AlertDescription } from "@/ui/alert";
+import { createDropdownMenuHandle } from "@/ui/dropdown-menu";
 
 import { closeCard } from "../actions/close-card";
 import { moveCard } from "../actions/move-card";
+import { columnHeadingId, describeCard, type Board, type BoardCard } from "../board";
 import {
-  announceDragEnd,
-  announceDragOver,
-  announceDragStart,
-  BOARD_INSTRUCTIONS,
-  describeCard,
-} from "../announcements";
-import { boardKeyboardSensor } from "../board-keyboard-sensor";
-import type { Board } from "../board";
-import { applyOptimisticMove, CLOSE_OUT_TARGET, findCard, type OptimisticMove } from "../drag";
-import { problemFor, successFor, type MoveOutcome } from "../move";
+  applyOptimisticMove,
+  CLOSE_OUT_TARGET,
+  findCard,
+  neighbourOf,
+  type OptimisticMove,
+} from "../drag";
+import { isWorthRetrying, problemFor, successFor, undoneFor, type MoveOutcome } from "../move";
+
+import { cardPointerSensor } from "../pointer-sensor";
 
 import { BoardColumns } from "./board-columns";
+import { BoardMessage, type Message } from "./board-message";
+import { CardMenu, type CardMenuSubject } from "./card-menu";
 import { CloseOutDialog, type ClosingCard } from "./close-out-dialog";
 
 export interface BoardDragProps {
@@ -59,69 +62,86 @@ export interface BoardDragProps {
   nonce: string;
 }
 
+/** Each action is bounded to its own kind of stage, so the destination picks between them. */
+function write({ card, to }: OptimisticMove, idempotencyKey: string): Promise<MoveOutcome> {
+  const applicationId = card.id;
+
+  return isTerminalStage(to)
+    ? closeCard({ applicationId, outcome: to, idempotencyKey })
+    : moveCard({ applicationId, targetStage: to, idempotencyKey });
+}
+
+/**
+ * Resolves once a card that has just been dropped has come to rest.
+ *
+ * It takes a quarter of a second to reach its new column, and a refusal can be back
+ * before that. Putting the card in its old column then takes away the place it was
+ * on its way to, and it shrinks into the corner of the page instead.
+ */
+async function landed(): Promise<void> {
+  const card = document.querySelector("[data-dnd-dropping]");
+  if (card === null) return;
+
+  await Promise.allSettled(card.getAnimations().map((animation) => animation.finished));
+}
+
 function isActiveStage(value: string): value is ActiveStage {
   return (ACTIVE_STAGES as readonly string[]).includes(value);
 }
 
 export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
-  const [problem, setProblem] = useState<string | null>(null);
-  const [, startMoving] = useTransition();
-
-  /** What the last move did, for the status region. Nothing on screen says it. */
-  const [outcome, setOutcome] = useState<string | null>(null);
+  /** What the last move did, and what can be done about it. */
+  const [message, setMessage] = useState<Message | null>(null);
+  const [isMoving, startMoving] = useTransition();
+  const dismiss = useCallback(() => {
+    setMessage(null);
+  }, []);
 
   /** Set by a drop on the close-out zone, cleared by picking or dismissing. */
   const [closing, setClosing] = useState<ClosingCard | null>(null);
 
-  // Where the picker sends focus when it closes. See `CloseOutDialog`.
+  /** The one menu every card's button opens. */
+  const [menu] = useState(() => createDropdownMenuHandle<CardMenuSubject>());
+
   const boardRef = useRef<HTMLDivElement>(null);
 
   /**
-   * The board as the announcements read it.
+   * Where focus belongs once a card has been moved, or asked about: on that card,
+   * or once it is closed out, on the one beside it. With no such card it is the
+   * column's heading.
    *
-   * A ref rather than a closure, and that is a constraint rather than a
-   * preference. The Accessibility plugin reads its `announcements` object once,
-   * in its constructor, and the plugin registry keys instances by constructor -
-   * so re-registering with a fresh object only assigns an `options` property
-   * nothing reads again. A closure over the board would be frozen at first mount
-   * and would describe columns from before any drag.
+   * Held as an id and looked up at the time. A move takes the card's button out of
+   * the page along with the column it was in, and puts a new one in another.
    */
-  const latest = useRef(board);
-  useEffect(() => {
-    latest.current = board;
-  }, [board]);
+  const returnTo = useRef<{
+    cardId: string | null;
+    stage: Stage;
+    /** Bring it into view, for a keyboard. Under a pointer the board holds still. */
+    reveal: boolean;
+  } | null>(null);
 
-  /**
-   * dnd-kit's three lifecycle announcements, in the board's own words.
-   *
-   * Built once, for the reason above: the plugin keeps the object it was
-   * constructed with. `undefined` rather than null is what the plugin reads as
-   * "say nothing".
-   */
-  const [announcements] = useState(() => ({
-    dragstart({ operation: { source } }: DragStartEvent) {
-      const from = String(source?.type ?? "");
-      if (source == null || !isActiveStage(from)) return;
+  /** Whether a move is still changing the columns, and may yet take focus with it. */
+  const settling = useRef(false);
 
-      return announceDragStart(latest.current, String(source.id), from) ?? undefined;
-    },
+  const findReturn = () => {
+    if (returnTo.current === null) return null;
 
-    dragover({ operation: { source, target } }: DragOverEvent) {
-      if (source == null) return;
+    const { cardId, stage } = returnTo.current;
+    const button =
+      cardId === null
+        ? null
+        : boardRef.current?.querySelector<HTMLElement>(`[data-card-menu="${cardId}"]`);
 
-      const targetId = target == null ? null : String(target.id);
+    return button ?? document.getElementById(columnHeadingId(stage));
+  };
 
-      return announceDragOver(latest.current, String(source.id), targetId) ?? undefined;
-    },
+  /** For the menu and the picker, which give focus away themselves and never scroll to it. */
+  const returnFocus = () => {
+    const target = findReturn();
+    if (returnTo.current?.reveal) target?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
-    dragend({ operation: { source, target }, canceled }: DragEndEvent) {
-      if (source == null) return;
-
-      const targetId = target == null ? null : String(target.id);
-
-      return announceDragEnd(latest.current, String(source.id), targetId, canceled) ?? undefined;
-    },
-  }));
+    return target;
+  };
 
   /**
    * The move as it looks before the server has answered.
@@ -142,6 +162,21 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
    */
   const [columns, applyMove] = useOptimistic(board.columns, applyOptimisticMove);
 
+  // Focus goes with whatever held it: a card's button into another column, or a
+  // message's once it has been answered. Only when it is lost, though - by now it may
+  // be somewhere it was put on purpose.
+  useEffect(() => {
+    if (!settling.current) return;
+
+    if (document.activeElement === null || document.activeElement === document.body) {
+      findReturn()?.focus({ preventScroll: returnTo.current?.reveal !== true });
+    }
+
+    // Not when the answer arrives, which is before the columns have caught up with
+    // it: a refused card is still on its way back, and takes focus with it again.
+    if (!isMoving) settling.current = false;
+  }, [columns, message, isMoving]);
+
   // The key belongs to the destination, so dropping the same card on the same
   // column twice is one intent and dropping it elsewhere is another.
   const intent = useRef<Intent | null>(null);
@@ -149,80 +184,104 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
   /**
    * One optimistic move and the write behind it, whichever gesture raised it.
    *
-   * Shared by the drag and the close-out because the two differ only in where the
-   * card is going and which action is spoken to. Everything around that - the key,
-   * the transition, what a refusal says - is one behaviour, and it was one switch
-   * copied twice before this existed.
+   * Shared by the drag, the menu, the picker and both answers a message can offer,
+   * because they differ only in where the card is going. Everything around that - the
+   * key, the transition, what a refusal says - is one behaviour.
    */
-  const move = (change: OptimisticMove, write: (key: string) => Promise<MoveOutcome>) => {
-    intent.current = keyForIntent(intent.current, `${change.cardId}:${change.to}`);
+  const move = (change: OptimisticMove, { undoing = false } = {}) => {
+    const { card, from, to } = change;
+    const subject = describeCard(card);
+
+    settling.current = true;
+    intent.current = keyForIntent(intent.current, `${card.id}:${to}`);
     const { key } = intent.current;
-
-    // Read before the write, because a success takes the card out of the columns
-    // this looks in - and the sentence needs to name it.
-    const card = findCard(columns, change.cardId);
-
-    setProblem(null);
-    setOutcome(null);
 
     startMoving(async () => {
       applyMove(change);
 
-      const result = await write(key);
+      const result = await write(change, key);
+      await landed();
 
       // Spent. The next drag of this card is a new intent, even to the same
       // destination, because the first one is no longer in flight.
       if (result.kind === "moved") intent.current = null;
 
-      setProblem(problemFor(result));
+      const answer = (next: OptimisticMove, options?: { undoing: boolean }) => () => {
+        returnTo.current = {
+          cardId: card.id,
+          stage: isTerminalStage(next.to) ? next.from : next.to,
+          reveal: true,
+        };
+        setMessage((current) => (current === null ? null : { ...current, answering: true }));
+        move(next, options);
+      };
 
-      // Only a success. A refusal renders the visible alert, which announces
-      // itself, and saying it twice is worse than saying it once.
-      if (result.kind === "moved" && card !== undefined) {
-        setOutcome(successFor(describeCard(card), change.to));
-      }
+      const problem = problemFor(result, subject, to);
+
+      setMessage(
+        problem === null
+          ? {
+              kind: "moved",
+              answering: false,
+              text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
+              // Not offered on an undo, which would be a button for changing one's
+              // mind for ever.
+              action: undoing
+                ? null
+                : { kind: "undo", run: answer({ card, from: to, to: from }, { undoing: true }) },
+            }
+          : {
+              kind: "refused",
+              answering: false,
+              text: problem,
+              action: isWorthRetrying(result)
+                ? { kind: "retry", run: answer(change, { undoing }) }
+                : null,
+            },
+      );
     });
   };
+
+  /** Before it goes, while there is still something beside it. */
+  const besideOf = (card: BoardCard, stage: ActiveStage, reveal: boolean) => ({
+    cardId: neighbourOf(columns, card.id)?.id ?? null,
+    stage,
+    reveal,
+  });
 
   const closeOut = (outcome: TerminalStage) => {
     if (closing === null) return;
 
     const { card, from } = closing;
+    returnTo.current = besideOf(card, from, false);
     setClosing(null);
+    move({ card, from, to: outcome });
+  };
 
-    move({ cardId: card.id, from, to: outcome }, (key) =>
-      closeCard({ applicationId: card.id, outcome, idempotencyKey: key }),
-    );
+  const moveFromMenu = ({ card, stage }: CardMenuSubject, to: Stage, byKeyboard: boolean) => {
+    returnTo.current = isTerminalStage(to)
+      ? besideOf(card, stage, byKeyboard)
+      : { cardId: card.id, stage: to, reveal: byKeyboard };
+
+    setMessage(null);
+    move({ card, from: stage, to });
   };
 
   return (
     <DragDropProvider
-      // Every default kept, with two swapped for configured copies: the plugin
-      // that writes a stylesheet, so it carries the nonce, and the one that
-      // speaks, so it speaks about applications rather than about draggable
-      // items. Replacing the array outright would drop the auto-scroller and the
-      // rest of the accessibility wiring with them.
+      // Every default kept but two. The one that writes a stylesheet is swapped for a
+      // copy that carries the nonce, and the one that describes a keyboard drag is
+      // left out with the drag it describes: it would make a button of every card.
       plugins={(defaults) => [
         ...defaults.filter((plugin) => plugin !== StyleInjector && plugin !== Accessibility),
         StyleInjector.configure({ nonce }),
-        Accessibility.configure({
-          // Fixes the live region's element id at `dnd-kit-announcement-board`,
-          // which is how a test reads it rather than guessing between this
-          // region and the outcome one below.
-          id: "board",
-          announcements,
-          screenReaderInstructions: { draggable: BOARD_INSTRUCTIONS },
-        }),
       ]}
-      // The stock keyboard sensor moves by pixels. See `board-keyboard-sensor.ts`.
-      sensors={(defaults) => [
-        ...defaults.filter((sensor) => sensor !== KeyboardSensor),
-        boardKeyboardSensor,
-      ]}
+      sensors={[cardPointerSensor]}
       onDragStart={() => {
         // Cleared as the next drag begins rather than when the last one ended, so
         // the sentence stays readable for as long as the screen is still.
-        setOutcome(null);
+        setMessage(null);
+        returnTo.current = null;
       }}
       onDragEnd={(event) => {
         const { source, target } = event.operation;
@@ -241,16 +300,16 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
 
         if (!isActiveStage(from)) return;
 
+        const card = findCard(columns, cardId);
+        if (card === undefined) return;
+
         // The close-out zone, checked before the column guard below because it is
         // the one target whose id is not a stage. Nothing is written and nothing
         // moves: the drop asks the question and the picker is where it is
         // answered, so a card that lifted out of its column here would be
         // claiming a decision the user has not made.
         if (to === CLOSE_OUT_TARGET) {
-          const card = findCard(columns, cardId);
-          if (card === undefined) return;
-
-          setProblem(null);
+          returnTo.current = { cardId, stage: from, reveal: false };
           setClosing({ card, from });
           return;
         }
@@ -261,37 +320,25 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
         if (from === to) return;
         if (!isActiveStage(to)) return;
 
-        move({ cardId, from, to }, (key) =>
-          moveCard({ applicationId: cardId, targetStage: to, idempotencyKey: key }),
-        );
+        move({ card, from, to });
       }}
     >
-      {/* Focusable only programmatically, as the picker's landing place. */}
-      <div ref={boardRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-        {/* What the move did, for anyone who cannot see that the card is now in
-            another column. Successes only: a refusal renders the alert below,
-            which is assertive and announces itself, and one outcome said twice is
-            worse than said once. Always mounted, because a live region added to
-            the page at the moment it has something to say is a live region a
-            screen reader has not been watching. */}
-        <p id="board-outcome" role="status" className="sr-only">
-          {outcome}
-        </p>
-
-        {problem !== null && (
-          // One region rather than one per card: by the time this renders the
-          // card is back in the column it came from, which may be scrolled out of
-          // view. The primitive carries `role="alert"`, which is what announces a
-          // refusal - successes go to the status region above instead, since a
-          // banner over the columns on every drag is noise.
-          <Alert variant="destructive">
-            <AlertDescription>{problem}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* The close-out rail is inside this, in a track of its own after Offer. */}
-        <BoardColumns columns={columns} campaignId={campaignId} />
+      <div ref={boardRef} className="flex flex-1 flex-col">
+        {/* The close-out area is inside this, in a track of its own after Offer. */}
+        <BoardColumns columns={columns} campaignId={campaignId} menu={menu} />
       </div>
+
+      <CardMenu
+        menu={menu}
+        onOpen={() => {
+          // Closed without a choice, it goes back to the button it was opened from.
+          returnTo.current = null;
+        }}
+        onMove={moveFromMenu}
+        returnFocus={returnFocus}
+      />
+
+      <BoardMessage message={message} onDismiss={dismiss} />
 
       <CloseOutDialog
         closing={closing}
@@ -299,7 +346,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
           setClosing(null);
         }}
         onPick={closeOut}
-        boardRef={boardRef}
+        returnFocus={returnFocus}
       />
     </DragDropProvider>
   );

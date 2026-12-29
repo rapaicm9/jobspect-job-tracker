@@ -87,3 +87,45 @@ export function daysUntil(
 
   return Math.round((target - from) / DAY);
 }
+
+/** Half a year, inside which a day and a month can only mean the nearest one. */
+const UNMISTAKABLE_DAYS = 182;
+
+/**
+ * "11 Aug", or "11 Aug 2025" where leaving the year out could mislead.
+ *
+ * Which is a date in another year and a long way off. Going by the year alone would
+ * put one on every date in the week either side of New Year.
+ */
+export function formatShortDate(
+  value: string | null | undefined,
+  today: string | null | undefined,
+): string | null {
+  const days = daysUntil(value, today);
+  if (days === null) return formatDate(value);
+
+  const sameYear = value?.slice(0, 4) === today?.slice(0, 4);
+
+  return sameYear || Math.abs(days) <= UNMISTAKABLE_DAYS
+    ? formatDayAndMonth(value ?? "")
+    : formatDate(value);
+}
+
+const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
+
+/**
+ * "today", "yesterday", "41 days ago".
+ *
+ * Days however many there are, because what this is read for is comparing one
+ * application with the next and "a month ago" covers half a column. Null for a day
+ * still to come, which has no age.
+ */
+export function formatDaysAgo(
+  date: string | null | undefined,
+  today: string | null | undefined,
+): string | null {
+  const days = daysUntil(date, today);
+  if (days === null || days > 0) return null;
+
+  return relative.format(days, "day");
+}

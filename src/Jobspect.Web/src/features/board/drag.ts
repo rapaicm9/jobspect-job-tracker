@@ -59,6 +59,22 @@ export function closeOutcomesFor(stage: ActiveStage): TerminalStage[] {
   return TERMINAL_STAGES.filter((outcome) => outcome !== "Accepted" || stage === "Offer");
 }
 
+/**
+ * Everywhere a card in this stage can go, for its menu.
+ *
+ * Read off the two rules above rather than stated a third time, so the menu cannot
+ * offer a move that a drop would not.
+ */
+export function movesFrom(stage: ActiveStage): {
+  advanceTo: ActiveStage[];
+  closeAs: TerminalStage[];
+} {
+  return {
+    advanceTo: ACTIVE_STAGES.filter((target) => stagesAcceptedBy(target).includes(stage)),
+    closeAs: closeOutcomesFor(stage),
+  };
+}
+
 /** The card behind an id, since a drop hands over nothing else. */
 export function findCard(columns: BoardColumn[], cardId: string): BoardCard | undefined {
   for (const column of columns) {
@@ -71,13 +87,29 @@ export function findCard(columns: BoardColumn[], cardId: string): BoardCard | un
   return undefined;
 }
 
+/**
+ * The card that takes this one's place when it leaves its column, or the one
+ * above it when it was the last. Undefined when it was the only card there.
+ */
+export function neighbourOf(columns: BoardColumn[], cardId: string): BoardCard | undefined {
+  for (const column of columns) {
+    if (column.kind !== "loaded") continue;
+
+    const at = column.cards.findIndex((entry) => entry.id === cardId);
+    if (at >= 0) return column.cards[at + 1] ?? column.cards[at - 1];
+  }
+
+  return undefined;
+}
+
 export interface OptimisticMove {
-  cardId: string;
-  from: ActiveStage;
   /**
-   * Any stage, not just an active one. A close-out names a terminal stage the
-   * board holds no column for, which needs no branch below - see there.
+   * The card itself rather than its id. Taking a close-out back puts a card on the
+   * board that the board is not holding, so there is nowhere to look it up.
    */
+  card: BoardCard;
+  /** Any stage, not just an active one, at both ends: see `applyOptimisticMove`. */
+  from: Stage;
   to: Stage;
 }
 
@@ -122,24 +154,27 @@ function withCardAt(cards: BoardCard[], card: BoardCard): BoardCard[] {
  * A close-out needs no branch of its own. `to` is a terminal stage, no column
  * carries one, so the card is taken out of the column it was in and no column
  * receives it - which is exactly what closing an application does to this board.
+ * Taking one back is the same thing the other way round.
  */
 export function applyOptimisticMove(
   columns: BoardColumn[],
-  { cardId, from, to }: OptimisticMove,
+  { card, from, to }: OptimisticMove,
 ): BoardColumn[] {
-  const source = columns.find((column) => column.stage === from);
-  const card =
-    source?.kind === "loaded" ? source.cards.find((entry) => entry.id === cardId) : undefined;
-
   // Nothing to move, so nothing is changed: a card that has already left this
-  // column belongs to a drag that has already been reconciled.
-  if (card === undefined) return columns;
+  // column belongs to a drag that has already been reconciled. One coming back from
+  // an outcome was in no column, and is reconciled once any of them has it.
+  const source = columns.find((column) => column.stage === from);
+  const waiting =
+    source === undefined
+      ? findCard(columns, card.id) === undefined
+      : source.kind === "loaded" && source.cards.some((entry) => entry.id === card.id);
+  if (!waiting) return columns;
 
   return columns.map((column) => {
     if (column.kind !== "loaded") return column;
 
     if (column.stage === from) {
-      return { ...column, cards: column.cards.filter((entry) => entry.id !== cardId) };
+      return { ...column, cards: column.cards.filter((entry) => entry.id !== card.id) };
     }
 
     if (column.stage === to) {

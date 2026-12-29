@@ -460,6 +460,10 @@ paths:
             items:
               type: string
               format: uuid
+        - name: query
+          in: query
+          schema:
+            type: string
         - name: campaignId
           in: query
           schema:
@@ -2575,6 +2579,7 @@ components:
         - source
         - appliedDate
         - applicationDeadline
+        - offerDecisionDeadline
         - createdAt
         - updatedAt
       type: object
@@ -2618,6 +2623,11 @@ components:
           type: string
           format: date
         applicationDeadline:
+          type:
+            - 'null'
+            - string
+          format: date
+        offerDecisionDeadline:
           type:
             - 'null'
             - string

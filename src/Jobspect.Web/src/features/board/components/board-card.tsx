@@ -14,42 +14,100 @@
 
 import { useDraggable } from "@dnd-kit/react";
 import { ViewTransition } from "react";
-import { GripVertical } from "lucide-react";
 import Link from "next/link";
 
 import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
-import { cn } from "@/lib/utils";
 
-import type { BoardCard as Card } from "../board";
+import { factsFor, type BoardCard as Card, type DateNote } from "../board";
+import { CARD_LINK } from "../keyboard";
 
-export interface BoardCardBodyProps {
+import { CardMenuButton, type CardMenuHandle } from "./card-menu";
+
+export interface BoardCardProps {
   card: Card;
   href: string;
-  /** The grip, when there is a live drag behind it. The overlay passes none. */
-  handle?: React.ReactNode;
+  /** The column this card is in, which is what a target checks against. */
+  stage: ActiveStage;
+  menu: CardMenuHandle;
+  /** Whether Tab stops here. One card in each column is where it does. */
+  isStop: boolean;
+  onFocus: (cardId: string) => void;
 }
 
 /**
- * The card's contents, with no drag in them.
- *
- * Split out so the overlay can render the same card while it travels: the
- * overlay is outside the list and must not call the draggable hook, which has no
- * effect there anyway.
+ * A date with something to say about it: a chip while it can still be acted on, and
+ * ordinary text once it has gone or is a while off. The words say which.
  */
-export function BoardCardBody({ card, href, handle }: BoardCardBodyProps) {
-  const applied = formatDate(card.appliedDate);
+function Note({ note }: { note: DateNote }) {
+  const time = <time dateTime={note.date}>{note.label}</time>;
+
+  return note.pressing ? (
+    <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap text-foreground">
+      {time}
+    </span>
+  ) : (
+    time
+  );
+}
+
+/**
+ * One application: a link from edge to edge, with a menu on top of it.
+ *
+ * The link is the role and only the role, so what a screen reader hears is the name
+ * of the thing it opens. Its area is what covers the card.
+ */
+export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCardProps) {
+  // `type` is the whole of the client's move rule: a column accepts a set of
+  // types, so a drop the pipeline would refuse is never a drop.
+  const { ref } = useDraggable({ id: card.id, type: stage });
+  const appliedOn = formatDate(card.appliedDate);
+  const { note, compensation } = factsFor(card, stage);
+  // On a line of their own above when it was applied to, because for an offer that
+  // is the part being weighed up.
+  const isOffer = stage === "Offer";
 
   return (
-    <>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          {/* The role rather than the whole card, matching every other list in
-              the product: one link per item, and the link text names where it
-              goes. The grip beside it is what drags, so the two gestures never
-              compete for the same press. */}
+    // Named so a move between columns animates rather than jumping. Every card
+    // carries one, not just the one being moved: React pairs the element before
+    // an update with the element after it *by name*, so a name that only appears
+    // once the move has started has nothing to pair with and silently does
+    // nothing. Naming all of them also settles the cards that close the gap
+    // behind one that left.
+    <ViewTransition name={`card-${card.id}`}>
+      {/* dnd-kit lifts this element itself and moves it under the pointer, so
+          whatever is said about a drag here is said about the card in hand. It gets
+          the edge and the shadow of something off the page, because its fill is the
+          fill of every card it passes over. Never dimmed: that would fade the one
+          card being looked at.
+
+          Denser than the rest of the product's cards, and deliberately: a column
+          holding a real job search runs long enough that the padding is the
+          difference between scanning it and scrolling it. */}
+      <li
+        ref={ref}
+        onFocus={() => {
+          onFocus(card.id);
+        }}
+        className="relative rounded-lg border border-border bg-card p-2.5 data-dnd-dragging:border-border-strong data-dnd-dragging:shadow-lg"
+      >
+        {/* Clear of the menu, which is laid over the corner and takes no line of its
+            own: it is taller than the role, and a card with no company had the
+            difference standing empty under it. */}
+        <div className="pr-7 pointer-coarse:pr-9">
           <p className="text-sm font-medium text-foreground">
-            <Link href={href} className="underline-offset-4 hover:underline">
+            {/* The ring goes round the card, since the card is what opens. The
+                  margins keep whatever the keyboard has reached clear of the column
+                  names above and the message below. */}
+            <Link
+              href={href}
+              {...{ [CARD_LINK]: "" }}
+              tabIndex={isStop ? 0 : -1}
+              // Here rather than on the date it explains. This covers the card, so
+              // nothing underneath is ever what the pointer is over.
+              title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
+              className="scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring"
+            >
               {card.role}
             </Link>
           </p>
@@ -59,87 +117,41 @@ export function BoardCardBody({ card, href, handle }: BoardCardBodyProps) {
           )}
         </div>
 
-        {handle}
-      </div>
+        <CardMenuButton card={card} stage={stage} menu={menu} isStop={isStop} />
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {applied !== null && (
-          <span>
-            Applied <time dateTime={card.appliedDate}>{applied}</time>
-          </span>
-        )}
-
-        {card.deadline !== null && (
-          // The words carry it and the colour carries nothing: near and overdue
-          // are told apart by what the chip says, not by what shade it is.
-          <span
-            className={cn(
-              "inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap",
-              card.deadline.overdue ? "text-foreground" : "text-muted-foreground",
+        {isOffer && (compensation !== null || note !== null) && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {compensation !== null && (
+              <span className="text-foreground tabular-nums">{compensation}</span>
             )}
-          >
-            <time dateTime={card.deadline.date}>{card.deadline.label}</time>
-          </span>
+            {note !== null && <Note note={note} />}
+          </p>
         )}
-      </div>
-    </>
-  );
-}
 
-export interface BoardCardProps {
-  card: Card;
-  href: string;
-  /** The column this card is in, which is what a target checks against. */
-  stage: ActiveStage;
-}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <p>
+            {card.applied !== null && (
+              <>
+                Applied <time dateTime={card.appliedDate}>{card.applied}</time>
+              </>
+            )}
+            {!isOffer && note !== null && !note.pressing && (
+              <>
+                {" · "}
+                <Note note={note} />
+              </>
+            )}
+            {card.campaignName !== null && (
+              <>
+                {" · "}
+                <span className="sr-only">Campaign: </span>
+                {card.campaignName}
+              </>
+            )}
+          </p>
 
-export function BoardCard({ card, href, stage }: BoardCardProps) {
-  // `type` is the whole of the client's move rule: a column accepts a set of
-  // types, so a backward drop is never a drop rather than a refusal to explain.
-  const { ref, handleRef } = useDraggable({ id: card.id, type: stage });
-
-  return (
-    // Named so a move between columns animates rather than jumping. Every card
-    // carries one, not just the one being moved: React pairs the element before
-    // an update with the element after it *by name*, so a name that only appears
-    // once the move has started has nothing to pair with and silently does
-    // nothing. Naming all of them also settles the cards that close the gap
-    // behind one that left.
-    //
-    // `BoardCardBody` deliberately has none. It is rendered a second time inside
-    // the drag overlay, and two elements sharing a name is the one thing a view
-    // transition cannot have.
-    <ViewTransition name={`card-${card.id}`}>
-      {/* Nothing here changes while the card is being dragged, and that is not
-          an omission. dnd-kit lifts this element itself and moves it under the
-          pointer, so an `isDragging` treatment applies to the card in hand rather
-          than to anything left behind - dimming it fades what the user is
-          holding. */}
-      {/* Denser than the rest of the product's cards, and deliberately: a column
-          holding a real job search runs long enough that the padding is the
-          difference between scanning it and scrolling it. The grip below keeps
-          its own floor regardless - see there. */}
-      <li ref={ref} className="rounded-lg border border-border bg-card p-2.5">
-        <BoardCardBody
-          card={card}
-          href={href}
-          handle={
-            <button
-              ref={handleRef}
-              type="button"
-              // The accessible name says which card, because a column of
-              // identical "Move" buttons is not what a screen reader should hear.
-              aria-label={`Move ${card.role}`}
-              // The card around this got smaller and this did not. `--target-min`
-              // resolves to 44px under a coarse pointer, and nothing automated
-              // checks that floor - `target-size` in axe tests 24. It is held by
-              // the manual pass alone, so it does not move with the density.
-              className="-mr-1 -mt-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
-            >
-              <GripVertical aria-hidden="true" className="size-4" />
-            </button>
-          }
-        />
+          {!isOffer && note?.pressing === true && <Note note={note} />}
+        </div>
       </li>
     </ViewTransition>
   );

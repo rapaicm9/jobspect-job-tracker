@@ -8,11 +8,13 @@ import {
 function aSummary(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary {
   return {
     id: "a2a0b7ec-0f0c-4a55-9f0f-2c0b2f2f0a11",
+    campaignId: "b3b1c8fd-1f1d-4b66-8f1f-3d1c3f3f1b22",
     role: "Frontend Engineer",
     companyName: "Acme",
     stage: "Interview",
     appliedDate: "2026-08-01",
     applicationDeadline: "2026-08-20",
+    offerDecisionDeadline: "2026-08-28",
     source: "LinkedIn",
     compensation: { amount: 65000, currency: "GBP" },
     location: "London",
@@ -25,11 +27,13 @@ describe("toApplicationRow", () => {
   it("carries every column the screen renders", () => {
     expect(toApplicationRow(aSummary())).toEqual({
       id: "a2a0b7ec-0f0c-4a55-9f0f-2c0b2f2f0a11",
+      campaignId: "b3b1c8fd-1f1d-4b66-8f1f-3d1c3f3f1b22",
       role: "Frontend Engineer",
       companyName: "Acme",
       stage: "Interview",
       appliedDate: "2026-08-01",
       applicationDeadline: "2026-08-20",
+      offerDecisionDeadline: "2026-08-28",
       source: "LinkedIn",
       compensation: { amount: 65000, currency: "GBP" },
       location: "London",

@@ -589,6 +589,8 @@ export interface components {
             appliedDate: string;
             /** Format: date */
             applicationDeadline: null | string;
+            /** Format: date */
+            offerDecisionDeadline: null | string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1694,6 +1696,7 @@ export interface operations {
         parameters: {
             query?: {
                 ids?: string[];
+                query?: string;
                 campaignId?: string;
                 stage?: string[];
                 customFieldId?: string;

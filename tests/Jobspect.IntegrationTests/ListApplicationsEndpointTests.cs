@@ -94,6 +94,31 @@ public sealed class ListApplicationsEndpointTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Carries_the_offer_decision_deadline_and_keeps_it_when_the_offer_is_left()
+    {
+        var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
+        var created = await (await _client.CreateApplicationAsync(tokens.AccessToken, new { role = "Engineer" }))
+            .ReadApplicationAsync();
+
+        (await RowAsync(tokens.AccessToken)).OfferDecisionDeadline.ShouldBeNull();
+
+        await MoveAsync(tokens.AccessToken, created.Id, "Offer");
+        (await _client.UpdateApplicationAsync(tokens.AccessToken, created.Id, new
+        {
+            role = "Engineer",
+            campaignId = created.CampaignId,
+            appliedDate = created.AppliedDate.ToString("O"),
+            offerDecisionDeadline = "2026-09-15",
+        })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await RowAsync(tokens.AccessToken)).OfferDecisionDeadline.ShouldBe(new DateOnly(2026, 9, 15));
+
+        // Still sent, so a client that shows it has to look at the stage as well.
+        await MoveAsync(tokens.AccessToken, created.Id, "Interview");
+        (await RowAsync(tokens.AccessToken)).OfferDecisionDeadline.ShouldBe(new DateOnly(2026, 9, 15));
+    }
+
+    [Fact]
     public async Task Leaves_the_company_name_null_when_there_is_no_company()
     {
         var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
@@ -124,6 +149,12 @@ public sealed class ListApplicationsEndpointTests(ApiFixture fixture)
         // come back as complete as a page of one.
         rows.Select(row => row.CompanyName).ShouldBe(["Acme", "Globex", "Initech"], ignoreOrder: true);
     }
+
+    private async Task<ApplicationSummaryView> RowAsync(string? accessToken) =>
+        (await (await _client.ListApplicationsAsync(accessToken)).ReadApplicationListAsync()).ShouldHaveSingleItem();
+
+    private async Task MoveAsync(string? accessToken, Guid id, string stage) =>
+        (await _client.TransitionApplicationAsync(accessToken, id, stage)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
     private async Task CreateAsync(string? accessToken, string role, string appliedDate) =>
         (await _client.CreateApplicationAsync(accessToken, new { role, appliedDate }))

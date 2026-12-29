@@ -1,12 +1,12 @@
 "use client";
 
-// Client from top to bottom: it owns open state, a global key handler and a
-// filter over its own items.
+// Client from top to bottom: it owns open state, a global key handler and what has
+// been typed.
 
 import { Combobox } from "@base-ui/react/combobox";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   ALL_CAMPAIGNS_LABEL,
@@ -14,29 +14,35 @@ import {
   useScopedHref,
   type Campaign,
 } from "@/features/campaigns";
+import { shortcutHint } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
 import { DialogOverlay } from "@/ui/dialog";
 
+import { findApplications } from "../actions/find-applications";
+import {
+  describeFound,
+  MAX_SEARCH_LENGTH,
+  MIN_SEARCH_LENGTH,
+  stillMatching,
+  type FoundApplication,
+  type FoundApplications,
+} from "../found-applications";
 import { NAV_ITEMS } from "../nav-items";
 
-/**
- * Commands are addressed by their label rather than by an object.
- *
- * Base UI filters the `items` it is given, and a list of strings is the shape it
- * filters without being told how. A campaign label is prefixed so it cannot
- * collide with a destination - somebody is entitled to call a campaign "Board".
- */
-const CAMPAIGN_PREFIX = "Campaign: ";
+interface Command {
+  /** Tells it from every other row, an application of the same name included. */
+  key: string;
+  label: string;
+  /** What kind of thing it is. */
+  hint: string;
+  run: () => void;
+}
 
-/**
- * The one command that does something rather than going somewhere.
- *
- * It still resolves to a route, which is what keeps it a `router.push` like the
- * destinations beside it: creating lives at its own URL precisely so that the
- * palette can reach it from whichever screen the user happens to be on.
- */
-const CREATE_LABEL = "Add application";
-const CREATE_HREF = "/applications/new";
+/** Long enough that a word is one request rather than one for each letter. */
+const TYPING_PAUSE_MS = 200;
+
+type Search =
+  { kind: "idle" } | { kind: "searching"; last: FoundApplication[] } | FoundApplications;
 
 export interface CommandPaletteProps {
   campaigns: Campaign[];
@@ -48,57 +54,103 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
   const [, setCampaignId] = useCampaignScope();
   const scopedHref = useScopedHref();
 
-  const items = [
-    CREATE_LABEL,
-    ...NAV_ITEMS.map((item) => item.label),
-    // Only offered when there is a choice, for the same reason the switcher is
-    // hidden then: a command that changes nothing is noise in a list meant to be
-    // scanned.
-    // "All campaigns" goes in unprefixed, so a campaign of that name stays a
-    // different command.
+  const { contains } = Combobox.useFilter({ sensitivity: "base" });
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<Search>({ kind: "idle" });
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Counts what has been asked for, so that a late answer to an old question is dropped. */
+  const asked = useRef(0);
+
+  const goTo = (href: string) => () => {
+    router.push(scopedHref(href));
+  };
+  const switchTo = (id: string | null) => () => {
+    void setCampaignId(id);
+  };
+
+  const commands: Command[] = [
+    // A route like the destinations beside it, which is what lets the palette reach
+    // it from whichever screen the user is on.
+    {
+      key: "create",
+      label: "Add application",
+      hint: "Create",
+      run: goTo("/applications/new"),
+    },
+    ...NAV_ITEMS.map(({ label, href }) => ({
+      key: href,
+      label,
+      hint: "Go to",
+      run: goTo(href),
+    })),
+    // Only offered when there is a choice, for the same reason the switcher is hidden
+    // then: a command that changes nothing is noise in a list meant to be scanned.
     ...(campaigns.length > 1
-      ? [ALL_CAMPAIGNS_LABEL, ...campaigns.map((c) => `${CAMPAIGN_PREFIX}${c.name}`)]
+      ? [
+          { key: "all", label: ALL_CAMPAIGNS_LABEL, hint: "Campaign", run: switchTo(null) },
+          ...campaigns.map(({ id, name }) => ({
+            key: id,
+            label: name,
+            hint: "Campaign",
+            run: switchTo(id),
+          })),
+        ]
       : []),
   ];
 
-  const run = useCallback(
-    (label: string | null) => {
-      if (label === null) return;
-      setOpen(false);
+  const listed =
+    search.kind === "found" ? search.applications : search.kind === "searching" ? search.last : [];
+  const applications: Command[] = stillMatching(listed, query).map((application) => ({
+    key: application.id,
+    label: describeFound(application),
+    hint: application.stage,
+    run: goTo(`/applications/${application.id}`),
+  }));
 
-      if (label === CREATE_LABEL) {
-        router.push(scopedHref(CREATE_HREF));
-        return;
-      }
+  const items = [
+    ...commands.filter(({ label, hint }) => contains(`${hint} ${label}`, query)),
+    ...applications,
+  ];
 
-      if (label === ALL_CAMPAIGNS_LABEL) {
-        void setCampaignId(null);
-        return;
-      }
+  const lookFor = (text: string) => {
+    setQuery(text);
+    clearTimeout(pause.current);
+    asked.current += 1;
 
-      if (label.startsWith(CAMPAIGN_PREFIX)) {
-        const name = label.slice(CAMPAIGN_PREFIX.length);
-        const campaign = campaigns.find((candidate) => candidate.name === name);
-        if (campaign !== undefined) void setCampaignId(campaign.id);
-        return;
-      }
-
-      const destination = NAV_ITEMS.find((item) => item.label === label);
-      if (destination !== undefined) router.push(scopedHref(destination.href));
-    },
-    [campaigns, router, scopedHref, setCampaignId],
-  );
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
-
-      // Ctrl+K is the browser's own search shortcut, so this only works if the
-      // event is claimed.
-      event.preventDefault();
-      setOpen((wasOpen) => !wasOpen);
+    const question = asked.current;
+    const words = text.trim();
+    if (words.length < MIN_SEARCH_LENGTH) {
+      setSearch({ kind: "idle" });
+      return;
     }
 
+    setSearch({ kind: "searching", last: listed });
+    pause.current = setTimeout(() => {
+      findApplications({ query: words })
+        // The request itself not getting through, which an action cannot return.
+        .catch((): FoundApplications => ({ kind: "failed" }))
+        .then((answer) => {
+          if (asked.current === question) setSearch(answer);
+        });
+    }, TYPING_PAUSE_MS);
+  };
+
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    // Opened ready rather than where it was left.
+    if (!next) lookFor("");
+  };
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+
+    // Ctrl+K is the browser's own search shortcut, so this only works if the
+    // event is claimed.
+    event.preventDefault();
+    changeOpen(!open);
+  });
+
+  useEffect(() => {
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
@@ -114,10 +166,30 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
       />
 
       {/* The Combobox wraps the Dialog and shares its open state, which is what
-          makes it forget the query, the highlight and the input value each time
-          it closes - so it opens ready rather than where it was left. */}
-      <Combobox.Root items={items} inline open={open} onOpenChange={setOpen} onValueChange={run}>
-        <Dialog.Root open={open} onOpenChange={setOpen}>
+          makes it forget the highlight and the input value each time it closes.
+
+          It is given what to show and filters nothing itself. Half of the list is
+          the API's answer, which has already been matched. */}
+      <Combobox.Root
+        items={items}
+        filter={null}
+        itemToStringLabel={(item: Command) => item.label}
+        // Picking one runs it. There is nothing to have selected the next time.
+        value={null}
+        inline
+        open={open}
+        onOpenChange={changeOpen}
+        onInputValueChange={(text, { reason }) => {
+          // Not when picking a row writes its name into the input on the way out.
+          if (reason === "input-change" || reason === "input-clear") lookFor(text);
+        }}
+        onValueChange={(item: Command | null) => {
+          if (item === null) return;
+          changeOpen(false);
+          item.run();
+        }}
+      >
+        <Dialog.Root open={open} onOpenChange={changeOpen}>
           <Dialog.Portal>
             <DialogOverlay />
 
@@ -129,10 +201,11 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
             >
               {/* A dialog needs a name, and this one's is not on screen: the input
                 below says what it is far better than a heading would. */}
-              <Dialog.Title className="sr-only">Commands</Dialog.Title>
+              <Dialog.Title className="sr-only">Search</Dialog.Title>
 
               <Combobox.Input
-                placeholder="Go to a screen or switch campaign"
+                placeholder="Find an application, screen or campaign"
+                maxLength={MAX_SEARCH_LENGTH}
                 className={cn(
                   "h-(--control-height-lg) w-full rounded-md bg-transparent px-3 text-sm text-foreground",
                   "outline-none placeholder:text-muted-foreground",
@@ -140,24 +213,37 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
               />
 
               <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground empty:hidden">
-                Nothing matches that.
+                {search.kind === "found" && "Nothing matches that."}
+                {/* Too little typed to have looked, which is not the same answer. */}
+                {search.kind === "idle" && "Keep typing to search your applications."}
               </Combobox.Empty>
 
               <Combobox.List className="mt-1 max-h-72 overflow-y-auto">
-                {(label: string) => (
+                {(item: Command) => (
                   <Combobox.Item
-                    key={label}
-                    value={label}
+                    key={item.key}
+                    value={item}
                     className={cn(
-                      "flex cursor-default items-center justify-between rounded-md px-3 py-2 text-sm",
-                      "data-highlighted:bg-secondary data-highlighted:text-secondary-foreground",
+                      "flex min-h-(--target-min) cursor-default items-center justify-between gap-4 rounded-md px-3 py-2 text-sm",
+                      "group/row data-highlighted:bg-secondary data-highlighted:text-secondary-foreground",
                     )}
                   >
-                    <span>{label.replace(CAMPAIGN_PREFIX, "")}</span>
-                    <span className="text-xs text-muted-foreground">{hintFor(label)}</span>
+                    <span className="min-w-0 truncate">{item.label}</span>
+                    {/* Full strength on the highlight, which muted text is too close to. */}
+                    <span className="shrink-0 text-xs text-muted-foreground group-data-highlighted/row:text-secondary-foreground">
+                      {item.hint}
+                    </span>
                   </Combobox.Item>
                 )}
               </Combobox.List>
+
+              <Combobox.Status className="px-3 pt-2 pb-1 text-xs text-muted-foreground empty:hidden">
+                {search.kind === "searching" && "Searching applications…"}
+                {search.kind === "failed" && "Applications could not be searched just now."}
+                {search.kind === "found" &&
+                  search.more &&
+                  "These are the newest that match. Keep typing to narrow them down."}
+              </Combobox.Status>
             </Dialog.Popup>
           </Dialog.Portal>
         </Dialog.Root>
@@ -166,20 +252,9 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
   );
 }
 
-/** What kind of thing this command is, in the trailing hint. */
-function hintFor(label: string): string {
-  if (label === CREATE_LABEL) return "Create";
-
-  return label === ALL_CAMPAIGNS_LABEL || label.startsWith(CAMPAIGN_PREFIX) ? "Campaign" : "Go to";
-}
-
 /** The platform never changes under a session, so there is nothing to subscribe to. */
 function subscribeToNothing(): () => void {
   return () => undefined;
-}
-
-function readShortcutHint(): string {
-  return navigator.userAgent.toLowerCase().includes("mac") ? "⌘K" : "Ctrl K";
 }
 
 /**
@@ -191,7 +266,11 @@ function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
   // and the client fills one in. `useSyncExternalStore` is the shape for a value
   // that differs between the two: setting it from an effect would be a render
   // pass with the wrong answer in it, which React 19 lints against.
-  const hint = useSyncExternalStore(subscribeToNothing, readShortcutHint, () => "");
+  const hint = useSyncExternalStore(
+    subscribeToNothing,
+    () => shortcutHint("K"),
+    () => "",
+  );
 
   return (
     <button
@@ -200,10 +279,14 @@ function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
       className={cn(
         "flex h-(--control-height-md) min-h-(--target-min) items-center gap-2 rounded-lg border border-input px-3",
         "text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring",
+        "max-sm:ml-auto",
       )}
     >
-      Commands
-      {hint !== "" && <kbd className="font-sans text-xs">{hint}</kbd>}
+      Search
+      {/* Its room is kept from the start. Without that the button grew once the hint
+          arrived, and where the header was nearly full it pushed the page down a
+          line. Not for a finger, which has no Ctrl to press. */}
+      <kbd className="min-w-9 text-right font-sans text-xs pointer-coarse:hidden">{hint}</kbd>
     </button>
   );
 }
