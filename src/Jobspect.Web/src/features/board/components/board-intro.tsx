@@ -23,7 +23,7 @@ export interface BoardIntroProps {
 const ON_FOR_KEYBOARD = "[main:has([data-card-link]:focus-visible)_&]:inline";
 const OFF_FOR_KEYBOARD = "[main:has([data-card-link]:focus-visible)_&]:hidden";
 
-const SENTENCE = "text-sm text-pretty text-muted-foreground";
+export const SENTENCE = "order-last w-full text-sm text-pretty text-muted-foreground";
 
 /**
  * The sentence under the title.
@@ -39,7 +39,7 @@ const SENTENCE = "text-sm text-pretty text-muted-foreground";
 export function BoardIntro({ board, scoped }: BoardIntroProps) {
   if (hasNothingActive(board.columns) && !isBoardEmpty(board)) {
     return (
-      <p className={cn(SENTENCE, "max-sm:order-last max-sm:w-full")}>
+      <p className={SENTENCE}>
         {scoped ? "Nothing active in this campaign right now." : "Nothing active right now."}{" "}
         {whereClosedAre(board.closed)}
       </p>
@@ -48,21 +48,25 @@ export function BoardIntro({ board, scoped }: BoardIntroProps) {
 
   return (
     <p className={cn(SENTENCE, "max-sm:hidden")}>
-      Your four active stages, side by side.
-      {!isBoardEmpty(board) && (
-        <>
-          {" "}
-          <span className={cn("pointer-coarse:hidden", OFF_FOR_KEYBOARD)}>
-            Drag a card, or use its menu, to move it on or close it out.
-          </span>
-          <span className={cn("hidden", ON_FOR_KEYBOARD)}>
-            Arrow keys go from card to card, and Tab to a card&apos;s menu.
-          </span>
-          <span className="hidden pointer-coarse:inline">
-            Use a card&apos;s menu to move it on or close it out.
-          </span>
-        </>
-      )}
+      {isBoardEmpty(board) ? "Your four active stages, side by side." : <HowToMove />}
     </p>
+  );
+}
+
+/** What the sentence says while there is a card to move. */
+export function HowToMove() {
+  return (
+    <>
+      Your four active stages, side by side.{" "}
+      <span className={cn("pointer-coarse:hidden", OFF_FOR_KEYBOARD)}>
+        Drag a card, or use its menu, to move it on or close it out.
+      </span>
+      <span className={cn("hidden", ON_FOR_KEYBOARD)}>
+        Arrow keys go from card to card, and Tab to a card&apos;s menu.
+      </span>
+      <span className="hidden pointer-coarse:inline">
+        Use a card&apos;s menu to move it on or close it out.
+      </span>
+    </>
   );
 }

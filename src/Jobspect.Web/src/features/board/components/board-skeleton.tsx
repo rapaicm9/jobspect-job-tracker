@@ -2,7 +2,8 @@ import { ACTIVE_STAGES } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 
-import { BOARD_GRID, BOARD_OUTSET, COLUMN_WIDTH } from "./board-layout";
+import { HowToMove, SENTENCE } from "./board-intro";
+import { BOARD_GRID, BOARD_HEADER, BOARD_OUTSET, COLUMN_WIDTH } from "./board-layout";
 
 /**
  * The board before its cards are known, in the board's own shape: the same grid, the
@@ -13,10 +14,14 @@ import { BOARD_GRID, BOARD_OUTSET, COLUMN_WIDTH } from "./board-layout";
 export function BoardSkeleton() {
   return (
     <div data-wide className="flex flex-1 flex-col gap-6 max-sm:gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-4 max-sm:items-center max-sm:gap-y-2">
-        <div className="min-w-0 flex-1 space-y-2 max-sm:contents">
-          <Skeleton className="h-8 w-20" />
-          <Skeleton className="h-5 w-96 max-w-full max-sm:hidden" />
+      <div className={BOARD_HEADER}>
+        <Skeleton className="h-8 w-20" />
+        {/* The sentence itself, unseen, so that this is as many lines as it will be. */}
+        <div aria-hidden="true" className={cn(SENTENCE, "relative max-sm:hidden")}>
+          <p className="invisible">
+            <HowToMove />
+          </p>
+          <Skeleton className="absolute inset-y-0 left-0 w-96 max-w-full" />
         </div>
         <div className="flex gap-2">
           <Skeleton className="h-7 min-h-(--target-min) w-20 rounded-4xl" />

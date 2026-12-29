@@ -5,6 +5,16 @@
  * move sideways as the cards arrived.
  */
 
+/**
+ * The title and the buttons on one line, and the sentence under both.
+ *
+ * Under both rather than beside the buttons, because how wide those are depends on how
+ * many applications are closed. Sharing a line with them, the sentence took one line or
+ * two by that and by the font, and the columns moved down by the difference.
+ */
+export const BOARD_HEADER =
+  "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 max-sm:items-center";
+
 /** Four columns and the close-out track, or below `lg` a row that scrolls. */
 export const BOARD_GRID =
   "flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:pointer-coarse:grid-cols-4 lg:overflow-visible lg:pb-0";

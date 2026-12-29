@@ -1116,6 +1116,8 @@ test.describe("while it loads", () => {
   for (const { name, width, touch } of [
     { name: "a laptop", width: 1280, touch: false },
     { name: "a tablet", width: 820, touch: true },
+    // Where the sentence under the title is longer than its line.
+    { name: "a narrow window", width: 640, touch: false },
     { name: "a phone", width: 390, touch: true },
   ]) {
     test(`stands where the board will be on ${name}`, async ({ browser }) => {

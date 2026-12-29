@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { AddApplicationButton } from "@/features/applications";
-import { BoardDrag, BoardIntro, ClosedChip, isBoardEmpty, readBoard } from "@/features/board";
+import {
+  BOARD_HEADER,
+  BoardDrag,
+  BoardIntro,
+  ClosedChip,
+  isBoardEmpty,
+  readBoard,
+} from "@/features/board";
 import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { todayInZone } from "@/lib/instants";
 import { getAccount, requireSession } from "@/server/dal";
@@ -41,14 +48,9 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
   return (
     // Takes the rest of the screen, so that the columns can.
     <div data-wide className="flex flex-1 flex-col gap-6 max-sm:gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-4 max-sm:items-center max-sm:gap-y-2">
-        {/* On a phone the title shares its line with the buttons, and the sentence, if
-            there is one to say, goes under both. With more room the sentence is what
-            wraps, not the buttons. */}
-        <div className="min-w-0 flex-1 space-y-2 max-sm:contents">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Board</h1>
-          <BoardIntro board={board} scoped={scope !== null} />
-        </div>
+      <div className={BOARD_HEADER}>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Board</h1>
+        <BoardIntro board={board} scoped={scope !== null} />
 
         <div className="flex items-center gap-2">
           {/* Present even on an empty board: it is the only route to the closed
