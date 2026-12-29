@@ -8,7 +8,8 @@ import {
   dragCardTo,
   dragCardToCloseOut,
   failCalls,
-  liftCardWithKeyboard,
+  liftCard,
+  openCardMenu,
   openPalette,
   openTransitionMenu,
   registerThroughTheForm,
@@ -97,25 +98,40 @@ for (const theme of ["light", "dark"] as const) {
       ).toEqual([]);
     });
 
-    test("the board has none with a card lifted", async ({ page }) => {
-      // A lifted card carries aria-pressed, aria-grabbed and aria-roledescription
-      // that only exist while a drag is live, and the close-out zone only exists
-      // then at all - so a sweep of the board at rest judges none of it.
+    test("the board has none with a card lifted, or a menu open", async ({ page }) => {
       const email = anEmail();
       await registerThroughTheForm(page, email);
       await seedApplications(email, [
-        { stage: "Applied", role: "Frontend Engineer", companyName: "Acme" },
+        { stage: "Offer", role: "Frontend Engineer", companyName: "Acme" },
       ]);
       await page.goto("/board");
 
-      await liftCardWithKeyboard(page, "Frontend Engineer");
+      const sweep = async () => {
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        return violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      };
 
-      const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+      await openCardMenu(page, "Frontend Engineer");
+      expect(await sweep(), "axe found violations with a card's menu open").toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toBeHidden();
 
-      expect(
-        violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
-        "axe found violations with a card lifted",
-      ).toEqual([]);
+      await liftCard(page, "Frontend Engineer");
+      expect(await sweep(), "axe found violations with a card lifted").toEqual([]);
+
+      // Over each kind of target, whose ground changes under its text.
+      for (const name of ["Screening", "Close out"]) {
+        const target = await page.getByRole("region", { name }).boundingBox();
+        await page.mouse.move(target!.x + target!.width / 2, target!.y + 200, { steps: 8 });
+        await expect(page.getByRole("region", { name })).toHaveAttribute("data-over", "true");
+        expect(await sweep(), `axe found violations with a card over ${name}`).toEqual([]);
+      }
+
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
     });
 
     test("the board has none while it says what a move did", async ({ page }) => {
@@ -156,6 +172,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/board");
 
       await dragCardToCloseOut(page, "Frontend Engineer");
+      await page.evaluate(() =>
+        Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+      );
 
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
 

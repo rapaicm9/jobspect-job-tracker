@@ -6,6 +6,7 @@ import {
   applyOptimisticMove,
   closeOutcomesFor,
   findCard,
+  movesFrom,
   neighbourOf,
   stagesAcceptedBy,
 } from "@/features/board/drag";
@@ -272,6 +273,14 @@ describe("applyOptimisticMove", () => {
     applyOptimisticMove(columns, moving());
 
     expect(source.kind === "loaded" && source.cards.map((c) => c.id)).toEqual(["b"]);
+  });
+});
+
+describe("movesFrom", () => {
+  it("gives the board's menu what the detail screen's has", () => {
+    // Two menus on two screens over one state machine. `legalMoves` is held to the
+    // pipeline by a test of its own.
+    for (const stage of ACTIVE_STAGES) expect(movesFrom(stage)).toEqual(legalMoves(stage));
   });
 });
 

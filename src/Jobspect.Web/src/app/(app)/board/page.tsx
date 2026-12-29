@@ -44,7 +44,8 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Board</h1>
           <p className="text-sm text-muted-foreground">
-            Your four active stages, side by side. Drag an application to move it along.
+            Your four active stages, side by side. Drag a card, or use its menu, to move it on or
+            close it out.
           </p>
         </div>
 

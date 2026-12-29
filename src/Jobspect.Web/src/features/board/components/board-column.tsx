@@ -16,8 +16,9 @@ import { stagesAcceptedBy } from "../drag";
 import { stageListHref } from "../links";
 
 import { BoardCard } from "./board-card";
+import type { CardMenuHandle } from "./card-menu";
 import { ColumnCount } from "./column-names";
-import { dropTargetClass } from "./drop-target";
+import { dropTargetClass, QUIET_IN_TARGET } from "./drop-target";
 
 /**
  * A move is a view transition, and while one runs the browser paints whatever is
@@ -37,6 +38,7 @@ const HEADING_LAYER: Record<ActiveStage, string> = {
 export interface BoardColumnProps {
   column: Column;
   campaignId: string | null;
+  menu: CardMenuHandle;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface BoardColumnProps {
  * column has a line under it saying so, and why the count is read out to a screen
  * reader with the same qualification the eye gets.
  */
-export function BoardColumn({ column, campaignId }: BoardColumnProps) {
+export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
   const headingId = columnHeadingId(column.stage);
 
   const { source } = useDragOperation();
@@ -73,6 +75,7 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
     <section
       ref={ref}
       aria-labelledby={headingId}
+      data-over={isDropTarget || undefined}
       className={cn(
         "flex w-72 shrink-0 flex-col gap-3 p-1 lg:w-auto lg:shrink lg:pt-3",
         dropTargetClass(accepts, isDropTarget),
@@ -121,7 +124,12 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
       ) : column.cards.length === 0 ? (
         // One line, not an illustration. A job search legitimately has nothing in
         // Offer, and dressing that up as an event would be wrong about it.
-        <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+        <p
+          className={cn(
+            "rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm",
+            QUIET_IN_TARGET,
+          )}
+        >
           Nothing in this stage.
         </p>
       ) : (
@@ -132,6 +140,7 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
                 key={card.id}
                 card={card}
                 stage={column.stage}
+                menu={menu}
                 href={withCampaignScope(`/applications/${card.id}`, campaignId)}
               />
             ))}
@@ -142,7 +151,7 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
             // detect by looking. The list is where the rest of them are: it walks
             // a set that size, and it sorts and filters one, which is the whole
             // reason the board hands off rather than growing a walk of its own.
-            <p className="text-xs text-muted-foreground">
+            <p className={cn("text-xs", QUIET_IN_TARGET)}>
               Showing the first {column.cards.length}. More are not loaded —{" "}
               <Link
                 href={stageListHref(column.stage, campaignId)}

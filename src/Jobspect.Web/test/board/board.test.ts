@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeCard,
   isBoardEmpty,
   toBoardCard,
   toDeadlineChip,
@@ -142,5 +143,14 @@ describe("isBoardEmpty", () => {
 
     expect(isBoardEmpty(board)).toBe(false);
     expect(isBoardEmpty({ columns: [loaded(0)], closed: { kind: "failed" } })).toBe(false);
+  });
+});
+
+describe("describeCard", () => {
+  const card = { id: "a", role: "Frontend Engineer", appliedDate: "2026-08-19", deadline: null };
+
+  it("names the company when there is one", () => {
+    expect(describeCard({ ...card, companyName: "Acme" })).toBe("Frontend Engineer at Acme");
+    expect(describeCard({ ...card, companyName: null })).toBe("Frontend Engineer");
   });
 });

@@ -92,6 +92,7 @@ export default async function ApplicationDetailPage({
             <div className="flex items-center gap-2">
               <TransitionMenu
                 applicationId={application.id}
+                stage={application.stage}
                 advanceTo={moves.advanceTo}
                 closeAs={moves.closeAs}
               />

@@ -59,6 +59,22 @@ export function closeOutcomesFor(stage: ActiveStage): TerminalStage[] {
   return TERMINAL_STAGES.filter((outcome) => outcome !== "Accepted" || stage === "Offer");
 }
 
+/**
+ * Everywhere a card in this stage can go, for its menu.
+ *
+ * Read off the two rules above rather than stated a third time, so the menu cannot
+ * offer a move that a drop would not.
+ */
+export function movesFrom(stage: ActiveStage): {
+  advanceTo: ActiveStage[];
+  closeAs: TerminalStage[];
+} {
+  return {
+    advanceTo: ACTIVE_STAGES.filter((target) => stagesAcceptedBy(target).includes(stage)),
+    closeAs: closeOutcomesFor(stage),
+  };
+}
+
 /** The card behind an id, since a drop hands over nothing else. */
 export function findCard(columns: BoardColumn[], cardId: string): BoardCard | undefined {
   for (const column of columns) {

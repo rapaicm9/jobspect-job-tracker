@@ -1,5 +1,5 @@
 import { daysUntil } from "@/lib/dates";
-import type { ActiveStage } from "@/lib/enums";
+import type { ActiveStage, Stage } from "@/lib/enums";
 
 /**
  * The board, as the screen needs it.
@@ -41,7 +41,7 @@ export type BoardColumn =
   | { kind: "failed"; stage: ActiveStage };
 
 /** The heading a column is named by, and where focus lands once it is empty. */
-export function columnHeadingId(stage: ActiveStage): string {
+export function columnHeadingId(stage: Stage): string {
   return `board-column-${stage.toLowerCase()}`;
 }
 
@@ -101,6 +101,11 @@ export function toBoardCard(source: BoardCardSource, today: string): BoardCard {
     appliedDate: source.appliedDate,
     deadline: toDeadlineChip(source.applicationDeadline, today),
   };
+}
+
+/** "Frontend Engineer at Acme", or just the role when no company is recorded. */
+export function describeCard(card: BoardCard): string {
+  return card.companyName === null ? card.role : `${card.role} at ${card.companyName}`;
 }
 
 /** Nothing recorded at all, as opposed to nothing left in the active stages. */

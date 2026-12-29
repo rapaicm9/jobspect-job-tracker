@@ -1,10 +1,8 @@
-"use client";
-
-// Client-owned because the last name in the row exists only while a card is held.
-
-import { useDragOperation } from "@dnd-kit/react";
+import { cn } from "@/lib/utils";
 
 import type { BoardColumn } from "../board";
+
+import { QUIET_IN_TARGET } from "./drop-target";
 
 export interface ColumnNamesProps {
   columns: BoardColumn[];
@@ -21,8 +19,6 @@ export interface ColumnNamesProps {
  * reader, which is why this copy is hidden from it.
  */
 export function ColumnNames({ columns, ref }: ColumnNamesProps) {
-  const { source } = useDragOperation();
-
   return (
     <div
       ref={ref}
@@ -43,8 +39,10 @@ export function ColumnNames({ columns, ref }: ColumnNamesProps) {
         </div>
       ))}
 
-      <div className="w-24 shrink-0 text-center text-sm font-semibold tracking-tight text-foreground">
-        {source != null && "Close out"}
+      <div className="w-24 shrink-0 border-x border-transparent px-1 pointer-coarse:hidden">
+        <div className="border-b border-border pb-2 text-center text-sm font-semibold tracking-tight text-muted-foreground">
+          Close out
+        </div>
       </div>
     </div>
   );
@@ -59,7 +57,7 @@ export function ColumnCount({ column }: { column: BoardColumn }) {
   if (column.kind !== "loaded") return null;
 
   return (
-    <span className="text-xs text-muted-foreground tabular-nums">
+    <span className={cn("text-xs tabular-nums", QUIET_IN_TARGET)}>
       {column.cards.length}
       {column.truncated && "+"}
     </span>

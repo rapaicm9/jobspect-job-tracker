@@ -35,9 +35,12 @@ export type MoveOutcome =
  *
  * Closing out is worded differently on purpose: the card has left the board
  * rather than moved along it, and "moved to Rejected" would send someone looking
- * for a column that is not there.
+ * for a column that is not there. Accepting is worded differently again, because
+ * getting the job is not a thing being cleared away.
  */
 export function successFor(subject: string, to: Stage): string {
+  if (to === "Accepted") return `You accepted ${subject}.`;
+
   return isTerminalStage(to) ? `${subject} closed out as ${to}.` : `${subject} moved to ${to}.`;
 }
 

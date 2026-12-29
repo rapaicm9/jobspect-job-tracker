@@ -27,6 +27,14 @@ describe("successFor", () => {
   });
 });
 
+describe("accepting", () => {
+  it("is not said the way the other three are", () => {
+    expect(successFor("Product Designer at Quillon", "Accepted")).toBe(
+      "You accepted Product Designer at Quillon.",
+    );
+  });
+});
+
 describe("undoneFor", () => {
   it("says where the application is again", () => {
     expect(undoneFor("Frontend Engineer at Acme", "Interview", "Applied")).toBe(

@@ -11,25 +11,23 @@ import { cn } from "@/lib/utils";
 
 import { CLOSE_OUT_TARGET } from "../drag";
 
-import { dropTargetClass } from "./drop-target";
+import { dropTargetClass, QUIET_IN_TARGET } from "./drop-target";
+
+const HEADING_ID = "board-close-out";
 
 /**
- * The second drop target, and it exists only while a card is in hand.
+ * Where an application leaves the board.
  *
  * Closing an application is a different kind of transition from advancing one,
- * so it gets a different gesture rather than four more columns - putting
+ * so it gets one place at the end rather than four more columns - putting
  * Accepted, Rejected, Withdrawn and Ghosted along an axis that means order would
- * assert a sequence among them that does not exist (ADR 0001). One target at the
- * end of the pipeline asserts no such thing: it is where an application leaves
- * the board, and the picker is what chooses among the outcomes.
+ * assert a sequence among them that does not exist (ADR 0001). The picker is what
+ * chooses among the outcomes.
  *
- * It rides in a track the board reserves for it permanently, so appearing costs
- * the four columns no movement - see `board-columns.tsx` for why that matters
- * more than the whitespace it spends.
- *
- * Mounting into a running drag is supported rather than got away with: a
- * droppable's shape is derived reactively from the operation, so registering one
- * while a drag is initialized measures it and starts observing its position.
+ * Always here, because most applications go straight to an outcome and a target
+ * that only appeared mid-drag was one nobody could know about. Quieter than the
+ * columns, because it holds nothing. Absent under a finger, which cannot drag
+ * anything into it and has the menu on the card.
  */
 export function CloseOutZone() {
   const { source } = useDragOperation();
@@ -44,32 +42,31 @@ export function CloseOutZone() {
     collisionDetector: pointerIntersection,
   });
 
-  if (source == null) return null;
-
   return (
-    <div
+    <section
       ref={ref}
+      aria-labelledby={HEADING_ID}
+      data-over={isDropTarget || undefined}
       className={cn(
-        // Full height rather than a box at the top of the track, and that is a
-        // requirement rather than a flourish: the keyboard rule reaches a target
-        // sideways only when its box spans the height the lifted card is at, so
-        // a short rail would be unreachable from a card near the bottom of a
-        // long column.
-        "w-24 shrink-0 p-1 text-center lg:w-auto lg:pt-3",
-        dropTargetClass(true, isDropTarget),
+        "w-24 shrink-0 p-1 text-center lg:w-auto lg:pt-3 pointer-coarse:hidden",
+        dropTargetClass(source != null, isDropTarget),
       )}
     >
-      {/* Level with the column names and held there with them. In the middle of the
-          rail it was wherever the middle of the longest column happened to be. */}
+      {/* Level with the column names and held there with them. */}
       <div className="bg-inherit lg:sticky lg:top-0 lg:-mt-3 lg:pt-3">
-        <p className="border-b border-border pb-2 text-sm font-semibold tracking-tight text-foreground max-lg:hidden">
+        <h2
+          id={HEADING_ID}
+          className={cn(
+            "border-b border-border pb-2 text-sm font-semibold tracking-tight max-lg:sr-only",
+            QUIET_IN_TARGET,
+          )}
+        >
           Close out
+        </h2>
+        <p className={cn("pt-2 pb-3 text-xs lg:pt-3", QUIET_IN_TARGET)}>
+          Drop a card here, or use its menu.
         </p>
-        {/* The half of the label that is unique. The picker this opens is titled
-            "Close out {role}", so the first two words cannot tell them apart - and
-            a test looking for the target would find the dialog instead. */}
-        <p className="pt-2 pb-3 text-xs text-muted-foreground">drop here</p>
       </div>
-    </div>
+    </section>
   );
 }

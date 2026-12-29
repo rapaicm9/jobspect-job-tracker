@@ -184,7 +184,7 @@ company from the ones already recorded. Companies are typed by name instead.
 
 | Screen | What it does |
 | --- | --- |
-| **Board** | The four active stages as columns. Drag a card to move it, forwards or back, or do the same from the keyboard. Closing an application is a separate drop zone that asks for the outcome. |
+| **Board** | The four active stages as columns. Drag a card to move it, forwards or back, or use the menu on it, which works from a keyboard and a phone too. Closing an application is a separate place to drop it that asks for the outcome. |
 | **Applications** | A dense table, or cards on a phone. Filters and sorting live in the URL, so a view can be bookmarked. |
 | **Application** | Everything about one application: its details, interviews, contacts, custom fields and timeline, with every legal move in a menu. |
 | **Analytics** | The overview, funnel, rates, timing, trend and breakdowns, custom-field charts and the weekly goal. |

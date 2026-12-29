@@ -7,14 +7,14 @@ import { useEffect, useRef } from "react";
 import type { BoardColumn as Column } from "../board";
 
 import { BoardColumn } from "./board-column";
+import type { CardMenuHandle } from "./card-menu";
 import { CloseOutZone } from "./close-out-zone";
 import { ColumnNames } from "./column-names";
 
 export interface BoardColumnsProps {
   columns: Column[];
   campaignId: string | null;
-  /** While a question about one of the cards is waiting to be answered. */
-  inert: boolean;
+  menu: CardMenuHandle;
 }
 
 /**
@@ -27,14 +27,12 @@ export interface BoardColumnsProps {
  * one card into another column mean something; stacking it produces a list with
  * headings, and the list already exists and is better at being one.
  *
- * The rail's track is **always in the layout**, whether or not a drag is
- * running, and that is the whole reason it is declared here rather than by the
- * zone itself. A track that appeared with the gesture would resize the four
- * columns at the moment a card is lifted - moving every drop target after
- * dnd-kit has measured it, under the pointer that is holding the card. Empty
- * whitespace is the cost of the columns standing still.
+ * The close-out area has a track of its own after them and is always in it. One that
+ * appeared with the gesture would resize the four columns at the moment a card is
+ * lifted, moving every drop target after dnd-kit has measured it. Where nothing can
+ * be dragged there is nothing to drop there, and the columns have the room instead.
  */
-export function BoardColumns({ columns, campaignId, inert }: BoardColumnsProps) {
+export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
   const namesRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
 
@@ -48,7 +46,7 @@ export function BoardColumns({ columns, campaignId, inert }: BoardColumnsProps) 
   useEffect(alignNames, []);
 
   return (
-    <div inert={inert} className="-mt-2 flex flex-1 flex-col max-lg:gap-2">
+    <div className="-mt-2 flex flex-1 flex-col max-lg:gap-2">
       <ColumnNames ref={namesRef} columns={columns} />
 
       {/* `relative` so that the columns' visually hidden text, which is absolutely
@@ -59,10 +57,10 @@ export function BoardColumns({ columns, campaignId, inert }: BoardColumnsProps) 
       <div
         ref={boardRef}
         onScroll={alignNames}
-        className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0"
+        className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:pointer-coarse:grid-cols-4 lg:overflow-visible lg:pb-0"
       >
         {columns.map((column) => (
-          <BoardColumn key={column.stage} column={column} campaignId={campaignId} />
+          <BoardColumn key={column.stage} column={column} campaignId={campaignId} menu={menu} />
         ))}
 
         <CloseOutZone />

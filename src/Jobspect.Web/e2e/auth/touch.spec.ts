@@ -175,9 +175,12 @@ for (const forcedColors of ["none", "active"] as const) {
 
         const look = (element: HTMLElement) => {
           const { outlineStyle, outlineWidth, boxShadow, borderColor } = getComputedStyle(element);
+          // Where a link covers the card it is on, the ring goes round what it covers.
+          const area = getComputedStyle(element, "::after");
           return JSON.stringify([
             outlineStyle === "none" ? "" : outlineWidth,
             boxShadow,
+            area.content === "none" ? "" : area.boxShadow,
             borderColor,
           ]);
         };
