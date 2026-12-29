@@ -50,7 +50,12 @@ export function BoardCardBody({ card, href, handle }: BoardCardBodyProps) {
               goes. The grip beside it is what drags, so the two gestures never
               compete for the same press. */}
           <p className="text-sm font-medium text-foreground">
-            <Link href={href} className="underline-offset-4 hover:underline">
+            {/* The margins keep whatever the keyboard has reached clear of the column
+                names above and the message below. */}
+            <Link
+              href={href}
+              className="scroll-mt-14 scroll-mb-24 underline-offset-4 hover:underline"
+            >
               {card.role}
             </Link>
           </p>
@@ -111,16 +116,19 @@ export function BoardCard({ card, href, stage }: BoardCardProps) {
     // the drag overlay, and two elements sharing a name is the one thing a view
     // transition cannot have.
     <ViewTransition name={`card-${card.id}`}>
-      {/* Nothing here changes while the card is being dragged, and that is not
-          an omission. dnd-kit lifts this element itself and moves it under the
-          pointer, so an `isDragging` treatment applies to the card in hand rather
-          than to anything left behind - dimming it fades what the user is
-          holding. */}
+      {/* dnd-kit lifts this element itself and moves it under the pointer, so
+          whatever is said about a drag here is said about the card in hand. It gets
+          the edge and the shadow of something off the page, because its fill is the
+          fill of every card it passes over. Never dimmed: that would fade the one
+          card being looked at. */}
       {/* Denser than the rest of the product's cards, and deliberately: a column
           holding a real job search runs long enough that the padding is the
           difference between scanning it and scrolling it. The grip below keeps
           its own floor regardless - see there. */}
-      <li ref={ref} className="rounded-lg border border-border bg-card p-2.5">
+      <li
+        ref={ref}
+        className="rounded-lg border border-border bg-card p-2.5 data-dnd-dragging:border-border-strong data-dnd-dragging:shadow-lg"
+      >
         <BoardCardBody
           card={card}
           href={href}
@@ -139,7 +147,7 @@ export function BoardCard({ card, href, stage }: BoardCardProps) {
               // resolves to 44px under a coarse pointer, and nothing automated
               // checks that floor - `target-size` in axe tests 24. It is held by
               // the manual pass alone, so it does not move with the density.
-              className="-mr-1 -mt-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
+              className="-mr-1 -mt-1 scroll-mt-14 scroll-mb-24 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none"
             >
               <GripVertical aria-hidden="true" className="size-4" />
             </button>

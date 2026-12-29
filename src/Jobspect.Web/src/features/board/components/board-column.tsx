@@ -3,10 +3,11 @@
 // Client-owned because the column is the drop target.
 
 import { pointerIntersection } from "@dnd-kit/collision";
-import { useDroppable } from "@dnd-kit/react";
+import { useDragOperation, useDroppable } from "@dnd-kit/react";
 import Link from "next/link";
 
 import { withCampaignScope } from "@/features/campaigns";
+import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { RefreshButton } from "@/ui/refresh-button";
 
@@ -15,6 +16,23 @@ import { stagesAcceptedBy } from "../drag";
 import { stageListHref } from "../links";
 
 import { BoardCard } from "./board-card";
+import { ColumnCount } from "./column-names";
+import { dropTargetClass } from "./drop-target";
+
+/**
+ * A move is a view transition, and while one runs the browser paints whatever is
+ * named above whatever is not. The cards are named, so without these a card
+ * scrolled under a heading comes out over the top of it until the move is done.
+ *
+ * Spelled out because a class has to be: it cannot be put together from a stage,
+ * and the policy leaves no style attribute to put it in instead.
+ */
+const HEADING_LAYER: Record<ActiveStage, string> = {
+  Applied: "[view-transition-name:heading-applied]",
+  Screening: "[view-transition-name:heading-screening]",
+  Interview: "[view-transition-name:heading-interview]",
+  Offer: "[view-transition-name:heading-offer]",
+};
 
 export interface BoardColumnProps {
   column: Column;
@@ -33,6 +51,12 @@ export interface BoardColumnProps {
 export function BoardColumn({ column, campaignId }: BoardColumnProps) {
   const headingId = columnHeadingId(column.stage);
 
+  const { source } = useDragOperation();
+  const accepts =
+    source != null &&
+    column.kind === "loaded" &&
+    stagesAcceptedBy(column.stage).includes(source.type as ActiveStage);
+
   const { ref, isDropTarget } = useDroppable({
     id: column.stage,
     accept: stagesAcceptedBy(column.stage),
@@ -50,13 +74,22 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
       ref={ref}
       aria-labelledby={headingId}
       className={cn(
-        "flex w-72 shrink-0 flex-col gap-3 rounded-lg border border-transparent p-1 lg:w-auto lg:shrink",
-        // Shown on the columns that can take the card in hand, so which drops are
-        // available is legible before the drop rather than after it.
-        isDropTarget && "border-dashed border-border-strong bg-accent/40",
+        "flex w-72 shrink-0 flex-col gap-3 p-1 lg:w-auto lg:shrink lg:pt-3",
+        dropTargetClass(accepts, isDropTarget),
       )}
     >
-      <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
+      {/* Held at the top of the screen for as long as its cards are on it, so that a
+          card carried up from low in a column is carried to somewhere with a name.
+          Painted in the column's own colour, since the cards pass underneath.
+
+          Below `lg` the board scrolls sideways and nothing in it can do this, so
+          `ColumnNames` draws the names and this one is there to be read out. */}
+      <div
+        className={cn(
+          "flex items-baseline justify-between gap-2 border-b border-border bg-inherit pb-2 [view-transition-class:pinned] max-lg:sr-only lg:sticky lg:top-0 lg:z-10 lg:-mt-3 lg:pt-3",
+          HEADING_LAYER[column.stage],
+        )}
+      >
         {/* Focusable from script only: it is where focus goes when the last card in
             the column is closed out. */}
         <h2
@@ -68,8 +101,8 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
         </h2>
 
         {column.kind === "loaded" && (
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {column.cards.length}
+          <p className="text-xs">
+            <ColumnCount column={column} />
             <span className="sr-only">
               {column.truncated ? " shown, more not loaded" : " applications"}
             </span>

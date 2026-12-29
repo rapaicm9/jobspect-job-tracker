@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { problemFor, successFor, type MoveOutcome } from "@/features/board/move";
+import {
+  isWorthRetrying,
+  problemFor,
+  successFor,
+  undoneFor,
+  type MoveOutcome,
+} from "@/features/board/move";
 
 // Two gestures answer with this union now, so the sentences are held here rather
 // than reached through a rendered board and a drag.
@@ -21,9 +27,48 @@ describe("successFor", () => {
   });
 });
 
+describe("undoneFor", () => {
+  it("says where the application is again", () => {
+    expect(undoneFor("Frontend Engineer at Acme", "Interview", "Applied")).toBe(
+      "Frontend Engineer at Acme is back in Applied.",
+    );
+  });
+
+  it("says what a reopened application did not get back", () => {
+    // Closing drops its reminders and reopening leaves them off, so an undo that
+    // stopped at "is back" would be claiming nothing was lost.
+    expect(undoneFor("Frontend Engineer", "Rejected", "Interview")).toMatch(
+      /back in Interview\. Its reminders stay off/,
+    );
+  });
+});
+
 describe("problemFor", () => {
+  const SUBJECT = "Frontend Engineer at Acme";
+  const said = (result: MoveOutcome) => problemFor(result, SUBJECT, "Interview");
+
+  const REFUSALS: Exclude<MoveOutcome, { kind: "moved" }>[] = [
+    { kind: "illegal", detail: "An application cannot move from Offer to Applied." },
+    { kind: "unavailable" },
+    { kind: "in-flight" },
+    { kind: "rate-limited", retryAfterSeconds: null },
+    { kind: "rate-limited", retryAfterSeconds: 30 },
+    { kind: "failed" },
+  ];
+
   it("says nothing at all about a move that landed", () => {
-    expect(problemFor({ kind: "moved" })).toBeNull();
+    expect(said({ kind: "moved" })).toBeNull();
+  });
+
+  it("names the application in every one of them", () => {
+    // The card is back in a column that may be off the screen, so a sentence about
+    // "that move" leaves somebody guessing which.
+    for (const refusal of REFUSALS) expect(said(refusal), refusal.kind).toContain(SUBJECT);
+  });
+
+  it("says closing out where that is what was refused", () => {
+    expect(problemFor({ kind: "failed" }, SUBJECT, "Rejected")).toContain("was not closed out");
+    expect(problemFor({ kind: "failed" }, SUBJECT, "Interview")).toContain("was not moved");
   });
 
   it("passes the pipeline's own refusal through verbatim", () => {
@@ -31,47 +76,31 @@ describe("problemFor", () => {
     // client reconstructing the sentence would.
     const detail = "An application cannot move from Offer to Applied.";
 
-    expect(problemFor({ kind: "illegal", detail })).toBe(detail);
+    expect(said({ kind: "illegal", detail })).toContain(detail);
   });
 
-  it("offers to try again when the pipeline could not be reached", () => {
-    expect(problemFor({ kind: "unavailable" })).toMatch(/try again/i);
-  });
-
-  it("asks for a moment when the same key is still being written", () => {
-    expect(problemFor({ kind: "in-flight" })).toMatch(/still being applied/i);
+  it("does not claim a move failed while it is still being written", () => {
+    expect(said({ kind: "in-flight" })).toMatch(/still being saved/i);
+    expect(said({ kind: "in-flight" })).not.toMatch(/was not/i);
   });
 
   it("says how long to wait when the API named a figure", () => {
     // The one refusal where "try again" is the wrong advice: trying again now is
     // what keeps the budget spent.
-    expect(problemFor({ kind: "rate-limited", retryAfterSeconds: 30 })).toContain("30 seconds");
+    expect(said({ kind: "rate-limited", retryAfterSeconds: 30 })).toContain("30 seconds");
   });
 
   it("does not invent a number when the API named none", () => {
-    const message = problemFor({ kind: "rate-limited", retryAfterSeconds: null });
+    const message = said({ kind: "rate-limited", retryAfterSeconds: null });
 
     expect(message).toMatch(/wait a moment/i);
     expect(message).not.toMatch(/\d/);
   });
 
-  it("has something to say for every outcome it can be handed", () => {
-    // A total switch: adding a member without deciding what the board says about
-    // it should not compile, and this is the runtime half of that.
-    const outcomes: MoveOutcome[] = [
-      { kind: "moved" },
-      { kind: "illegal", detail: "no" },
-      { kind: "unavailable" },
-      { kind: "in-flight" },
-      { kind: "rate-limited", retryAfterSeconds: null },
-      { kind: "failed" },
-    ];
+  it("offers another go only where one could end differently", () => {
+    // The pipeline's refusal is final, and a spent budget is kept spent by asking.
+    const kinds = REFUSALS.filter(isWorthRetrying).map((refusal) => refusal.kind);
 
-    for (const outcome of outcomes) {
-      if (outcome.kind === "moved") continue;
-
-      expect(problemFor(outcome), outcome.kind).not.toBe("");
-      expect(problemFor(outcome), outcome.kind).not.toBeNull();
-    }
+    expect(kinds).toEqual(["unavailable", "in-flight", "failed"]);
   });
 });

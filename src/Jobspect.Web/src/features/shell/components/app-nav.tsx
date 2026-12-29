@@ -34,6 +34,8 @@ export function AppNav() {
       className={cn(
         "min-w-0",
         "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-40 max-sm:border-t max-sm:border-border max-sm:bg-background",
+        // Above a card on its way to another column, which is otherwise painted over it.
+        "[view-transition-class:pinned] max-sm:[view-transition-name:primary-nav]",
         // Clear of the strip a phone keeps for its own gesture.
         "max-sm:pb-[env(safe-area-inset-bottom)]",
       )}

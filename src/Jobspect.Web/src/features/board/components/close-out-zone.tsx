@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 import { CLOSE_OUT_TARGET } from "../drag";
 
+import { dropTargetClass } from "./drop-target";
+
 /**
  * The second drop target, and it exists only while a card is in hand.
  *
@@ -53,17 +55,21 @@ export function CloseOutZone() {
         // sideways only when its box spans the height the lifted card is at, so
         // a short rail would be unreachable from a card near the bottom of a
         // long column.
-        "flex w-24 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border px-2 py-4 text-center text-xs text-muted-foreground lg:w-auto",
-        // The words say what it is and the treatment says only that it is under
-        // the pointer, which is the rule the columns follow too.
-        isDropTarget && "border-border-strong bg-accent/40 text-foreground",
+        "w-24 shrink-0 p-1 text-center lg:w-auto lg:pt-3",
+        dropTargetClass(true, isDropTarget),
       )}
     >
-      <span className="font-medium">Close out</span>
-      {/* The half of the label that is unique. The picker this opens is titled
-          "Close out {role}", so the first two words cannot tell them apart - and
-          a test looking for the target would find the dialog instead. */}
-      <span>drop here</span>
+      {/* Level with the column names and held there with them. In the middle of the
+          rail it was wherever the middle of the longest column happened to be. */}
+      <div className="bg-inherit lg:sticky lg:top-0 lg:-mt-3 lg:pt-3">
+        <p className="border-b border-border pb-2 text-sm font-semibold tracking-tight text-foreground max-lg:hidden">
+          Close out
+        </p>
+        {/* The half of the label that is unique. The picker this opens is titled
+            "Close out {role}", so the first two words cannot tell them apart - and
+            a test looking for the target would find the dialog instead. */}
+        <p className="pt-2 pb-3 text-xs text-muted-foreground">drop here</p>
+      </div>
     </div>
   );
 }

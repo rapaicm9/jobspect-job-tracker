@@ -1,7 +1,14 @@
+"use client";
+
+// Client-owned because the names above the columns have to follow them sideways.
+
+import { useEffect, useRef } from "react";
+
 import type { BoardColumn as Column } from "../board";
 
 import { BoardColumn } from "./board-column";
 import { CloseOutZone } from "./close-out-zone";
+import { ColumnNames } from "./column-names";
 
 export interface BoardColumnsProps {
   columns: Column[];
@@ -28,21 +35,38 @@ export interface BoardColumnsProps {
  * whitespace is the cost of the columns standing still.
  */
 export function BoardColumns({ columns, campaignId, inert }: BoardColumnsProps) {
-  return (
-    // `relative` so that the columns' visually hidden text, which is absolutely
-    // placed, is clipped here with them instead of widening the page.
-    //
-    // `flex-1` because a column is a place to drop things, and with one card on
-    // the board it would otherwise end two lines under its heading.
-    <div
-      inert={inert}
-      className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0"
-    >
-      {columns.map((column) => (
-        <BoardColumn key={column.stage} column={column} campaignId={campaignId} />
-      ))}
+  const namesRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
 
-      <CloseOutZone />
+  const alignNames = () => {
+    if (namesRef.current === null || boardRef.current === null) return;
+    namesRef.current.scrollLeft = boardRef.current.scrollLeft;
+  };
+
+  // Once by hand, because the board may have been scrolled before there was
+  // anything here to hear about it.
+  useEffect(alignNames, []);
+
+  return (
+    <div inert={inert} className="-mt-2 flex flex-1 flex-col max-lg:gap-2">
+      <ColumnNames ref={namesRef} columns={columns} />
+
+      {/* `relative` so that the columns' visually hidden text, which is absolutely
+          placed, is clipped here with them instead of widening the page.
+
+          `flex-1` because a column is a place to drop things, and with one card on
+          the board it would otherwise end two lines under its heading. */}
+      <div
+        ref={boardRef}
+        onScroll={alignNames}
+        className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0"
+      >
+        {columns.map((column) => (
+          <BoardColumn key={column.stage} column={column} campaignId={campaignId} />
+        ))}
+
+        <CloseOutZone />
+      </div>
     </div>
   );
 }

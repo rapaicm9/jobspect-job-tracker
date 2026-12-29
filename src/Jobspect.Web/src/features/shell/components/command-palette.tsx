@@ -14,6 +14,7 @@ import {
   useScopedHref,
   type Campaign,
 } from "@/features/campaigns";
+import { shortcutHint } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
 import { DialogOverlay } from "@/ui/dialog";
 
@@ -178,10 +179,6 @@ function subscribeToNothing(): () => void {
   return () => undefined;
 }
 
-function readShortcutHint(): string {
-  return navigator.userAgent.toLowerCase().includes("mac") ? "⌘K" : "Ctrl K";
-}
-
 /**
  * The palette is reachable by keyboard alone, which is the same as saying most
  * people will never find it. The button is how they do.
@@ -191,7 +188,11 @@ function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
   // and the client fills one in. `useSyncExternalStore` is the shape for a value
   // that differs between the two: setting it from an effect would be a render
   // pass with the wrong answer in it, which React 19 lints against.
-  const hint = useSyncExternalStore(subscribeToNothing, readShortcutHint, () => "");
+  const hint = useSyncExternalStore(
+    subscribeToNothing,
+    () => shortcutHint("K"),
+    () => "",
+  );
 
   return (
     <button

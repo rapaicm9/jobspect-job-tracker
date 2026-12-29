@@ -87,12 +87,13 @@ export function neighbourOf(columns: BoardColumn[], cardId: string): BoardCard |
 }
 
 export interface OptimisticMove {
-  cardId: string;
-  from: ActiveStage;
   /**
-   * Any stage, not just an active one. A close-out names a terminal stage the
-   * board holds no column for, which needs no branch below - see there.
+   * The card itself rather than its id. Taking a close-out back puts a card on the
+   * board that the board is not holding, so there is nowhere to look it up.
    */
+  card: BoardCard;
+  /** Any stage, not just an active one, at both ends: see `applyOptimisticMove`. */
+  from: Stage;
   to: Stage;
 }
 
@@ -137,24 +138,27 @@ function withCardAt(cards: BoardCard[], card: BoardCard): BoardCard[] {
  * A close-out needs no branch of its own. `to` is a terminal stage, no column
  * carries one, so the card is taken out of the column it was in and no column
  * receives it - which is exactly what closing an application does to this board.
+ * Taking one back is the same thing the other way round.
  */
 export function applyOptimisticMove(
   columns: BoardColumn[],
-  { cardId, from, to }: OptimisticMove,
+  { card, from, to }: OptimisticMove,
 ): BoardColumn[] {
-  const source = columns.find((column) => column.stage === from);
-  const card =
-    source?.kind === "loaded" ? source.cards.find((entry) => entry.id === cardId) : undefined;
-
   // Nothing to move, so nothing is changed: a card that has already left this
-  // column belongs to a drag that has already been reconciled.
-  if (card === undefined) return columns;
+  // column belongs to a drag that has already been reconciled. One coming back from
+  // an outcome was in no column, and is reconciled once any of them has it.
+  const source = columns.find((column) => column.stage === from);
+  const waiting =
+    source === undefined
+      ? findCard(columns, card.id) === undefined
+      : source.kind === "loaded" && source.cards.some((entry) => entry.id === card.id);
+  if (!waiting) return columns;
 
   return columns.map((column) => {
     if (column.kind !== "loaded") return column;
 
     if (column.stage === from) {
-      return { ...column, cards: column.cards.filter((entry) => entry.id !== cardId) };
+      return { ...column, cards: column.cards.filter((entry) => entry.id !== card.id) };
     }
 
     if (column.stage === to) {

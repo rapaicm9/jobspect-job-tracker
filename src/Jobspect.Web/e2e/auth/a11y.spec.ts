@@ -5,7 +5,9 @@ import { applyTheme, expectTheme } from "../theme";
 
 import {
   anEmail,
+  dragCardTo,
   dragCardToCloseOut,
+  failCalls,
   liftCardWithKeyboard,
   openPalette,
   openTransitionMenu,
@@ -114,6 +116,33 @@ for (const theme of ["light", "dark"] as const) {
         violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
         "axe found violations with a card lifted",
       ).toEqual([]);
+    });
+
+    test("the board has none while it says what a move did", async ({ page }) => {
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "Frontend Engineer", companyName: "Acme" },
+      ]);
+      await page.goto("/board");
+
+      const sweep = async () => {
+        // Faded in, and judged part way through it would be judged at half its colour.
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        return violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      };
+
+      await dragCardTo(page, "Frontend Engineer", "Interview");
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      expect(await sweep(), "axe found violations with a move announced").toEqual([]);
+
+      await failCalls(email, ["transition-unavailable"]);
+      await dragCardTo(page, "Frontend Engineer", "Offer");
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+      expect(await sweep(), "axe found violations with a refusal showing").toEqual([]);
     });
 
     test("the board's outcome picker has none while it is open", async ({ page }) => {

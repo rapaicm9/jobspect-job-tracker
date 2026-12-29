@@ -20,11 +20,10 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/react";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 
-import { ACTIVE_STAGES, type ActiveStage, type TerminalStage } from "@/lib/enums";
+import { ACTIVE_STAGES, isTerminalStage, type ActiveStage, type TerminalStage } from "@/lib/enums";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
-import { Alert, AlertDescription } from "@/ui/alert";
 
 import { closeCard } from "../actions/close-card";
 import { moveCard } from "../actions/move-card";
@@ -44,9 +43,10 @@ import {
   neighbourOf,
   type OptimisticMove,
 } from "../drag";
-import { problemFor, successFor, type MoveOutcome } from "../move";
+import { isWorthRetrying, problemFor, successFor, undoneFor, type MoveOutcome } from "../move";
 
 import { BoardColumns } from "./board-columns";
+import { BoardMessage, type Message } from "./board-message";
 import { CloseOutDialog, type ClosingCard } from "./close-out-dialog";
 
 export interface BoardDragProps {
@@ -65,16 +65,26 @@ export interface BoardDragProps {
   nonce: string;
 }
 
+/** Each action is bounded to its own kind of stage, so the destination picks between them. */
+function write({ card, to }: OptimisticMove, idempotencyKey: string): Promise<MoveOutcome> {
+  const applicationId = card.id;
+
+  return isTerminalStage(to)
+    ? closeCard({ applicationId, outcome: to, idempotencyKey })
+    : moveCard({ applicationId, targetStage: to, idempotencyKey });
+}
+
 function isActiveStage(value: string): value is ActiveStage {
   return (ACTIVE_STAGES as readonly string[]).includes(value);
 }
 
 export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
-  const [problem, setProblem] = useState<string | null>(null);
+  /** What the last move did, and what can be done about it. */
+  const [message, setMessage] = useState<Message | null>(null);
   const [, startMoving] = useTransition();
-
-  /** What the last move did, for the status region. Nothing on screen says it. */
-  const [outcome, setOutcome] = useState<string | null>(null);
+  const dismiss = useCallback(() => {
+    setMessage(null);
+  }, []);
 
   /** Set by a drop on the close-out zone, cleared by picking or dismissing. */
   const [closing, setClosing] = useState<ClosingCard | null>(null);
@@ -91,17 +101,29 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
    */
   const returnTo = useRef<{ cardId: string | null; stage: ActiveStage } | null>(null);
 
+  const gripOf = (cardId: string) =>
+    boardRef.current?.querySelector<HTMLElement>(`[data-grip="${cardId}"]`) ?? null;
+
   const returnFocus = () => {
     if (returnTo.current === null) return null;
 
     const { cardId, stage } = returnTo.current;
-    const grip =
-      cardId === null
-        ? null
-        : boardRef.current?.querySelector<HTMLElement>(`[data-grip="${cardId}"]`);
+    const grip = cardId === null ? null : gripOf(cardId);
 
     return grip ?? document.getElementById(columnHeadingId(stage));
   };
+
+  /**
+   * The card an answer in the message was about, to hand focus to once it is done.
+   * The button that was pressed goes with the message it was in.
+   */
+  const answeredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (message === null || message.answering || answeredFor.current === null) return;
+
+    gripOf(answeredFor.current)?.focus();
+    answeredFor.current = null;
+  }, [message]);
 
   /**
    * The board as the announcements read it.
@@ -176,38 +198,55 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
   /**
    * One optimistic move and the write behind it, whichever gesture raised it.
    *
-   * Shared by the drag and the close-out because the two differ only in where the
-   * card is going and which action is spoken to. Everything around that - the key,
-   * the transition, what a refusal says - is one behaviour, and it was one switch
-   * copied twice before this existed.
+   * Shared by the drag, the close-out and both answers a message can offer, because
+   * they differ only in where the card is going. Everything around that - the key,
+   * the transition, what a refusal says - is one behaviour.
    */
-  const move = (change: OptimisticMove, write: (key: string) => Promise<MoveOutcome>) => {
-    intent.current = keyForIntent(intent.current, `${change.cardId}:${change.to}`);
+  const move = (change: OptimisticMove, { undoing = false } = {}) => {
+    const { card, from, to } = change;
+    const subject = describeCard(card);
+
+    intent.current = keyForIntent(intent.current, `${card.id}:${to}`);
     const { key } = intent.current;
-
-    // Read before the write, because a success takes the card out of the columns
-    // this looks in - and the sentence needs to name it.
-    const card = findCard(columns, change.cardId);
-
-    setProblem(null);
-    setOutcome(null);
 
     startMoving(async () => {
       applyMove(change);
 
-      const result = await write(key);
+      const result = await write(change, key);
 
       // Spent. The next drag of this card is a new intent, even to the same
       // destination, because the first one is no longer in flight.
       if (result.kind === "moved") intent.current = null;
 
-      setProblem(problemFor(result));
+      const answer = (next: OptimisticMove, options?: { undoing: boolean }) => () => {
+        answeredFor.current = card.id;
+        setMessage((current) => (current === null ? null : { ...current, answering: true }));
+        move(next, options);
+      };
 
-      // Only a success. A refusal renders the visible alert, which announces
-      // itself, and saying it twice is worse than saying it once.
-      if (result.kind === "moved" && card !== undefined) {
-        setOutcome(successFor(describeCard(card), change.to));
-      }
+      const problem = problemFor(result, subject, to);
+
+      setMessage(
+        problem === null
+          ? {
+              kind: "moved",
+              answering: false,
+              text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
+              // Not offered on an undo, which would be a button for changing one's
+              // mind for ever.
+              action: undoing
+                ? null
+                : { kind: "undo", run: answer({ card, from: to, to: from }, { undoing: true }) },
+            }
+          : {
+              kind: "refused",
+              answering: false,
+              text: problem,
+              action: isWorthRetrying(result)
+                ? { kind: "retry", run: answer(change, { undoing }) }
+                : null,
+            },
+      );
     });
   };
 
@@ -217,10 +256,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
     const { card, from } = closing;
     returnTo.current = { cardId: neighbourOf(columns, card.id)?.id ?? null, stage: from };
     setClosing(null);
-
-    move({ cardId: card.id, from, to: outcome }, (key) =>
-      closeCard({ applicationId: card.id, outcome, idempotencyKey: key }),
-    );
+    move({ card, from, to: outcome });
   };
 
   return (
@@ -250,7 +286,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
       onDragStart={() => {
         // Cleared as the next drag begins rather than when the last one ended, so
         // the sentence stays readable for as long as the screen is still.
-        setOutcome(null);
+        setMessage(null);
       }}
       onDragEnd={(event) => {
         const { source, target } = event.operation;
@@ -269,16 +305,15 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
 
         if (!isActiveStage(from)) return;
 
+        const card = findCard(columns, cardId);
+        if (card === undefined) return;
+
         // The close-out zone, checked before the column guard below because it is
         // the one target whose id is not a stage. Nothing is written and nothing
         // moves: the drop asks the question and the picker is where it is
         // answered, so a card that lifted out of its column here would be
         // claiming a decision the user has not made.
         if (to === CLOSE_OUT_TARGET) {
-          const card = findCard(columns, cardId);
-          if (card === undefined) return;
-
-          setProblem(null);
           returnTo.current = { cardId, stage: from };
           setClosing({ card, from });
           return;
@@ -290,33 +325,10 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
         if (from === to) return;
         if (!isActiveStage(to)) return;
 
-        move({ cardId, from, to }, (key) =>
-          moveCard({ applicationId: cardId, targetStage: to, idempotencyKey: key }),
-        );
+        move({ card, from, to });
       }}
     >
-      <div ref={boardRef} className="flex flex-1 flex-col gap-4">
-        {/* What the move did, for anyone who cannot see that the card is now in
-            another column. Successes only: a refusal renders the alert below,
-            which is assertive and announces itself, and one outcome said twice is
-            worse than said once. Always mounted, because a live region added to
-            the page at the moment it has something to say is a live region a
-            screen reader has not been watching. */}
-        <p id="board-outcome" role="status" className="sr-only">
-          {outcome}
-        </p>
-
-        {problem !== null && (
-          // One region rather than one per card: by the time this renders the
-          // card is back in the column it came from, which may be scrolled out of
-          // view. The primitive carries `role="alert"`, which is what announces a
-          // refusal - successes go to the status region above instead, since a
-          // banner over the columns on every drag is noise.
-          <Alert variant="destructive">
-            <AlertDescription>{problem}</AlertDescription>
-          </Alert>
-        )}
-
+      <div ref={boardRef} className="flex flex-1 flex-col">
         {/* The close-out rail is inside this, in a track of its own after Offer.
 
             Inert while the picker is open. A modal already hides the columns, but
@@ -325,6 +337,8 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
             be focused is the one way to refuse that which has no timing in it. */}
         <BoardColumns columns={columns} campaignId={campaignId} inert={closing !== null} />
       </div>
+
+      <BoardMessage message={message} onDismiss={dismiss} />
 
       <CloseOutDialog
         closing={closing}
