@@ -136,6 +136,33 @@ test("the header gives no room to the input nobody can see", async ({ page }) =>
   expect((await hidden.boundingBox())?.width).toBeLessThanOrEqual(1);
 });
 
+for (const width of [390, 1280, 1440]) {
+  test(`nothing moves once the page is up at ${String(width)}px`, async ({ page }) => {
+    // The shortcut is known only to the browser, and used to push the page down a line
+    // when it arrived.
+    await page.setViewportSize({ width, height: 800 });
+    await registerThroughTheForm(page, anEmail());
+    await page.goto("/board");
+    await expect(page.getByText("Ctrl K")).toBeVisible();
+
+    const moved = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let total = 0;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries())
+              total += (entry as { value?: number }).value ?? 0;
+          }).observe({ type: "layout-shift", buffered: true });
+          // Entries already recorded are delivered in a task of their own.
+          setTimeout(() => {
+            resolve(total);
+          }, 300);
+        }),
+    );
+    expect(moved).toBeLessThan(0.005);
+  });
+}
+
 test.describe("on a narrow screen", () => {
   // 320 is the width WCAG 1.4.10 asks a page to work at without scrolling both
   // ways. The campaign name is long because the switcher shares the header.

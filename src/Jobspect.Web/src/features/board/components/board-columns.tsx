@@ -2,20 +2,31 @@
 
 // Client-owned because the names above the columns have to follow them sideways.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { hasNothingActive, type BoardColumn as Column } from "../board";
+import { columnHeadingId, hasNothingActive, type BoardColumn as Column } from "../board";
 
 import { BoardColumn } from "./board-column";
 import type { CardMenuHandle } from "./card-menu";
 import { CloseOutZone } from "./close-out-zone";
 import { ColumnNames } from "./column-names";
+import { StageLinks } from "./stage-links";
 
 export interface BoardColumnsProps {
   columns: Column[];
   campaignId: string | null;
   menu: CardMenuHandle;
 }
+
+/**
+ * How far along the board was left, for as long as the page has been open.
+ *
+ * Opening a card takes the board away and coming back builds a new one, which began
+ * at Applied however far along the card was. Only in memory: after a reload the
+ * server has already drawn the board from the start, and moving it then would be the
+ * page shifting under whoever is reading it.
+ */
+let leftAt = 0;
 
 /**
  * Four columns side by side with the close-out rail after them, and sideways
@@ -36,18 +47,47 @@ export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
   const namesRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
 
-  const alignNames = () => {
-    if (namesRef.current === null || boardRef.current === null) return;
-    namesRef.current.scrollLeft = boardRef.current.scrollLeft;
+  /** The column at the left edge, for the links that say which one that is. */
+  const [current, setCurrent] = useState(0);
+
+  const follow = () => {
+    const board = boardRef.current;
+    if (board === null) return;
+
+    if (namesRef.current !== null) namesRef.current.scrollLeft = board.scrollLeft;
+    setCurrent(columnAt(board, columns.length));
   };
+
+  // Before it is painted, so that it is not seen to move.
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    if (board !== null && board.scrollLeft === 0) board.scrollLeft = leftAt;
+  }, []);
 
   // Once by hand, because the board may have been scrolled before there was
   // anything here to hear about it.
-  useEffect(alignNames, []);
+  useEffect(follow, [columns.length]);
+
+  const showColumn = (index: number) => {
+    const board = boardRef.current;
+    const column = columns[index];
+    const target = board?.children[index];
+    if (board === null || column === undefined || !(target instanceof HTMLElement)) return;
+
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    board.scrollTo({ left: target.offsetLeft, behavior });
+
+    // From low in a long column to the top of the next, which may well be a short one.
+    const above = board.parentElement?.getBoundingClientRect().top ?? 0;
+    if (above < 0) window.scrollBy({ top: above, behavior });
+
+    document.getElementById(columnHeadingId(column.stage))?.focus({ preventScroll: true });
+  };
 
   return (
     <div className="-mt-2 flex flex-1 flex-col max-lg:gap-2">
       <ColumnNames ref={namesRef} columns={columns} />
+      <StageLinks columns={columns} current={current} onPick={showColumn} />
 
       {/* `relative` so that the columns' visually hidden text, which is absolutely
           placed, is clipped here with them instead of widening the page.
@@ -56,7 +96,10 @@ export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
           the board it would otherwise end two lines under its heading. */}
       <div
         ref={boardRef}
-        onScroll={alignNames}
+        onScroll={(event) => {
+          leftAt = event.currentTarget.scrollLeft;
+          follow();
+        }}
         className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:pointer-coarse:grid-cols-4 lg:overflow-visible lg:pb-0"
       >
         {columns.map((column) => (
@@ -67,4 +110,20 @@ export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
       </div>
     </div>
   );
+}
+
+/** The column whose left edge is nearest the board's, or the last once it can go no further. */
+function columnAt(board: HTMLElement, count: number): number {
+  if (board.scrollLeft > 0 && board.scrollLeft + board.clientWidth >= board.scrollWidth - 1) {
+    return count - 1;
+  }
+
+  let nearest = 0;
+  let distance = Infinity;
+  for (const [index, column] of Array.from(board.children).slice(0, count).entries()) {
+    const away = Math.abs((column as HTMLElement).offsetLeft - board.scrollLeft);
+    if (away < distance) [nearest, distance] = [index, away];
+  }
+
+  return nearest;
 }

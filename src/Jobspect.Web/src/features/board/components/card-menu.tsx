@@ -42,10 +42,11 @@ export function CardMenuButton({ card, stage, menu }: CardMenuButtonProps) {
       // ordinary.
       aria-label={`Move ${describeCard(card)}`}
       // The card around this got denser and this did not: `--target-min` is 44px
-      // under a finger.
+      // under a finger. Pulled up by however much puts the dots level with the first
+      // line of the role, whichever size it is.
       //
       // `relative` puts it over the link, which covers the rest of the card.
-      className="relative z-1 -mt-1 -mr-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 scroll-mt-14 scroll-mb-24 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring data-popup-open:bg-accent data-popup-open:text-accent-foreground"
+      className="relative z-1 -mt-1.5 -mr-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 scroll-mt-14 scroll-mb-24 items-center justify-center rounded-lg pointer-coarse:-mt-3 pointer-coarse:-mr-2.5 text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring data-popup-open:bg-accent data-popup-open:text-accent-foreground"
     >
       <EllipsisVertical aria-hidden="true" className="size-4" />
     </DropdownMenuTrigger>

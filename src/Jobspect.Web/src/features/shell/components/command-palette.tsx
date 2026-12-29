@@ -201,10 +201,14 @@ function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
       className={cn(
         "flex h-(--control-height-md) min-h-(--target-min) items-center gap-2 rounded-lg border border-input px-3",
         "text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring",
+        "max-sm:ml-auto",
       )}
     >
       Commands
-      {hint !== "" && <kbd className="font-sans text-xs">{hint}</kbd>}
+      {/* Its room is kept from the start. Without that the button grew once the hint
+          arrived, and where the header was nearly full it pushed the page down a
+          line. Not for a finger, which has no Ctrl to press. */}
+      <kbd className="min-w-9 text-right font-sans text-xs pointer-coarse:hidden">{hint}</kbd>
     </button>
   );
 }

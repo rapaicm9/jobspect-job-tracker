@@ -16,7 +16,7 @@ export interface ColumnNamesProps {
  * A heading cannot stay put from inside a box that scrolls on the other axis: it
  * sticks to that box, which never moves up or down. So below `lg` the names are
  * drawn once more out here, and the headings in the columns are left for a screen
- * reader, which is why this copy is hidden from it.
+ * reader, which is why this copy is hidden from it. A phone has `StageLinks` instead.
  */
 export function ColumnNames({ columns, ref }: ColumnNamesProps) {
   return (
@@ -24,11 +24,14 @@ export function ColumnNames({ columns, ref }: ColumnNamesProps) {
       ref={ref}
       aria-hidden="true"
       // Named for the reason the headings are. See `BoardColumn`.
-      className="sticky top-0 z-10 flex gap-4 overflow-hidden bg-background pt-3 [view-transition-class:pinned] [view-transition-name:column-names] lg:hidden"
+      className="sticky top-0 z-10 flex gap-4 overflow-hidden bg-background pt-3 [view-transition-class:pinned] [view-transition-name:column-names] max-sm:pointer-coarse:hidden lg:hidden"
     >
       {columns.map((column) => (
         // The column's own width and inset, so that the two line up.
-        <div key={column.stage} className="w-72 shrink-0 border-x border-transparent px-1">
+        <div
+          key={column.stage}
+          className="w-72 max-w-[calc(100%-2rem)] shrink-0 border-x border-transparent px-1"
+        >
           <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
             {/* Held at the left edge too, for as long as any of its column shows. */}
             <span className="sticky left-0 text-sm font-semibold tracking-tight text-foreground">

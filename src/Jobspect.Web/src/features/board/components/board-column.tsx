@@ -77,7 +77,9 @@ export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
       aria-labelledby={headingId}
       data-over={isDropTarget || undefined}
       className={cn(
-        "flex w-72 shrink-0 flex-col gap-3 p-1 lg:w-auto lg:shrink lg:pt-3",
+        // Never the whole width of the screen. The edge of the next column is what
+        // says there is one.
+        "flex w-72 max-w-[calc(100%-2rem)] shrink-0 flex-col gap-3 p-1 lg:w-auto lg:max-w-none lg:shrink lg:pt-3",
         dropTargetClass(accepts, isDropTarget),
       )}
     >

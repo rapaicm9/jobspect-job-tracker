@@ -32,8 +32,16 @@ export function CampaignSwitcher({ campaigns }: CampaignSwitcherProps) {
   if (!isScopedPath(pathname)) return null;
 
   return (
-    <div className={cn("flex min-w-0 items-center gap-2", isPending && "opacity-60")}>
-      <label htmlFor="campaign" className="text-sm text-muted-foreground">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        // The rest of the wordmark's line on a phone, so that what follows starts the
+        // next one whatever the campaign is called.
+        "max-sm:grow max-sm:basis-[calc(100%-8rem)] max-sm:justify-end",
+        isPending && "opacity-60",
+      )}
+    >
+      <label htmlFor="campaign" className="text-sm text-muted-foreground max-sm:sr-only">
         Campaign
       </label>
 

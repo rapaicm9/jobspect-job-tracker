@@ -4,10 +4,10 @@ import { Skeleton } from "@/ui/skeleton";
 // rather than the page rearranging itself around it.
 export default function Loading() {
   return (
-    <div className="flex flex-col gap-6">
+    <div data-wide className="flex flex-col gap-6">
       <div className="space-y-2">
         <Skeleton className="h-8 w-32" />
-        <Skeleton className="h-4 w-96 max-w-full" />
+        <Skeleton className="h-4 w-96 max-w-full max-sm:hidden" />
       </div>
       <div className="flex gap-4 overflow-hidden lg:grid lg:grid-cols-4">
         {["Applied", "Screening", "Interview", "Offer"].map((stage) => (

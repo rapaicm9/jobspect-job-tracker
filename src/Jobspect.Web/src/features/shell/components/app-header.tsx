@@ -13,16 +13,23 @@ export interface AppHeaderProps {
   campaigns: Campaign[];
 }
 
-/** The frame every signed-in screen renders inside. */
+/**
+ * The frame every signed-in screen renders inside.
+ *
+ * As wide as the widest screen, which is the board, and the same on all of them so
+ * that nothing in it moves between one and the next.
+ */
 export function AppHeader({ email, campaigns }: AppHeaderProps) {
   return (
     <header className="border-b border-border bg-background">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3">
+      <div className="mx-auto flex w-full max-w-384 flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3 max-sm:gap-x-3 max-sm:gap-y-2">
         <BrandLink />
 
         <AppNav />
 
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+        {/* A row of its own beside the navigation. On a phone that is somewhere else,
+            and what is in here shares the lines with the wordmark. */}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 max-sm:contents">
           {/* The campaign is the context every scoped screen is read through, so
               it sits with the account rather than in any one screen's filters. */}
           <CampaignSwitcher campaigns={campaigns} />

@@ -19,7 +19,9 @@ export function BrandLink() {
       className="flex min-h-(--target-min) items-center gap-2 rounded-sm text-base font-semibold tracking-tight text-foreground outline-none focus-visible:ring-3 focus-visible:ring-focus-ring"
     >
       <BrandMark className="size-5 text-primary" />
-      Jobspect
+      {/* The mark alone on the narrowest phones, where the word is what would send
+          the controls beside it to a second line. */}
+      <span className="max-[22rem]:sr-only">Jobspect</span>
     </Link>
   );
 }

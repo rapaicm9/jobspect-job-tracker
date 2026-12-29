@@ -1131,6 +1131,100 @@ test.describe("under a finger", () => {
     expect(await scrolled()).toBe(0);
   });
 
+  test("gives the screen to the cards", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    // A third of the way down is where they were.
+    expect((await boardCard(page, "Frontend Engineer").boundingBox())!.y).toBeLessThan(240);
+    await expect(page.getByText("Your four active stages")).toBeHidden();
+    // Nor a key to press, on something that has none.
+    await expect(page.getByRole("button", { name: "Commands" })).toBeVisible();
+    await expect(page.getByText("Ctrl K")).toBeHidden();
+  });
+
+  test("still says so when there is nothing on it", async ({ page }) => {
+    await signInWith(page, [{ stage: "Rejected", role: "One" }]);
+
+    await expect(page.getByText("Nothing active right now.")).toBeVisible();
+  });
+
+  test("puts a card's menu level with its role", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const card = boardCard(page, "Frontend Engineer");
+    const middle = async (locator: ReturnType<typeof card.locator>) => {
+      const box = await locator.boundingBox();
+      return box!.y + box!.height / 2;
+    };
+
+    const role = await middle(card.getByRole("link"));
+    const dots = await middle(card.getByRole("button").locator("svg"));
+    expect(Math.abs(role - dots)).toBeLessThanOrEqual(1);
+  });
+
+  test("is where it was left when a card is opened and closed again", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "One" }, ...manyIn("Offer", 30)]);
+    const place = () =>
+      column(page, "Offer").evaluate((element) => [
+        Math.round(element.parentElement!.scrollLeft),
+        Math.round(window.scrollY),
+      ]);
+
+    await boardCard(page, "Engineer 020").scrollIntoViewIfNeeded();
+    const left = await place();
+    expect(left[0]).toBeGreaterThan(600);
+    expect(left[1]).toBeGreaterThan(600);
+
+    await boardCard(page, "Engineer 020").getByRole("link").tap();
+    await expect(page).toHaveURL(/\/applications\//);
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer 020" })).toBeVisible();
+    await page.goBack();
+
+    await expect(boardCard(page, "Engineer 020")).toBeInViewport();
+    await expect.poll(place).toEqual(left);
+    await expect(page.getByRole("button", { name: /^Offer/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  test("names all four stages, and goes to one", async ({ page }) => {
+    await signInWith(page, [...manyIn("Applied", 30), { stage: "Offer", role: "The only offer" }]);
+    const stages = page.getByRole("navigation", { name: "Stages" }).getByRole("button");
+
+    await expect(stages).toHaveText(["Applied30", "Screening0", "Interview0", "Offer1"]);
+    for (const stage of await stages.all()) await expect(stage).toBeInViewport({ ratio: 1 });
+    await expect(stages.first()).toHaveAttribute("aria-current", "true");
+
+    // From low in a long column, where the one card in the next is a long way up.
+    await boardCard(page, "Engineer 025").scrollIntoViewIfNeeded();
+    await expect(stages.last()).toBeInViewport({ ratio: 1 });
+    await stages.last().tap();
+
+    await expect(boardCard(page, "The only offer")).toBeInViewport({ ratio: 1 });
+    await expect(stages.last()).toHaveAttribute("aria-current", "true");
+    await expect(stages.first()).not.toHaveAttribute("aria-current");
+    await expect(page.getByRole("heading", { name: "Offer", level: 2 })).toBeFocused();
+  });
+
+  test("shows there is a next column, however narrow it is", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "One" },
+      { stage: "Screening", role: "Two" },
+    ]);
+
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 700 });
+      const [first, second] = await Promise.all([
+        column(page, "Applied").boundingBox(),
+        boardCard(page, "Two").boundingBox(),
+      ]);
+      const edge = width - 24;
+
+      expect(first!.x + first!.width, `Applied fits at ${String(width)}px`).toBeLessThan(edge);
+      expect(second!.x, `Screening begins at ${String(width)}px`).toBeLessThan(edge - 8);
+    }
+  });
+
   test("has no place to drop a card, having no way to drag one", async ({ page }) => {
     await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
 
@@ -1139,6 +1233,32 @@ test.describe("under a finger", () => {
     await expect(
       page.getByText("Close out", { exact: true }).filter({ visible: true }),
     ).toHaveCount(0);
+  });
+});
+
+test.describe("on a very wide screen", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test("takes the room, without moving the header it shares", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const measure = async () => {
+      const [main, brand, title] = await Promise.all([
+        page.getByRole("main").boundingBox(),
+        page.getByRole("link", { name: "Jobspect" }).boundingBox(),
+        page.getByRole("heading", { level: 1 }).boundingBox(),
+      ]);
+      return { width: main!.width, brand: brand!.x, title: title!.x };
+    };
+
+    const board = await measure();
+    expect(board.width).toBe(1536);
+    expect(board.title).toBe(board.brand);
+
+    // Lines of text and a table have no use for it.
+    await page.goto("/applications");
+    const list = await measure();
+    expect(list.width).toBe(1152);
+    expect(list.brand).toBe(board.brand);
   });
 });
 
