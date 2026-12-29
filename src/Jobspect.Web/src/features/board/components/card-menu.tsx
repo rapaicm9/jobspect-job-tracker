@@ -23,6 +23,8 @@ export type CardMenuHandle = Menu.Handle<CardMenuSubject>;
 
 export interface CardMenuButtonProps extends CardMenuSubject {
   menu: CardMenuHandle;
+  /** Whether Tab stops here, which it does beside the card it stops at. */
+  isStop: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface CardMenuButtonProps extends CardMenuSubject {
  * a keyboard or a finger. Always on the card rather than on hover, which neither of
  * those has.
  */
-export function CardMenuButton({ card, stage, menu }: CardMenuButtonProps) {
+export function CardMenuButton({ card, stage, menu, isStop }: CardMenuButtonProps) {
   return (
     <DropdownMenuTrigger
       handle={menu}
@@ -41,12 +43,13 @@ export function CardMenuButton({ card, stage, menu }: CardMenuButtonProps) {
       // reader should hear. With the company, since one role applied for twice is
       // ordinary.
       aria-label={`Move ${describeCard(card)}`}
+      tabIndex={isStop ? 0 : -1}
       // The card around this got denser and this did not: `--target-min` is 44px
-      // under a finger. Pulled up by however much puts the dots level with the first
-      // line of the role, whichever size it is.
+      // under a finger. Placed by its corner, so that the dots are level with the first
+      // line of the role whichever size it is.
       //
-      // `relative` puts it over the link, which covers the rest of the card.
-      className="relative z-1 -mt-1.5 -mr-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) shrink-0 scroll-mt-14 scroll-mb-24 items-center justify-center rounded-lg pointer-coarse:-mt-3 pointer-coarse:-mr-2.5 text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring data-popup-open:bg-accent data-popup-open:text-accent-foreground"
+      // Over the link, which covers the rest of the card.
+      className="absolute top-1 right-1.5 z-1 inline-flex size-(--control-height-sm) min-h-(--target-min) min-w-(--target-min) scroll-mt-14 scroll-mb-24 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-focus-ring data-popup-open:bg-accent data-popup-open:text-accent-foreground pointer-coarse:-top-0.5 pointer-coarse:right-0"
     >
       <EllipsisVertical aria-hidden="true" className="size-4" />
     </DropdownMenuTrigger>

@@ -1,7 +1,9 @@
 import { cn } from "@/lib/utils";
+import { StageMark } from "@/ui/stage-mark";
 
 import type { BoardColumn } from "../board";
 
+import { BOARD_OUTSET, COLUMN_WIDTH } from "./board-layout";
 import { QUIET_IN_TARGET } from "./drop-target";
 
 export interface ColumnNamesProps {
@@ -24,17 +26,18 @@ export function ColumnNames({ columns, ref }: ColumnNamesProps) {
       ref={ref}
       aria-hidden="true"
       // Named for the reason the headings are. See `BoardColumn`.
-      className="sticky top-0 z-10 flex gap-4 overflow-hidden bg-background pt-3 [view-transition-class:pinned] [view-transition-name:column-names] max-sm:pointer-coarse:hidden lg:hidden"
+      className={cn(
+        "sticky top-0 z-10 flex gap-4 overflow-hidden bg-background pt-3 [view-transition-class:pinned] [view-transition-name:column-names] max-sm:pointer-coarse:hidden lg:hidden",
+        BOARD_OUTSET,
+      )}
     >
       {columns.map((column) => (
         // The column's own width and inset, so that the two line up.
-        <div
-          key={column.stage}
-          className="w-72 max-w-[calc(100%-2rem)] shrink-0 border-x border-transparent px-1"
-        >
+        <div key={column.stage} className={cn("border-x border-transparent px-1", COLUMN_WIDTH)}>
           <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
             {/* Held at the left edge too, for as long as any of its column shows. */}
-            <span className="sticky left-0 text-sm font-semibold tracking-tight text-foreground">
+            <span className="sticky left-0 text-base font-semibold tracking-tight text-foreground">
+              <StageMark stage={column.stage} className="mr-2" />
               {column.stage}
             </span>
             <ColumnCount column={column} />
@@ -43,7 +46,7 @@ export function ColumnNames({ columns, ref }: ColumnNamesProps) {
       ))}
 
       <div className="w-24 shrink-0 border-x border-transparent px-1 pointer-coarse:hidden">
-        <div className="border-b border-border pb-2 text-center text-sm font-semibold tracking-tight text-muted-foreground">
+        <div className="border-b border-border pb-2 text-center text-base font-semibold tracking-tight text-muted-foreground">
           Close out
         </div>
       </div>

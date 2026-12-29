@@ -71,6 +71,20 @@ function write({ card, to }: OptimisticMove, idempotencyKey: string): Promise<Mo
     : moveCard({ applicationId, targetStage: to, idempotencyKey });
 }
 
+/**
+ * Resolves once a card that has just been dropped has come to rest.
+ *
+ * It takes a quarter of a second to reach its new column, and a refusal can be back
+ * before that. Putting the card in its old column then takes away the place it was
+ * on its way to, and it shrinks into the corner of the page instead.
+ */
+async function landed(): Promise<void> {
+  const card = document.querySelector("[data-dnd-dropping]");
+  if (card === null) return;
+
+  await Promise.allSettled(card.getAnimations().map((animation) => animation.finished));
+}
+
 function isActiveStage(value: string): value is ActiveStage {
   return (ACTIVE_STAGES as readonly string[]).includes(value);
 }
@@ -186,6 +200,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
       applyMove(change);
 
       const result = await write(change, key);
+      await landed();
 
       // Spent. The next drag of this card is a new intent, even to the same
       // destination, because the first one is no longer in flight.

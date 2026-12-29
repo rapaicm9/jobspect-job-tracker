@@ -62,7 +62,7 @@ export function CloseOutZone({ idle }: CloseOutZoneProps) {
         <h2
           id={HEADING_ID}
           className={cn(
-            "border-b border-border pb-2 text-sm font-semibold tracking-tight max-lg:sr-only",
+            "border-b border-border pb-2 text-base font-semibold tracking-tight max-lg:sr-only",
             QUIET_IN_TARGET,
           )}
         >

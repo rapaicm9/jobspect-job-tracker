@@ -179,7 +179,7 @@ export async function openPalette(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: /⌘K|Ctrl K/ })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
 
-  await expect(page.getByPlaceholder("Go to a screen or switch campaign")).toBeVisible();
+  await expect(page.getByPlaceholder("Find an application, screen or campaign")).toBeVisible();
 }
 
 /**

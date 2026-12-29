@@ -158,7 +158,7 @@ test.describe("the command palette", () => {
     await registerThroughTheForm(page, anEmail());
 
     await openPalette(page);
-    const input = page.getByPlaceholder("Go to a screen or switch campaign");
+    const input = page.getByPlaceholder("Find an application, screen or campaign");
     await expect(input).toBeFocused();
 
     await page.keyboard.press("Escape");
@@ -171,19 +171,19 @@ test.describe("the command palette", () => {
   }) => {
     await registerThroughTheForm(page, anEmail());
 
-    // Matched on the hint rather than on "Commands" alone: the hint is rendered
+    // Matched on the hint rather than on "Search" alone: the hint is rendered
     // from the client snapshot only, so a button carrying it is a button whose
     // click handler exists.
     await page.getByRole("button", { name: /⌘K|Ctrl K/ }).click();
 
-    await expect(page.getByPlaceholder("Go to a screen or switch campaign")).toBeVisible();
+    await expect(page.getByPlaceholder("Find an application, screen or campaign")).toBeVisible();
   });
 
   test("filters to a destination and goes there", async ({ page }) => {
     await registerThroughTheForm(page, anEmail());
 
     await openPalette(page);
-    await page.getByPlaceholder("Go to a screen or switch campaign").fill("analy");
+    await page.getByPlaceholder("Find an application, screen or campaign").fill("analy");
 
     // Arrow first: Base UI does not highlight anything on its own, so Enter has
     // nothing to act on until the list has been moved into. That is the keyboard
@@ -201,7 +201,7 @@ test.describe("the command palette", () => {
 
     await page.goto(`/applications?campaignId=${second}`);
     await openPalette(page);
-    await page.getByPlaceholder("Go to a screen or switch campaign").fill("analy");
+    await page.getByPlaceholder("Find an application, screen or campaign").fill("analy");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
 
@@ -220,7 +220,7 @@ test.describe("the command palette", () => {
 
     await page.goto("/applications");
     await openPalette(page);
-    await page.getByPlaceholder("Go to a screen or switch campaign").fill("Contract");
+    await page.getByPlaceholder("Find an application, screen or campaign").fill("Contract");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
 
@@ -232,7 +232,7 @@ test.describe("the command palette", () => {
     await registerThroughTheForm(page, anEmail());
 
     await openPalette(page);
-    await page.getByPlaceholder("Go to a screen or switch campaign").fill("Job search");
+    await page.getByPlaceholder("Find an application, screen or campaign").fill("Job search");
 
     // The account's own campaign is named "Job search" in the fake, so a match
     // here would mean the palette was offering to switch to where it already is.

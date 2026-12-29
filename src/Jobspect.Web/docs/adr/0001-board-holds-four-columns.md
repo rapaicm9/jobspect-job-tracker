@@ -7,7 +7,8 @@
   gesture and sits in a reserved rail after Offer, the target model is traversed by target rather
   than by distance and along one axis, and the board now moves cards in both directions.
 - **Amended:** 2026-12-29 — the close-out area is always there, every card has a menu and the
-  keyboard drag it replaces is gone, and the board says what a move did. See _Revision history_.
+  keyboard drag it replaces is gone, the board says what a move did, and Tab stops at one card in
+  each column. See _Revision history_.
 
 ## Context
 
@@ -78,6 +79,10 @@ Three arguments fix this, in order of weight:
   read out as the menu it is, and works at any width without the board having to scroll a target into
   view. The two menus — on a card and on the application's own page — share their items, so the same
   choice reads the same in both.
+- **Tab stops at one card in each column, and the arrow keys reach the rest**: up and down a column,
+  across to the card the next one was left on. The card's menu is the next stop after it, rather than
+  a key to be known about, since on a keyboard it is the only way to move a card. The arrows work
+  from the card and not from the menu button, where they open the menu.
 - **A card is a link from edge to edge**, with the menu on top of it. A press that moves is a drag and
   one that does not is a click, however long it is held. The cost is that text on a card cannot be
   selected.
@@ -197,3 +202,7 @@ Three arguments fix this, in order of weight:
 - **2026-12-29 — the board says what a move did.** The only sign of a successful move had been the card
   itself, and of a refused one a banner above the columns. Both are off the screen from low in a long
   column, so neither was seen.
+- **2026-12-29 — one stop in each column.** Every card was two stops, so the first offer was sixty
+  presses of Tab from the top of an ordinary board and two hundred on a full one. One stop a column
+  with the menu behind an arrow key was the tighter form of this, and would have hidden the one
+  control a keyboard cannot do without.

@@ -87,6 +87,7 @@ type FailableCall =
   | "export"
   | "delete-account"
   | "delete-campaign"
+  | "search"
   | "clear-rule"
   | "reminders"
   | "reminder-subjects"
@@ -1644,6 +1645,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const stages = query.getAll("stage");
     const ids = query.getAll("ids");
     const campaignId = query.get("campaignId");
+    const words = (query.get("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const limit = Number(query.get("limit") ?? 25);
     const cursor = query.get("cursor");
 
@@ -1684,6 +1686,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
 
     if (
       isFailingStageRead(userId, stages) ||
+      (words.length > 0 && isFailing(userId, "search")) ||
       (ids.length > 0 && isFailing(userId, "reminder-subjects"))
     ) {
       sendProblem(response, 500, "server.error", "Something went wrong.");
@@ -1719,6 +1722,11 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       // applies the account's default, and a seed that names no campaign belongs
       // to it.
       .filter((application) => ids.length === 0 || ids.includes(application.id))
+      .filter(({ role, companyName }) =>
+        words.every((word) =>
+          [role, companyName ?? ""].some((name) => name.toLowerCase().includes(word)),
+        ),
+      )
       .filter((application) => campaignId === null || application.campaignId === campaignId)
       .filter((application) => stages.length === 0 || stages.includes(application.stage))
       .filter(

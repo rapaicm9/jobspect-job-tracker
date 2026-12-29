@@ -5,17 +5,19 @@
 import { pointerIntersection } from "@dnd-kit/collision";
 import { useDragOperation, useDroppable } from "@dnd-kit/react";
 import Link from "next/link";
+import { useState } from "react";
 
-import { withCampaignScope } from "@/features/campaigns";
 import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { RefreshButton } from "@/ui/refresh-button";
+import { StageMark } from "@/ui/stage-mark";
 
 import { columnHeadingId, type BoardColumn as Column } from "../board";
 import { stagesAcceptedBy } from "../drag";
-import { stageListHref } from "../links";
+import { cardHref, stageListHref } from "../links";
 
 import { BoardCard } from "./board-card";
+import { COLUMN_WIDTH } from "./board-layout";
 import type { CardMenuHandle } from "./card-menu";
 import { ColumnCount } from "./column-names";
 import { dropTargetClass, QUIET_IN_TARGET } from "./drop-target";
@@ -53,6 +55,11 @@ export interface BoardColumnProps {
 export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
   const headingId = columnHeadingId(column.stage);
 
+  /** The card Tab stops at: the last one here to have had focus, or the first. */
+  const [stoppedAt, setStoppedAt] = useState<string | null>(null);
+  const cards = column.kind === "loaded" ? column.cards : [];
+  const stop = cards.find(({ id }) => id === stoppedAt) ?? cards[0];
+
   const { source } = useDragOperation();
   const accepts =
     source != null &&
@@ -77,9 +84,8 @@ export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
       aria-labelledby={headingId}
       data-over={isDropTarget || undefined}
       className={cn(
-        // Never the whole width of the screen. The edge of the next column is what
-        // says there is one.
-        "flex w-72 max-w-[calc(100%-2rem)] shrink-0 flex-col gap-3 p-1 lg:w-auto lg:max-w-none lg:shrink lg:pt-3",
+        "flex flex-col gap-3 p-1 lg:pt-3",
+        COLUMN_WIDTH,
         dropTargetClass(accepts, isDropTarget),
       )}
     >
@@ -100,8 +106,9 @@ export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
         <h2
           id={headingId}
           tabIndex={-1}
-          className="text-sm font-semibold tracking-tight text-foreground"
+          className="text-base font-semibold tracking-tight text-foreground"
         >
+          <StageMark stage={column.stage} className="mr-2" />
           {column.stage}
         </h2>
 
@@ -147,7 +154,9 @@ export function BoardColumn({ column, campaignId, menu }: BoardColumnProps) {
                 card={card}
                 stage={column.stage}
                 menu={menu}
-                href={withCampaignScope(`/applications/${card.id}`, campaignId)}
+                href={cardHref(card.id, campaignId)}
+                isStop={card.id === stop?.id}
+                onFocus={setStoppedAt}
               />
             ))}
           </ul>

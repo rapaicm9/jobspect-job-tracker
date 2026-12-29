@@ -7,6 +7,8 @@ import {
   closeOutZone,
   dragCardTo,
   dragCardToCloseOut,
+  dropOnTarget,
+  dropSettled,
   failCalls,
   failStageReads,
   idempotencyKeys,
@@ -17,6 +19,7 @@ import {
   registerThroughTheForm,
   seedApplications,
   seedCampaign,
+  setOutage,
 } from "./support";
 
 // Four columns from four filtered reads, honest answers at the three edges a
@@ -137,7 +140,7 @@ test.describe("the board", () => {
 
     await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
   });
 
   test("counts what the column is showing", async ({ page }) => {
@@ -487,6 +490,36 @@ test.describe("dragging a card", () => {
     expect(await idempotencyKeys(email), "one write was attempted").toHaveLength(1);
   });
 
+  test("puts a refused card back whole", async ({ page }) => {
+    // The answer can beat the card to the column it was dropped on. Taking the card
+    // back then left it on its way to somewhere that had gone, and it shrank to nothing
+    // in the corner of the page first.
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failCalls(email, ["transition-unavailable"]);
+    const width = (await boardCard(page, "Frontend Engineer").boundingBox())!.width;
+
+    await liftCard(page, "Frontend Engineer");
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      root.dataset.narrowest = "9999";
+      const look = () => {
+        for (const button of document.querySelectorAll("[data-card-menu]")) {
+          const card = button.closest("li")!.getBoundingClientRect().width;
+          root.dataset.narrowest = String(Math.min(Number(root.dataset.narrowest), card));
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await dropOnTarget(column(page, "Interview"), "the Interview column");
+
+    await expect(refusal(page)).toContainText("Frontend Engineer was not moved.");
+    await dropSettled(page);
+    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
+    const narrowest = await page.evaluate(() => Number(document.documentElement.dataset.narrowest));
+    expect(narrowest).toBeGreaterThan(width - 2);
+  });
+
   test("returns the card and says why when the pipeline refuses", async ({ page }) => {
     // The real route to this is a second tab: nothing invalidates another tab's
     // Router Cache, so its board can offer a move the server has already made
@@ -686,11 +719,11 @@ test.describe("while a card is in hand", () => {
     // A browser scrolls to what has focus only as far as the edge of the screen,
     // and the names are what is at the edge now.
     await signInWith(page, manyIn("Applied", 30));
-    await page.getByRole("button", { name: "Move Engineer 029" }).focus();
+    await page.getByRole("link", { name: "Engineer 029" }).focus();
 
     const heading = page.getByRole("heading", { name: "Applied", level: 2 });
     for (let presses = 0; presses < 24; presses += 1) {
-      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("ArrowUp");
       const [name, focused] = await Promise.all([
         heading.boundingBox(),
         page.locator(":focus").boundingBox(),
@@ -944,7 +977,7 @@ test.describe("a card", () => {
 
     await page.mouse.click(card!.x + card!.width / 2, card!.y + card!.height - 8);
 
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
   });
 
   test("does not open because it was dragged", async ({ page }) => {
@@ -968,8 +1001,163 @@ test.describe("a card", () => {
       .getByRole("link")
       .click({ delay: 600, position: { x: 20, y: 8 } });
 
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/applications/${id}\\?from=board$`));
   });
+});
+
+test.describe("the board on a keyboard", () => {
+  const focused = (page: Page) => page.locator(":focus");
+
+  test("stops at one card in each column, and goes between the rest by arrow", async ({ page }) => {
+    await signInWith(page, [
+      ...manyIn("Applied", 30),
+      { stage: "Interview", role: "Interviewing" },
+      { stage: "Offer", role: "Offered" },
+    ]);
+    await page.getByRole("link", { name: "Add application" }).focus();
+
+    // The card and its menu, and then the next column. It was sixty to the offer.
+    for (const name of [
+      "Engineer 000",
+      "Move Engineer 000",
+      "Interviewing",
+      "Move Interviewing",
+      "Offered",
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(focused(page)).toHaveAccessibleName(name);
+    }
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(focused(page)).toHaveAccessibleName("Interviewing");
+    // Over the column with nothing in it.
+    await page.keyboard.press("ArrowLeft");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
+
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 002");
+    await page.keyboard.press("End");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 029");
+    await expect(focused(page)).toBeInViewport({ ratio: 1 });
+
+    // Each column is come back to where it was left, by arrow and by Tab.
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 028");
+    await page.keyboard.press("Tab");
+    await expect(focused(page)).toHaveAccessibleName("Move Engineer 028");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Home");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
+    // Nothing above it, so it stays.
+    await page.keyboard.press("ArrowUp");
+    await expect(focused(page)).toHaveAccessibleName("Engineer 000");
+  });
+
+  test("says so to whoever is using one", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const help = page.getByText("Arrow keys go from card to card");
+    await expect(help).toBeHidden();
+
+    await page.getByRole("link", { name: "Add application" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(focused(page)).toHaveAccessibleName("Frontend Engineer");
+    await expect(help).toBeVisible();
+    await expect(page.getByText("Drag a card")).toBeHidden();
+  });
+
+  test("keeps a stop when the card it was on has gone", async ({ page }) => {
+    await signInWith(page, manyIn("Applied", 3));
+    await page.getByRole("link", { name: "Engineer 001" }).focus();
+
+    const menu = await openCardMenu(page, "Engineer 001");
+    await menu.getByRole("menuitem", { name: "Rejected" }).click();
+    await expect(moveAnnouncement(page)).toContainText("closed out as Rejected");
+
+    await expect(column(page, "Applied").locator('[tabindex="0"]')).toHaveCount(2);
+  });
+});
+
+test.describe("coming back from a card", () => {
+  test("leads to the board it was opened from, in the same campaign", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    const campaignId = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [{ stage: "Applied", role: "Frontend Engineer", campaignId }]);
+    await page.goto(`/board?campaignId=${campaignId}`);
+
+    await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Frontend Engineer" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All applications" })).toHaveCount(0);
+    await page.getByRole("main").getByRole("link", { name: "Board" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/board\\?campaignId=${campaignId}$`));
+    await expect(boardCard(page, "Frontend Engineer")).toBeVisible();
+  });
+
+  test("leads there after deleting it too", async ({ page }) => {
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
+    await expect(async () => {
+      await page.getByRole("button", { name: "Delete" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    await expect(page).toHaveURL(/\/board$/);
+    await expect(page.getByText("No applications yet")).toBeVisible();
+  });
+});
+
+test.describe("while it loads", () => {
+  for (const { name, width, touch } of [
+    { name: "a laptop", width: 1280, touch: false },
+    { name: "a tablet", width: 820, touch: true },
+    { name: "a phone", width: 390, touch: true },
+  ]) {
+    test(`stands where the board will be on ${name}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: touch,
+        isMobile: touch,
+        timezoneId: "UTC",
+      });
+      const page = await context.newPage();
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "One", companyName: "Acme" },
+        { stage: "Screening", role: "Two", companyName: "Acme" },
+      ]);
+
+      // Held at its reads, so that what stands in for it can be measured.
+      await setOutage(email, { mode: "slow" });
+      await page.getByRole("navigation", { name: "Primary" }).getByText("Board").click();
+      const main = page.getByRole("main");
+      const blocks = main.locator('[data-slot="skeleton"].rounded-lg');
+      // Two slow answers away when the click beats the prefetch.
+      await expect(blocks).toHaveCount(12, { timeout: 15_000 });
+      const stood = [await blocks.nth(0).boundingBox(), await blocks.nth(3).boundingBox()];
+
+      await expect(boardCard(page, "One")).toBeVisible({ timeout: 20_000 });
+      const stands = [
+        await boardCard(page, "One").boundingBox(),
+        await boardCard(page, "Two").boundingBox(),
+      ];
+
+      for (const [index, before] of stood.entries()) {
+        const after = stands[index]!;
+        expect(Math.abs(after.x - before!.x), "sideways").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.y - before!.y), "down").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.width - before!.width), "wider").toBeLessThanOrEqual(1);
+        expect(Math.abs(after.height - before!.height), "taller").toBeLessThanOrEqual(1);
+      }
+      await context.close();
+    });
+  }
 });
 
 test.describe("a card's menu", () => {
@@ -1138,7 +1326,7 @@ test.describe("under a finger", () => {
     expect((await boardCard(page, "Frontend Engineer").boundingBox())!.y).toBeLessThan(240);
     await expect(page.getByText("Your four active stages")).toBeHidden();
     // Nor a key to press, on something that has none.
-    await expect(page.getByRole("button", { name: "Commands" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
     await expect(page.getByText("Ctrl K")).toBeHidden();
   });
 

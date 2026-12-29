@@ -85,9 +85,18 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     test("the command palette has none while it is open", async ({ page }) => {
-      await registerThroughTheForm(page, anEmail());
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(
+        email,
+        Array.from({ length: 9 }, () => ({ role: "Analyst", companyName: "Acme" })),
+      );
 
       await openPalette(page);
+      // With a command, an application and the line under them all showing.
+      await page.getByPlaceholder("Find an application, screen or campaign").fill("anal");
+      await expect(page.getByText("Keep typing")).toBeVisible();
+      await page.keyboard.press("ArrowDown");
 
       // A dialog over a combobox is the most accessibility-sensitive thing on
       // this screen, and a sweep with it closed would never see any of it.

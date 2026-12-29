@@ -20,6 +20,7 @@ import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
 
 import { factsFor, type BoardCard as Card, type DateNote } from "../board";
+import { CARD_LINK } from "../keyboard";
 
 import { CardMenuButton, type CardMenuHandle } from "./card-menu";
 
@@ -29,6 +30,9 @@ export interface BoardCardProps {
   /** The column this card is in, which is what a target checks against. */
   stage: ActiveStage;
   menu: CardMenuHandle;
+  /** Whether Tab stops here. One card in each column is where it does. */
+  isStop: boolean;
+  onFocus: (cardId: string) => void;
 }
 
 /**
@@ -53,7 +57,7 @@ function Note({ note }: { note: DateNote }) {
  * The link is the role and only the role, so what a screen reader hears is the name
  * of the thing it opens. Its area is what covers the card.
  */
-export function BoardCard({ card, href, stage, menu }: BoardCardProps) {
+export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCardProps) {
   // `type` is the whole of the client's move rule: a column accepts a set of
   // types, so a drop the pipeline would refuse is never a drop.
   const { ref } = useDraggable({ id: card.id, type: stage });
@@ -82,32 +86,38 @@ export function BoardCard({ card, href, stage, menu }: BoardCardProps) {
           difference between scanning it and scrolling it. */}
       <li
         ref={ref}
+        onFocus={() => {
+          onFocus(card.id);
+        }}
         className="relative rounded-lg border border-border bg-card p-2.5 data-dnd-dragging:border-border-strong data-dnd-dragging:shadow-lg"
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">
-              {/* The ring goes round the card, since the card is what opens. The
+        {/* Clear of the menu, which is laid over the corner and takes no line of its
+            own: it is taller than the role, and a card with no company had the
+            difference standing empty under it. */}
+        <div className="pr-7 pointer-coarse:pr-9">
+          <p className="text-sm font-medium text-foreground">
+            {/* The ring goes round the card, since the card is what opens. The
                   margins keep whatever the keyboard has reached clear of the column
                   names above and the message below. */}
-              <Link
-                href={href}
-                // Here rather than on the date it explains. This covers the card, so
-                // nothing underneath is ever what the pointer is over.
-                title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
-                className="scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring"
-              >
-                {card.role}
-              </Link>
-            </p>
+            <Link
+              href={href}
+              {...{ [CARD_LINK]: "" }}
+              tabIndex={isStop ? 0 : -1}
+              // Here rather than on the date it explains. This covers the card, so
+              // nothing underneath is ever what the pointer is over.
+              title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
+              className="scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring"
+            >
+              {card.role}
+            </Link>
+          </p>
 
-            {card.companyName !== null && (
-              <p className="mt-0.5 text-xs text-muted-foreground">{card.companyName}</p>
-            )}
-          </div>
-
-          <CardMenuButton card={card} stage={stage} menu={menu} />
+          {card.companyName !== null && (
+            <p className="mt-0.5 text-xs text-muted-foreground">{card.companyName}</p>
+          )}
         </div>
+
+        <CardMenuButton card={card} stage={stage} menu={menu} isStop={isStop} />
 
         {isOffer && (compensation !== null || note !== null) && (
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

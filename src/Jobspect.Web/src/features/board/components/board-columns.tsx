@@ -4,11 +4,15 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { cn } from "@/lib/utils";
+
 import { columnHeadingId, hasNothingActive, type BoardColumn as Column } from "../board";
+import { cardBeside } from "../keyboard";
 
 import { BoardColumn } from "./board-column";
 import type { CardMenuHandle } from "./card-menu";
 import { CloseOutZone } from "./close-out-zone";
+import { BOARD_GRID, BOARD_OUTSET } from "./board-layout";
 import { ColumnNames } from "./column-names";
 import { StageLinks } from "./stage-links";
 
@@ -100,7 +104,16 @@ export function BoardColumns({ columns, campaignId, menu }: BoardColumnsProps) {
           leftAt = event.currentTarget.scrollLeft;
           follow();
         }}
-        className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:pointer-coarse:grid-cols-4 lg:overflow-visible lg:pb-0"
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+          const next = cardBeside(event.currentTarget, event.target, event.key);
+          if (next === null) return;
+
+          event.preventDefault();
+          next.focus();
+        }}
+        className={cn("relative", BOARD_GRID, BOARD_OUTSET)}
       >
         {columns.map((column) => (
           <BoardColumn key={column.stage} column={column} campaignId={campaignId} menu={menu} />

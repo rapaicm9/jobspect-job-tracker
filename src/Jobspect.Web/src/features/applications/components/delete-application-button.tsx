@@ -7,12 +7,14 @@ import { Button } from "@/ui/button";
 import { deleteApplicationAndReturn } from "../actions/delete-application-and-return";
 
 import { DeleteApplicationDialog } from "./delete-application-dialog";
+import type { OpenedFrom } from "./detail-header";
 
 export interface DeleteApplicationButtonProps {
   applicationId: string;
   role: string;
-  /** The raw scope off the URL, so the way out lands on the list it came from. */
+  /** The raw scope off the URL, so the way out lands on the screen it came from. */
   campaignId: string | null;
+  from: OpenedFrom;
 }
 
 /**
@@ -32,11 +34,12 @@ export function DeleteApplicationButton({
   applicationId,
   role,
   campaignId,
+  from,
 }: DeleteApplicationButtonProps) {
   return (
     <DeleteApplicationDialog
       role={role}
-      onConfirm={() => deleteApplicationAndReturn({ applicationId, campaignId })}
+      onConfirm={() => deleteApplicationAndReturn({ applicationId, campaignId, from })}
       trigger={
         <Button type="button" variant="destructive" size="sm">
           Delete

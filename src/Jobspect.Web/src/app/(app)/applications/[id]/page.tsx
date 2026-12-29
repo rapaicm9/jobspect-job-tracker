@@ -48,7 +48,9 @@ export default async function ApplicationDetailPage({
 
   // Read straight rather than through a parser cache: one value, wanted by one
   // component, and threading it is cheaper than a cache nothing else reads.
-  const { campaignId } = await searchParams;
+  const { campaignId, from: openedFrom } = await searchParams;
+  // Anything else is somewhere there is no way back to, and the list has everything.
+  const from = openedFrom === "board" ? "board" : "list";
   const scope = typeof campaignId === "string" ? campaignId : null;
 
   // In parallel because none of them needs another's answer. The account and the
@@ -88,6 +90,7 @@ export default async function ApplicationDetailPage({
         <DetailHeader
           application={application}
           campaignId={scope}
+          from={from}
           actions={
             <div className="flex items-center gap-2">
               <TransitionMenu
@@ -100,6 +103,7 @@ export default async function ApplicationDetailPage({
                 applicationId={application.id}
                 role={application.role}
                 campaignId={scope}
+                from={from}
               />
             </div>
           }

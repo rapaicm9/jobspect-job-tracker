@@ -59,12 +59,15 @@ export interface ListApplicationsOptions {
    * thing a forged call gets to choose.
    */
   limit?: number;
+  /** Words that each have to be in the role or the company's name. */
+  query?: string;
 }
 
 export async function listApplications({
   filters = DEFAULT_FILTERS,
   cursor = null,
   limit = PAGE_SIZE,
+  query,
 }: ListApplicationsOptions = {}): Promise<ApplicationPage> {
   const session = await requireSession();
 
@@ -76,6 +79,7 @@ export async function listApplications({
       params: {
         query: {
           limit,
+          ...(query !== undefined ? { query } : {}),
           // One order, and always a direction with it: the endpoint refuses two
           // orders at once, and refuses a direction with nothing to apply to.
           ...(filters.sortCustomFieldId === null

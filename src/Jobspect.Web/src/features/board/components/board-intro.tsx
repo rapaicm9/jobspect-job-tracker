@@ -18,6 +18,11 @@ export interface BoardIntroProps {
   scoped: boolean;
 }
 
+// While a card has the keyboard's focus. Nothing on the board says that the arrows
+// work there, and dragging is no use to whoever needs to know.
+const ON_FOR_KEYBOARD = "[main:has([data-card-link]:focus-visible)_&]:inline";
+const OFF_FOR_KEYBOARD = "[main:has([data-card-link]:focus-visible)_&]:hidden";
+
 const SENTENCE = "text-sm text-pretty text-muted-foreground";
 
 /**
@@ -47,8 +52,11 @@ export function BoardIntro({ board, scoped }: BoardIntroProps) {
       {!isBoardEmpty(board) && (
         <>
           {" "}
-          <span className="pointer-coarse:hidden">
+          <span className={cn("pointer-coarse:hidden", OFF_FOR_KEYBOARD)}>
             Drag a card, or use its menu, to move it on or close it out.
+          </span>
+          <span className={cn("hidden", ON_FOR_KEYBOARD)}>
+            Arrow keys go from card to card, and Tab to a card&apos;s menu.
           </span>
           <span className="hidden pointer-coarse:inline">
             Use a card&apos;s menu to move it on or close it out.

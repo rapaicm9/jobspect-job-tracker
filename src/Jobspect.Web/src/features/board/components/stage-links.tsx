@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { StageMark } from "@/ui/stage-mark";
 
 import type { BoardColumn } from "../board";
 
@@ -42,7 +43,10 @@ export function StageLinks({ columns, current, onPick }: StageLinksProps) {
               )}
             >
               {column.stage}
-              <ColumnCount column={column} />
+              <span className="flex items-center gap-1.5">
+                <StageMark stage={column.stage} />
+                <ColumnCount column={column} />
+              </span>
             </button>
           </li>
         ))}

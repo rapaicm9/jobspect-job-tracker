@@ -2,7 +2,7 @@ import { createLoader } from "nuqs/server";
 import { describe, expect, it } from "vitest";
 
 import { filterParsers } from "@/features/applications/filters";
-import { closedListHref, stageListHref } from "@/features/board/links";
+import { cardHref, closedListHref, stageListHref } from "@/features/board/links";
 
 /**
  * Loaded back through the list's own parsers rather than asserted as a string.
@@ -17,6 +17,13 @@ const load = createLoader(filterParsers);
 function query(href: string): string {
   return href.slice(href.indexOf("?"));
 }
+
+describe("cardHref", () => {
+  it("says where it was opened from, and in which campaign", () => {
+    expect(cardHref("a1", null)).toBe("/applications/a1?from=board");
+    expect(cardHref("a1", "abc-123")).toBe("/applications/a1?from=board&campaignId=abc-123");
+  });
+});
 
 describe("stageListHref", () => {
   it("filters the list to the one stage the column was showing", () => {
