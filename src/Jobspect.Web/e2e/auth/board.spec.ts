@@ -1059,6 +1059,8 @@ test.describe("the board on a keyboard", () => {
   test("says so to whoever is using one", async ({ page }) => {
     await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
     const help = page.getByText("Arrow keys go from card to card");
+    // The loading screen has the sentence in it too, unseen, to be as tall as it.
+    await expect(boardCard(page, "Frontend Engineer")).toBeVisible();
     await expect(help).toBeHidden();
 
     await page.getByRole("link", { name: "Add application" }).focus();
@@ -1135,13 +1137,16 @@ test.describe("while it loads", () => {
         { stage: "Screening", role: "Two", companyName: "Acme" },
       ]);
 
+      // Until the loading screen has been fetched ahead of the click. Without it the
+      // click is a page load, which may well have the board ready with the rest of it
+      // and nothing to stand in for.
+      await page.waitForLoadState("networkidle");
       // Held at its reads, so that what stands in for it can be measured.
       await setOutage(email, { mode: "slow" });
       await page.getByRole("navigation", { name: "Primary" }).getByText("Board").click();
       const main = page.getByRole("main");
       const blocks = main.locator('[data-slot="skeleton"].rounded-lg');
-      // Two slow answers away when the click beats the prefetch.
-      await expect(blocks).toHaveCount(12, { timeout: 15_000 });
+      await expect(blocks).toHaveCount(12);
       const stood = [await blocks.nth(0).boundingBox(), await blocks.nth(3).boundingBox()];
 
       await expect(boardCard(page, "One")).toBeVisible({ timeout: 20_000 });
