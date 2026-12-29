@@ -2,6 +2,7 @@
 
 // Client-owned because the column is the drop target.
 
+import { pointerIntersection } from "@dnd-kit/collision";
 import { useDroppable } from "@dnd-kit/react";
 import Link from "next/link";
 
@@ -9,7 +10,7 @@ import { withCampaignScope } from "@/features/campaigns";
 import { cn } from "@/lib/utils";
 import { RefreshButton } from "@/ui/refresh-button";
 
-import type { BoardColumn as Column } from "../board";
+import { columnHeadingId, type BoardColumn as Column } from "../board";
 import { stagesAcceptedBy } from "../drag";
 import { stageListHref } from "../links";
 
@@ -30,11 +31,15 @@ export interface BoardColumnProps {
  * reader with the same qualification the eye gets.
  */
 export function BoardColumn({ column, campaignId }: BoardColumnProps) {
-  const headingId = `board-column-${column.stage.toLowerCase()}`;
+  const headingId = columnHeadingId(column.stage);
 
   const { ref, isDropTarget } = useDroppable({
     id: column.stage,
     accept: stagesAcceptedBy(column.stage),
+    // Where the pointer is, and nothing else. The default falls back to whatever
+    // the card overlaps, and a card is as wide as a column: nudged sideways and
+    // let go, it moved to the column beside the one it was still being held over.
+    collisionDetector: pointerIntersection,
     // A column whose read failed could not show the result of a move into it, so
     // it does not offer to receive one.
     disabled: column.kind === "failed",
@@ -52,7 +57,13 @@ export function BoardColumn({ column, campaignId }: BoardColumnProps) {
       )}
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
-        <h2 id={headingId} className="text-sm font-semibold tracking-tight text-foreground">
+        {/* Focusable from script only: it is where focus goes when the last card in
+            the column is closed out. */}
+        <h2
+          id={headingId}
+          tabIndex={-1}
+          className="text-sm font-semibold tracking-tight text-foreground"
+        >
           {column.stage}
         </h2>
 

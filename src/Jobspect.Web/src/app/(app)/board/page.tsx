@@ -38,7 +38,8 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
   const empty = isBoardEmpty(board);
 
   return (
-    <div className="flex flex-col gap-6">
+    // Takes the rest of the screen, so that the columns can.
+    <div className="flex flex-1 flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Board</h1>

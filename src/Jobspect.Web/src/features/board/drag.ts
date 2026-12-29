@@ -71,6 +71,21 @@ export function findCard(columns: BoardColumn[], cardId: string): BoardCard | un
   return undefined;
 }
 
+/**
+ * The card that takes this one's place when it leaves its column, or the one
+ * above it when it was the last. Undefined when it was the only card there.
+ */
+export function neighbourOf(columns: BoardColumn[], cardId: string): BoardCard | undefined {
+  for (const column of columns) {
+    if (column.kind !== "loaded") continue;
+
+    const at = column.cards.findIndex((entry) => entry.id === cardId);
+    if (at >= 0) return column.cards[at + 1] ?? column.cards[at - 1];
+  }
+
+  return undefined;
+}
+
 export interface OptimisticMove {
   cardId: string;
   from: ActiveStage;

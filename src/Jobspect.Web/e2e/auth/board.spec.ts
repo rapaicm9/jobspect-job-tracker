@@ -412,6 +412,50 @@ test.describe("dragging a card", () => {
     await expect(column(page, "Screening")).toContainText("Nothing in this stage.");
   });
 
+  test("moves nothing while the pointer is still over the card's own column", async ({ page }) => {
+    // The grip is at the card's right edge, so a card nudged left lies mostly over
+    // the column behind it while the hand has not left this one. Judged by what
+    // the card overlaps, that is a step back nobody asked for.
+    const email = await signInWith(page, [{ stage: "Screening", role: "Frontend Engineer" }]);
+    const own = await column(page, "Screening").boundingBox();
+
+    await liftCard(page, "Frontend Engineer");
+    await page.mouse.move(own!.x + own!.width * 0.4, own!.y + 90, { steps: 16 });
+    await page.mouse.up();
+
+    await expect(dragAnnouncement(page)).toContainText("left where it was");
+    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
+    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
+  });
+
+  test("does not hand a drop on a failed column to the one beside it", async ({ page }) => {
+    const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    await failStageReads(email, ["Interview"]);
+    await page.reload();
+
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+
+    await expect(dragAnnouncement(page)).toContainText("left where it was");
+    await expect(column(page, "Applied")).toContainText("Frontend Engineer");
+    expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
+  });
+
+  test("takes a drop low on the screen when the columns are short", async ({ page }) => {
+    // One application makes four columns two lines tall, and this is the first
+    // drag a new account makes. Everything under a heading is that column.
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+    const target = await column(page, "Screening").boundingBox();
+
+    await liftCard(page, "Frontend Engineer");
+    const low = page.viewportSize()!.height - 60;
+    await page.mouse.move(target!.x + target!.width / 2, low - 8, { steps: 16 });
+    await page.mouse.move(target!.x + target!.width / 2, low, { steps: 4 });
+    await page.mouse.up();
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Screening");
+    await expect(column(page, "Screening")).toContainText("Frontend Engineer");
+  });
+
   test("reuses one key when the first attempt is still in flight", async ({ page }) => {
     const email = await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
     await failCalls(email, ["transition-in-flight"]);
@@ -734,7 +778,7 @@ test.describe("the keyboard", () => {
     expect(await idempotencyKeys(email), "no write was attempted").toEqual([]);
   });
 
-  test("reaches the close-out area past the last column and opens the picker", async ({ page }) => {
+  test("closes an application out without a pointer", async ({ page }) => {
     await signInWith(page, [{ stage: "Offer", role: "Frontend Engineer" }]);
 
     await liftCardWithKeyboard(page, "Frontend Engineer");
@@ -748,11 +792,147 @@ test.describe("the keyboard", () => {
     await expect(dragAnnouncement(page)).toContainText("Choose an outcome");
 
     const picker = page.getByRole("dialog");
-    await expect(picker).toBeVisible();
-    await picker.getByRole("button", { name: "Accepted" }).click();
+    await expect(picker.getByRole("heading")).toBeFocused();
+
+    // dnd-kit gives focus back to the grip once the card has settled, a quarter
+    // of a second after the picker took it. Long enough here for that to have
+    // happened: the grip is behind a modal, and focus there is focus lost.
+    await page.waitForTimeout(700);
+    await expect(picker.getByRole("heading")).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await expect(picker.getByRole("button", { name: "Accepted" })).toBeFocused();
+    await page.keyboard.press("Space");
 
     await expect(column(page, "Offer")).toContainText("Nothing in this stage.");
     await expect(moveAnnouncement(page)).toContainText("closed out as Accepted");
+  });
+
+  test("does not take a second press of the drop as an answer", async ({ page }) => {
+    // Picking commits, so an outcome holding focus as the picker opens is an
+    // outcome recorded by anyone who presses space twice.
+    const email = await signInWith(page, [{ stage: "Offer", role: "Frontend Engineer" }]);
+
+    for (const gap of [60, 150, 300]) {
+      await liftCardWithKeyboard(page, "Frontend Engineer");
+      await page.keyboard.press("ArrowRight");
+      await expect(dragAnnouncement(page)).toContainText("close-out area");
+
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(gap);
+      await page.keyboard.press("Space");
+
+      const picker = page.getByRole("dialog");
+      await expect(picker.getByRole("heading")).toBeFocused();
+      expect(await idempotencyKeys(email), `nothing written, ${String(gap)}ms`).toEqual([]);
+
+      await page.keyboard.press("Escape");
+      await expect(picker).toBeHidden();
+    }
+  });
+
+  test("gives focus back beside the card it was about", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "Somewhere else" },
+      { stage: "Interview", role: "Closing", appliedDate: "2026-08-02" },
+      { stage: "Interview", role: "Staying", appliedDate: "2026-08-01" },
+    ]);
+
+    const closeOut = async (role: string) => {
+      await liftCardWithKeyboard(page, role);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect(dragAnnouncement(page)).toContainText("close-out area");
+      await page.keyboard.press("Space");
+      await expect(page.getByRole("dialog")).toBeVisible();
+    };
+
+    // Left alone, the card is still there to come back to.
+    await closeOut("Closing");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Move Closing" })).toBeFocused();
+
+    // Closed, it is not, so the one that took its place is the nearest thing.
+    await closeOut("Closing");
+    await page.getByRole("dialog").getByRole("button", { name: "Rejected" }).press("Space");
+    await expect(moveAnnouncement(page)).toContainText("Closing closed out");
+    await expect(page.getByRole("button", { name: "Move Staying" })).toBeFocused();
+
+    // And with nothing left in the column, the column itself.
+    await closeOut("Staying");
+    await page.getByRole("dialog").getByRole("button", { name: "Rejected" }).press("Space");
+    await expect(moveAnnouncement(page)).toContainText("Staying closed out");
+    await expect(page.getByRole("heading", { name: "Interview" })).toBeFocused();
+  });
+
+  test("reaches every target when the board is wider than the screen", async ({ page }) => {
+    // dnd-kit measures only what can be seen, and below the four-column layout
+    // most of this board cannot be - so a rule that reads its measurements stops
+    // at the edge of the screen.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await liftCardWithKeyboard(page, "Frontend Engineer");
+    for (const target of ["over Screening", "over Interview", "over Offer", "close-out area"]) {
+      await page.keyboard.press("ArrowRight");
+      await expect(dragAnnouncement(page)).toContainText(target);
+    }
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(dragAnnouncement(page)).toContainText("over Offer");
+    await page.keyboard.press("Space");
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Offer");
+  });
+
+  test("keeps a lifted card on the screen it was lifted on", async ({ page }) => {
+    // A long column's middle is several screens down, so a card sent to it is a
+    // card nobody can see being held.
+    await signInWith(page, [
+      ...manyIn("Applied", 40),
+      { stage: "Interview", role: "Frontend Engineer" },
+    ]);
+
+    await liftCardWithKeyboard(page, "Engineer 003");
+    const held = page.locator("[data-dnd-dragging]");
+    const scrolled = await page.evaluate(() => window.scrollY);
+
+    for (const stage of ["Screening", "Interview", "Offer"]) {
+      await page.keyboard.press("ArrowRight");
+      await expect(dragAnnouncement(page)).toContainText(`over ${stage}`);
+      await expect(held).toBeInViewport({ ratio: 1 });
+    }
+
+    expect(await page.evaluate(() => window.scrollY), "the page held still").toBe(scrolled);
+    await page.keyboard.press("Escape");
+  });
+
+  test("leaves the pointer's drag as it found it", async ({ page }) => {
+    // A keyboard drag names its targets and switches collision detection off to do
+    // it. Left off, the next drag with a mouse would find no column anywhere.
+    await signInWith(page, [{ stage: "Applied", role: "Frontend Engineer" }]);
+
+    await liftCardWithKeyboard(page, "Frontend Engineer");
+    await page.keyboard.press("ArrowRight");
+    await expect(dragAnnouncement(page)).toContainText("over Screening");
+    await page.keyboard.press("Escape");
+    await expect(dragAnnouncement(page)).toContainText("left where it was");
+    await expect(page.locator("[data-dnd-dragging]")).toHaveCount(0);
+
+    await dragCardTo(page, "Frontend Engineer", "Interview");
+    await expect(moveAnnouncement(page)).toContainText("moved to Interview");
+  });
+
+  test("tells two cards for the same role apart", async ({ page }) => {
+    await signInWith(page, [
+      { stage: "Applied", role: "Product Manager", companyName: "Acme" },
+      { stage: "Applied", role: "Product Manager", companyName: "Globex" },
+    ]);
+
+    for (const company of ["Acme", "Globex"]) {
+      const grip = page.getByRole("button", { name: `Move Product Manager at ${company}` });
+      await expect(grip).toHaveCount(1);
+    }
   });
 
   test("never announces a count it does not have", async ({ page }) => {

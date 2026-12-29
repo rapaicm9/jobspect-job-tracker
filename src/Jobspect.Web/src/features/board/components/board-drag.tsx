@@ -36,8 +36,14 @@ import {
   describeCard,
 } from "../announcements";
 import { boardKeyboardSensor } from "../board-keyboard-sensor";
-import type { Board } from "../board";
-import { applyOptimisticMove, CLOSE_OUT_TARGET, findCard, type OptimisticMove } from "../drag";
+import { columnHeadingId, type Board } from "../board";
+import {
+  applyOptimisticMove,
+  CLOSE_OUT_TARGET,
+  findCard,
+  neighbourOf,
+  type OptimisticMove,
+} from "../drag";
 import { problemFor, successFor, type MoveOutcome } from "../move";
 
 import { BoardColumns } from "./board-columns";
@@ -73,8 +79,29 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
   /** Set by a drop on the close-out zone, cleared by picking or dismissing. */
   const [closing, setClosing] = useState<ClosingCard | null>(null);
 
-  // Where the picker sends focus when it closes. See `CloseOutDialog`.
   const boardRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Where the picker leaves focus when it closes: the card it was about, or once
+   * that card has gone, the one beside it. Null when there is no such card, and
+   * then it is the column's heading.
+   *
+   * Held as an id and looked up at the time, because the answer to the question
+   * re-renders the columns and an element found before that may not be in them.
+   */
+  const returnTo = useRef<{ cardId: string | null; stage: ActiveStage } | null>(null);
+
+  const returnFocus = () => {
+    if (returnTo.current === null) return null;
+
+    const { cardId, stage } = returnTo.current;
+    const grip =
+      cardId === null
+        ? null
+        : boardRef.current?.querySelector<HTMLElement>(`[data-grip="${cardId}"]`);
+
+    return grip ?? document.getElementById(columnHeadingId(stage));
+  };
 
   /**
    * The board as the announcements read it.
@@ -188,6 +215,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
     if (closing === null) return;
 
     const { card, from } = closing;
+    returnTo.current = { cardId: neighbourOf(columns, card.id)?.id ?? null, stage: from };
     setClosing(null);
 
     move({ cardId: card.id, from, to: outcome }, (key) =>
@@ -251,6 +279,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
           if (card === undefined) return;
 
           setProblem(null);
+          returnTo.current = { cardId, stage: from };
           setClosing({ card, from });
           return;
         }
@@ -266,8 +295,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
         );
       }}
     >
-      {/* Focusable only programmatically, as the picker's landing place. */}
-      <div ref={boardRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+      <div ref={boardRef} className="flex flex-1 flex-col gap-4">
         {/* What the move did, for anyone who cannot see that the card is now in
             another column. Successes only: a refusal renders the alert below,
             which is assertive and announces itself, and one outcome said twice is
@@ -289,8 +317,13 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
           </Alert>
         )}
 
-        {/* The close-out rail is inside this, in a track of its own after Offer. */}
-        <BoardColumns columns={columns} campaignId={campaignId} />
+        {/* The close-out rail is inside this, in a track of its own after Offer.
+
+            Inert while the picker is open. A modal already hides the columns, but
+            dnd-kit hands focus back to the grip when the dropped card settles, a
+            quarter of a second after the picker took it - and a grip that cannot
+            be focused is the one way to refuse that which has no timing in it. */}
+        <BoardColumns columns={columns} campaignId={campaignId} inert={closing !== null} />
       </div>
 
       <CloseOutDialog
@@ -299,7 +332,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
           setClosing(null);
         }}
         onPick={closeOut}
-        boardRef={boardRef}
+        returnFocus={returnFocus}
       />
     </DragDropProvider>
   );

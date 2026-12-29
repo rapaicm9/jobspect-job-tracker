@@ -21,6 +21,7 @@ import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 
+import { describeCard } from "../announcements";
 import type { BoardCard as Card } from "../board";
 
 export interface BoardCardBodyProps {
@@ -127,9 +128,13 @@ export function BoardCard({ card, href, stage }: BoardCardProps) {
             <button
               ref={handleRef}
               type="button"
+              // How the board finds this again once a question about the card has
+              // been answered. See `BoardDrag`.
+              data-grip={card.id}
               // The accessible name says which card, because a column of
               // identical "Move" buttons is not what a screen reader should hear.
-              aria-label={`Move ${card.role}`}
+              // With the company, since one role applied for twice is ordinary.
+              aria-label={`Move ${describeCard(card)}`}
               // The card around this got smaller and this did not. `--target-min`
               // resolves to 44px under a coarse pointer, and nothing automated
               // checks that floor - `target-size` in axe tests 24. It is held by

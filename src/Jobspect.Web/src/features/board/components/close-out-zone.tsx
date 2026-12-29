@@ -3,6 +3,7 @@
 // Client-owned because it is a drop target, and because whether a drag is live is
 // state only the browser has.
 
+import { pointerIntersection } from "@dnd-kit/collision";
 import { useDragOperation, useDroppable } from "@dnd-kit/react";
 
 import { ACTIVE_STAGES } from "@/lib/enums";
@@ -37,6 +38,8 @@ export function CloseOutZone() {
     // Ghosted, so this takes a card from any column rather than a computed set.
     // Which outcomes it may be closed *on* is the picker's question.
     accept: [...ACTIVE_STAGES],
+    // The rule the columns follow, for the reason given there.
+    collisionDetector: pointerIntersection,
   });
 
   if (source == null) return null;

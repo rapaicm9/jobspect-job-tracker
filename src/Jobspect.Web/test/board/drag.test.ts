@@ -6,6 +6,7 @@ import {
   applyOptimisticMove,
   closeOutcomesFor,
   findCard,
+  neighbourOf,
   stagesAcceptedBy,
 } from "@/features/board/drag";
 import { ACTIVE_STAGES, TERMINAL_STAGES, type ActiveStage } from "@/lib/enums";
@@ -245,5 +246,34 @@ describe("applyOptimisticMove", () => {
     applyOptimisticMove(columns, move);
 
     expect(source.kind === "loaded" && source.cards.map((c) => c.id)).toEqual(["b"]);
+  });
+});
+
+describe("neighbourOf", () => {
+  const board = [
+    loaded("Applied", [
+      aCard("a", "2026-08-03"),
+      aCard("b", "2026-08-02"),
+      aCard("c", "2026-08-01"),
+    ]),
+    loaded("Screening", [aCard("d", "2026-08-01")]),
+    { kind: "failed", stage: "Interview" } as const,
+  ];
+
+  it("is the card that moves up into the gap", () => {
+    expect(neighbourOf(board, "a")?.id).toBe("b");
+    expect(neighbourOf(board, "b")?.id).toBe("c");
+  });
+
+  it("is the one above when nothing moves up", () => {
+    expect(neighbourOf(board, "c")?.id).toBe("b");
+  });
+
+  it("is nobody when the card was alone, whatever the next column holds", () => {
+    expect(neighbourOf(board, "d")).toBeUndefined();
+  });
+
+  it("is nobody for a card the board does not hold", () => {
+    expect(neighbourOf(board, "z")).toBeUndefined();
   });
 });

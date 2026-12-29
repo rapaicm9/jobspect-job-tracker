@@ -6,6 +6,8 @@ import { CloseOutZone } from "./close-out-zone";
 export interface BoardColumnsProps {
   columns: Column[];
   campaignId: string | null;
+  /** While a question about one of the cards is waiting to be answered. */
+  inert: boolean;
 }
 
 /**
@@ -25,11 +27,17 @@ export interface BoardColumnsProps {
  * dnd-kit has measured it, under the pointer that is holding the card. Empty
  * whitespace is the cost of the columns standing still.
  */
-export function BoardColumns({ columns, campaignId }: BoardColumnsProps) {
+export function BoardColumns({ columns, campaignId, inert }: BoardColumnsProps) {
   return (
     // `relative` so that the columns' visually hidden text, which is absolutely
     // placed, is clipped here with them instead of widening the page.
-    <div className="relative flex gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0">
+    //
+    // `flex-1` because a column is a place to drop things, and with one card on
+    // the board it would otherwise end two lines under its heading.
+    <div
+      inert={inert}
+      className="relative flex flex-1 gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(4,minmax(0,1fr))_6rem] lg:overflow-visible lg:pb-0"
+    >
       {columns.map((column) => (
         <BoardColumn key={column.stage} column={column} campaignId={campaignId} />
       ))}

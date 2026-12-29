@@ -3,7 +3,7 @@
 // Client-owned because a dialog is open or it is not, and because the drop that
 // opens this one happens in the browser.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { ActiveStage, TerminalStage } from "@/lib/enums";
 import { Button } from "@/ui/button";
@@ -39,12 +39,10 @@ export interface CloseOutDialogProps {
    * it has already gone with the drag. Left to the default, focus lands on the
    * document body.
    *
-   * The board itself rather than the card's own grip, in both directions. On a
-   * pick the card is on its way off the board, so its grip is not there to take
-   * focus; sending it there on a dismissal only and to the board otherwise would
-   * be two behaviours to explain for one keystroke.
+   * A function, and asked as the dialog goes, because the answer depends on how it
+   * was answered: a card that was closed out is not there to go back to.
    */
-  boardRef: React.RefObject<HTMLElement | null>;
+  returnFocus: () => HTMLElement | null;
 }
 
 /**
@@ -58,7 +56,12 @@ export interface CloseOutDialogProps {
  * deliberate act and a refusal is recoverable - the card comes back and the board
  * says why, the same as any other refused move.
  */
-export function CloseOutDialog({ closing, onDismiss, onPick, boardRef }: CloseOutDialogProps) {
+export function CloseOutDialog({ closing, onDismiss, onPick, returnFocus }: CloseOutDialogProps) {
+  // Where focus starts, and it is not an outcome. Picking commits, and the press
+  // that got here was a space - so an outcome holding focus is one more press of
+  // the same key away from being recorded by somebody who never read the question.
+  const questionRef = useRef<HTMLHeadingElement>(null);
+
   // The last card this was opened for, kept so the dialog still reads correctly
   // while it animates closed. `closing` is null by then, and rendering nothing
   // would blank the contents a beat before the dialog itself goes. Adjusted
@@ -74,11 +77,13 @@ export function CloseOutDialog({ closing, onDismiss, onPick, boardRef }: CloseOu
         if (!open) onDismiss();
       }}
     >
-      <DialogContent finalFocus={boardRef}>
+      <DialogContent initialFocus={questionRef} finalFocus={returnFocus}>
         {subject !== null && (
           <>
             <DialogHeader>
-              <DialogTitle>Close out {subject.card.role}</DialogTitle>
+              <DialogTitle ref={questionRef} tabIndex={-1} className="outline-none">
+                Close out {subject.card.role}
+              </DialogTitle>
               <DialogDescription>
                 {subject.card.companyName !== null && <>{subject.card.companyName} · </>}
                 Currently in {subject.from}. How did it end?

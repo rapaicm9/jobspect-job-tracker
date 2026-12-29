@@ -40,6 +40,11 @@ export type BoardColumn =
    */
   | { kind: "failed"; stage: ActiveStage };
 
+/** The heading a column is named by, and where focus lands once it is empty. */
+export function columnHeadingId(stage: ActiveStage): string {
+  return `board-column-${stage.toLowerCase()}`;
+}
+
 export type ClosedCount =
   /** `atLeast` when the read hit its ceiling, which renders as "100+". */
   { kind: "counted"; count: number; atLeast: boolean } | { kind: "failed" };
