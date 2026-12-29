@@ -215,6 +215,16 @@ export function boardCard(page: Page, role: string): Locator {
 }
 
 /**
+ * Waits for the last drop to finish.
+ *
+ * A card takes a quarter of a second to settle. Until it has, it is not where it
+ * will be, a press starts nothing, and it still answers to `[data-dnd-dragging]`.
+ */
+export async function dropSettled(page: Page): Promise<void> {
+  await expect(page.locator("[data-dnd-dragging], [data-dnd-dropping]")).toHaveCount(0);
+}
+
+/**
  * Presses a card and starts the drag, leaving the pointer just off where it began.
  *
  * Real pointer events rather than Playwright's `dragTo`, which dispatches the
@@ -226,6 +236,8 @@ export function boardCard(page: Page, role: string): Locator {
  * clear of the menu. Far enough to be a drag rather than a click.
  */
 export async function liftCard(page: Page, role: string): Promise<void> {
+  await dropSettled(page);
+
   const card = boardCard(page, role);
   await card.scrollIntoViewIfNeeded();
 

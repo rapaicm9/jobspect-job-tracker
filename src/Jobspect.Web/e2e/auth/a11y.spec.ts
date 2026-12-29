@@ -7,6 +7,7 @@ import {
   anEmail,
   dragCardTo,
   dragCardToCloseOut,
+  dropSettled,
   failCalls,
   liftCard,
   openCardMenu,
@@ -143,6 +144,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/board");
 
       const sweep = async () => {
+        await dropSettled(page);
         // Faded in, and judged part way through it would be judged at half its colour.
         await page.evaluate(() =>
           Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
