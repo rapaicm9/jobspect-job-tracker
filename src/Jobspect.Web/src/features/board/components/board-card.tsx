@@ -18,8 +18,9 @@ import Link from "next/link";
 
 import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
+import { DateNote } from "@/ui/date-note";
 
-import { factsFor, type BoardCard as Card, type DateNote } from "../board";
+import { factsFor, type BoardCard as Card } from "../board";
 import { CARD_LINK } from "../keyboard";
 
 import { CardMenuButton, type CardMenuHandle } from "./card-menu";
@@ -33,22 +34,6 @@ export interface BoardCardProps {
   /** Whether Tab stops here. One card in each column is where it does. */
   isStop: boolean;
   onFocus: (cardId: string) => void;
-}
-
-/**
- * A date with something to say about it: a chip while it can still be acted on, and
- * ordinary text once it has gone or is a while off. The words say which.
- */
-function Note({ note }: { note: DateNote }) {
-  const time = <time dateTime={note.date}>{note.label}</time>;
-
-  return note.pressing ? (
-    <span className="inline-flex h-5 items-center rounded-4xl bg-muted px-2 font-medium whitespace-nowrap text-foreground">
-      {time}
-    </span>
-  ) : (
-    time
-  );
 }
 
 /**
@@ -124,7 +109,7 @@ export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCar
             {compensation !== null && (
               <span className="text-foreground tabular-nums">{compensation}</span>
             )}
-            {note !== null && <Note note={note} />}
+            {note !== null && <DateNote note={note} />}
           </p>
         )}
 
@@ -138,7 +123,7 @@ export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCar
             {!isOffer && note !== null && !note.pressing && (
               <>
                 {" · "}
-                <Note note={note} />
+                <DateNote note={note} />
               </>
             )}
             {card.campaignName !== null && (
@@ -150,7 +135,7 @@ export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCar
             )}
           </p>
 
-          {!isOffer && note?.pressing === true && <Note note={note} />}
+          {!isOffer && note?.pressing === true && <DateNote note={note} />}
         </div>
       </li>
     </ViewTransition>

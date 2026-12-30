@@ -16,17 +16,15 @@ import Link from "next/link";
 
 import { useScopedHref } from "@/features/campaigns";
 
-export interface ApplicationLinkProps {
+export interface ApplicationLinkProps extends Omit<React.ComponentProps<typeof Link>, "href"> {
   id: string;
-  className?: string;
-  children: React.ReactNode;
 }
 
-export function ApplicationLink({ id, className, children }: ApplicationLinkProps) {
+export function ApplicationLink({ id, children, ...props }: ApplicationLinkProps) {
   const scoped = useScopedHref();
 
   return (
-    <Link href={scoped(`/applications/${id}`)} className={className}>
+    <Link href={scoped(`/applications/${id}`)} {...props}>
       {children}
     </Link>
   );

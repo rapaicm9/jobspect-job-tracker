@@ -12,6 +12,7 @@ import {
   liftCard,
   openCardMenu,
   openPalette,
+  openRowMenu,
   openTransitionMenu,
   registerThroughTheForm,
   seedActivity,
@@ -396,6 +397,51 @@ for (const theme of ["light", "dark"] as const) {
       ).toEqual([]);
     });
 
+    test("the applications list has none in any state, wide or narrow", async ({ page }) => {
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedPlan(email, "Pro");
+      await seedCustomFields(email, [{ id: DETAIL_FIELD, label: "Team", type: "Text" }]);
+      await seedApplications(email, [
+        ...STAGES.map((stage) => ({ stage, role: `${stage} one`, companyName: "Acme" })),
+        {
+          role: "Frontend Engineer",
+          companyName: "Acme",
+          stage: "Interview",
+          rounds: [{ scheduledAt: `${tomorrow}T09:00:00Z` }],
+        },
+        { role: "Closes soon", applicationDeadline: tomorrow },
+      ]);
+
+      const sweep = async () => {
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        return violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      };
+
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/applications?lane=Interview,Applied&sortBy=appliedDate");
+        await expect(page.getByRole("region", { name: "Next for you" })).toBeVisible();
+        expect(await sweep(), `axe found violations at ${width}`).toEqual([]);
+
+        for (const name of ["Filter", "View"]) {
+          await page.getByRole("button", { name, exact: true }).click();
+          await expect(page.getByRole("dialog", { name })).toBeVisible();
+          expect(await sweep(), `axe found violations with ${name} open`).toEqual([]);
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
+
+        await openRowMenu(page, "Frontend Engineer at Acme");
+        expect(await sweep(), "axe found violations with a row's menu open").toEqual([]);
+        await page.keyboard.press("Escape");
+      }
+    });
+
     test("the delete confirmation has none while it is open", async ({ page }) => {
       // The only control in the product that destroys something, and a sweep of
       // either screen at rest sees the trigger but never the dialog behind it.
@@ -406,7 +452,8 @@ for (const theme of ["light", "dark"] as const) {
       ]);
       await page.goto("/applications");
 
-      await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+      await openRowMenu(page, "Frontend Engineer at Acme");
+      await page.getByRole("menuitem", { name: "Delete" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
 
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();

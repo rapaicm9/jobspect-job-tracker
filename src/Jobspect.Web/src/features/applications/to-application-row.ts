@@ -1,5 +1,15 @@
 import type { Money } from "@/lib/money";
-import { toStage, toWorkMode, type Stage, type UnknownStage, type WorkMode } from "@/lib/enums";
+import {
+  isActiveStage,
+  toInterviewType,
+  toStage,
+  toWorkMode,
+  type ActiveStage,
+  type InterviewType,
+  type Stage,
+  type UnknownStage,
+  type WorkMode,
+} from "@/lib/enums";
 
 /**
  * One row of the list, as the screen needs it.
@@ -18,10 +28,17 @@ export interface ApplicationRow {
   role: string;
   companyName: string | null;
   stage: Stage | UnknownStage;
+  /**
+   * How far along the pipeline it is, or was when it closed. Null for a stage this
+   * build does not know, and for a closed one nobody recorded the closing of.
+   */
+  pipelineStage: ActiveStage | null;
   appliedDate: string;
   applicationDeadline: string | null;
   /** Kept by an application that has left Offer, so it means nothing without the stage. */
   offerDecisionDeadline: string | null;
+  /** The soonest still to come. Null on a closed application. */
+  nextInterview: { scheduledAt: string; type: InterviewType | null } | null;
   source: string | null;
   compensation: Money | null;
   location: string | null;
@@ -35,9 +52,11 @@ export interface ApplicationSummary {
   role: string;
   companyName: null | string;
   stage: string;
+  pipelineStage: null | string;
   appliedDate: string;
   applicationDeadline: null | string;
   offerDecisionDeadline: null | string;
+  nextInterview: null | { scheduledAt: string; type: string };
   source: null | string;
   compensation: null | { amount: number; currency: string };
   location: null | string;
@@ -45,6 +64,8 @@ export interface ApplicationSummary {
 }
 
 export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
+  const pipelineStage = toStage(summary.pipelineStage);
+
   return {
     id: summary.id,
     campaignId: summary.campaignId,
@@ -54,12 +75,22 @@ export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
     // is reported once and rendered plainly, because losing an application off a
     // list is worse than showing an unfamiliar word.
     stage: toStage(summary.stage),
+    pipelineStage: isActiveStage(pipelineStage) ? pipelineStage : null,
     appliedDate: summary.appliedDate,
     applicationDeadline: summary.applicationDeadline,
     offerDecisionDeadline: summary.offerDecisionDeadline,
+    nextInterview: summary.nextInterview && {
+      scheduledAt: summary.nextInterview.scheduledAt,
+      type: toInterviewType(summary.nextInterview.type),
+    },
     source: summary.source,
     compensation: summary.compensation,
     location: summary.location,
     workMode: toWorkMode(summary.workMode),
   };
+}
+
+/** "Frontend Engineer at Acme", or just the role when no company is recorded. */
+export function describeRow({ role, companyName }: ApplicationRow): string {
+  return companyName === null ? role : `${role} at ${companyName}`;
 }

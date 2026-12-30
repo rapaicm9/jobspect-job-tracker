@@ -15,11 +15,13 @@ export { DetailQueryProvider } from "./components/detail-query-provider";
 export { EditableFacts } from "./components/editable-facts";
 export { InterviewsPanel } from "./components/interviews-panel";
 export { TransitionMenu } from "./components/transition-menu";
-export { ViewPreferencesForm } from "./components/view-preferences-form";
+export { NextForYou } from "./components/next-for-you";
 export {
   applicationsQueryKey,
+  asShown,
   DEFAULT_FILTERS,
   isNarrowed,
+  NEWEST_FIRST,
   withoutCustomFields,
   type ApplicationFilters,
   type SortDirection,
@@ -35,6 +37,7 @@ export {
   type ApplicationPage,
 } from "./queries/list-applications";
 export { listApplicationContacts } from "./queries/list-contacts";
+export { listComingUp } from "./queries/list-coming-up";
 export { listUsedSources } from "./queries/list-sources";
 export { listCustomFieldDefinitions } from "./queries/list-custom-fields";
 export { listApplicationInterviews } from "./queries/list-interviews";
@@ -42,4 +45,4 @@ export { readViewPreferences } from "./queries/read-view-preferences";
 export { legalMoves, type LegalMoves } from "./stage-moves";
 export { applicationsSearchParams } from "./queries/search-params";
 export { toApplicationRow, type ApplicationRow } from "./to-application-row";
-export { type Density, type OptionalColumn, type ViewPreferences } from "./view-preferences";
+export { type Density, type Detail, type ViewPreferences } from "./view-preferences";

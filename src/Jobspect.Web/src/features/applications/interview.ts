@@ -19,6 +19,15 @@ export const INTERVIEW_TYPE_LABELS: Record<InterviewType, string> = {
   Other: "Other",
 };
 
+/** What a round is called where nothing around it says it is one. */
+export const INTERVIEW_NAMES: Record<InterviewType, string> = {
+  PhoneScreen: "Phone screen",
+  Technical: "Technical interview",
+  HrInterview: "HR interview",
+  Onsite: "On-site interview",
+  Other: "Interview",
+};
+
 export const INTERVIEW_FORMAT_LABELS: Record<InterviewFormat, string> = {
   Remote: "Remote",
   Onsite: "On-site",

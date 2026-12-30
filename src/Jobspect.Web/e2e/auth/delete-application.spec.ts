@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { anEmail, failCalls, registerThroughTheForm, seedApplications } from "./support";
+import {
+  anEmail,
+  failCalls,
+  openRowMenu,
+  registerThroughTheForm,
+  seedApplications,
+} from "./support";
 
 // The only control in the product that destroys something, in both the places it
 // appears. What is worth proving here rather than in a unit test is the part
@@ -24,6 +30,13 @@ function table(page: Page) {
 
 function dialog(page: Page) {
   return page.getByRole("dialog");
+}
+
+/** From the menu on its row, up to the question. */
+async function askToDelete(page: Page, subject = "Frontend Engineer at Acme"): Promise<void> {
+  await openRowMenu(page, subject);
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(dialog(page)).toBeVisible();
 }
 
 async function signInWithRows(page: Page): Promise<string> {
@@ -56,36 +69,41 @@ test.describe("deleting from the list", () => {
   test("each row's control names the row it belongs to", async ({ page }) => {
     await signInWithRows(page);
 
-    // Twenty-six rows of "Delete" is a list of identical choices to anyone
+    // Twenty-six rows of one name is a list of identical choices to anyone
     // navigating by control rather than by eye.
-    await expect(page.getByRole("button", { name: "Delete Frontend Engineer" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Delete Platform Engineer" })).toBeVisible();
+    for (const subject of ["Frontend Engineer at Acme", "Platform Engineer at Globex"]) {
+      await expect(page.getByRole("button", { name: `Move or delete ${subject}` })).toBeVisible();
+    }
   });
 
   test("asks first, and says what goes with it", async ({ page }) => {
     await signInWithRows(page);
 
-    await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+    await askToDelete(page);
 
-    await expect(dialog(page)).toContainText("Delete Frontend Engineer?");
+    // With the company, since one role applied for twice is ordinary.
+    await expect(dialog(page)).toContainText("Delete Frontend Engineer at Acme?");
     await expect(dialog(page)).toContainText("Its interviews, contacts and history go with it");
   });
 
   test("cancelling leaves the row alone", async ({ page }) => {
     await signInWithRows(page);
 
-    await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+    await askToDelete(page);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
     await expect(dialog(page)).toBeHidden();
     await expect(table(page).getByRole("row")).toHaveCount(3);
     await expect(table(page)).toContainText("Frontend Engineer");
+    await expect(
+      page.getByRole("button", { name: "Move or delete Frontend Engineer at Acme" }),
+    ).toBeFocused();
   });
 
   test("confirming takes the row off the screen and leaves its neighbour", async ({ page }) => {
     await signInWithRows(page);
 
-    await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+    await askToDelete(page);
     await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
 
     // The dialog is modal, so the table is out of the accessibility tree until
@@ -99,12 +117,14 @@ test.describe("deleting from the list", () => {
     await expect(table(page)).not.toContainText("Frontend Engineer");
     await expect(table(page)).toContainText("Platform Engineer");
     await expect(table(page).getByRole("row")).toHaveCount(2);
+    // On the row that took its place, since the one it was opened from is gone.
+    await expect(page.getByRole("link", { name: "Platform Engineer" })).toBeFocused();
   });
 
   test("it survives a reload, so the row really went", async ({ page }) => {
     await signInWithRows(page);
 
-    await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+    await askToDelete(page);
     await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(table(page)).not.toContainText("Frontend Engineer");
@@ -121,7 +141,7 @@ test.describe("deleting from the list", () => {
     const email = await signInWithRows(page);
     await failCalls(email, ["delete-application"]);
 
-    await page.getByRole("button", { name: "Delete Frontend Engineer" }).click();
+    await askToDelete(page);
     await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
 
     // The dialog stays open carrying the reason, rather than closing on a row

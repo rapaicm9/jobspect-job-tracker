@@ -27,7 +27,7 @@ export interface Message {
   answering: boolean;
 }
 
-export interface BoardMessageProps {
+export interface MoveMessageProps {
   message: Message | null;
   onDismiss: () => void;
 }
@@ -38,16 +38,15 @@ const LABELS = {
 } as const;
 
 /**
- * What the last move did, fixed to the screen rather than to the board.
+ * What the last move did, fixed to the screen rather than to what it was made on.
  *
- * A column runs longer than the screen, so a card dropped from low in one lands
- * out of sight and a notice above the columns is out of sight too. Either way the
- * card was simply gone.
+ * A board's column and a list both run longer than the screen, so a notice above
+ * either is out of sight of whoever is working low in it, and so may be the card.
  *
  * Both live regions are always mounted, empty or not: one added to the page at the
  * moment it has something to say is one a screen reader has not been watching.
  */
-export function BoardMessage({ message, onDismiss }: BoardMessageProps) {
+export function MoveMessage({ message, onDismiss }: MoveMessageProps) {
   const [held, setHeld] = useState(false);
   const action = message?.action ?? null;
   const busy = message?.answering ?? false;
@@ -89,7 +88,7 @@ export function BoardMessage({ message, onDismiss }: BoardMessageProps) {
       <div
         className={cn(
           message !== null &&
-            "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-border-strong bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg [view-transition-class:pinned] [view-transition-name:board-message] duration-(--duration-overlay) animate-in fade-in-0 slide-in-from-bottom-2",
+            "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-border-strong bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg [view-transition-class:pinned] [view-transition-name:move-message] duration-(--duration-overlay) animate-in fade-in-0 slide-in-from-bottom-2",
         )}
         onPointerEnter={() => {
           setHeld(true);
@@ -109,7 +108,7 @@ export function BoardMessage({ message, onDismiss }: BoardMessageProps) {
         )}
 
         <div>
-          <p id="board-outcome" role="status">
+          <p id="move-outcome" role="status">
             {message?.kind === "moved" && (
               <>
                 {message.text}

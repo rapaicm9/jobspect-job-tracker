@@ -6,7 +6,7 @@ import {
   successFor,
   undoneFor,
   type MoveOutcome,
-} from "@/features/board/move";
+} from "@/lib/move-outcome";
 
 // Two gestures answer with this union now, so the sentences are held here rather
 // than reached through a rendered board and a drag.

@@ -4,32 +4,73 @@
 // the render that produced page 1, and a keyset walk has to accumulate.
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
+import { campaignNamesInView } from "@/features/campaigns";
+import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
+import { keyForIntent, type Intent } from "@/lib/idempotency";
+import { isWorthRetrying, problemFor, successFor, undoneFor } from "@/lib/move-outcome";
 import { Button } from "@/ui/button";
+import { createDropdownMenuHandle } from "@/ui/dropdown-menu";
+import { MoveMessage, type Message } from "@/ui/move-message";
 
+import { advanceRow } from "../actions/advance-row";
+import { closeRow } from "../actions/close-row";
+import { deleteApplication } from "../actions/delete-application";
 import { fetchApplicationsPage } from "../actions/fetch-applications-page";
 import { CursorResetError } from "../cursor-reset";
-import { applicationsQueryKey, type ApplicationFilters } from "../filters";
-import type { ApplicationRow } from "../to-application-row";
+import { applicationsQueryKey, NOT_NARROWED, type ApplicationFilters } from "../filters";
+import type { Reading } from "../next-date";
+import type { RowMoveResult } from "../row-after-move";
+import { legalMoves } from "../stage-moves";
+import { describeRow, type ApplicationRow } from "../to-application-row";
 import type { ViewPreferences } from "../view-preferences";
 
-import { ApplicationCards } from "./application-cards";
 import { ApplicationsTable } from "./applications-table";
+import { DeleteApplicationDialog } from "./delete-application-dialog";
+import { RowMenu } from "./row-menu";
+import type { ListFilters } from "./use-list-filters";
 
 interface Page {
   rows: ApplicationRow[];
   nextCursor: string | null;
 }
 
+type Pages = InfiniteData<Page, string | null>;
+
 export interface ApplicationsListProps {
+  /** What the first page was fetched for, which the controls may already be ahead of. */
   filters: ApplicationFilters;
+  controls: ListFilters;
   preferences: ViewPreferences;
+  campaigns: { id: string; name: string }[];
+  reading: Reading;
   /** Page one, rendered by the server. Seeds the cache rather than refetching. */
   initialPage: Page;
 }
 
-export function ApplicationsList({ filters, preferences, initialPage }: ApplicationsListProps) {
+/** Each action is bounded to its own kind of stage, so the destination picks between them. */
+function write(applicationId: string, to: Stage, idempotencyKey: string): Promise<RowMoveResult> {
+  return isTerminalStage(to)
+    ? closeRow({ applicationId, outcome: to, idempotencyKey })
+    : advanceRow({ applicationId, targetStage: to, idempotencyKey });
+}
+
+/** The row as the move leaves it, for when it could not be read again. */
+function movedTo(row: ApplicationRow, to: Stage): ApplicationRow {
+  return isTerminalStage(to)
+    ? { ...row, stage: to, nextInterview: null }
+    : { ...row, stage: to, pipelineStage: to };
+}
+
+export function ApplicationsList({
+  filters,
+  controls,
+  preferences,
+  campaigns,
+  reading,
+  initialPage,
+}: ApplicationsListProps) {
   const queryClient = useQueryClient();
   const queryKey = applicationsQueryKey(filters);
 
@@ -68,52 +109,166 @@ export function ApplicationsList({ filters, preferences, initialPage }: Applicat
     void queryClient.resetQueries({ queryKey });
   }, [error, queryClient, queryKey]);
 
+  const rows = data.pages.flatMap((page) => page.rows);
+
   /**
-   * Takes a deleted row out of the walk.
+   * Changes rows of the walk where they are.
    *
-   * The action revalidating `/applications` cannot do this. The pages here were
+   * An action revalidating `/applications` cannot do this. The pages here were
    * seeded once from the server's first page and accumulated by the browser
    * after it; a query already holding data ignores a fresh `initialData`, so a
-   * re-render leaves the deleted row exactly where it was. Whoever owns the
-   * cache repairs the cache.
+   * re-render leaves every row exactly as it was. Whoever owns the cache repairs
+   * the cache.
    *
-   * The row is dropped rather than the walk restarted. A reset would refetch
-   * every page the reader has loaded and scroll them back to the top, which is a
-   * heavy answer to one row going - and the cursors stay valid, because a keyset
-   * walk is positioned by the last row it returned rather than by an offset that
-   * a delete would shift.
+   * The walk is not restarted. A reset would refetch every page the reader has
+   * loaded and scroll them back to the top, which is a heavy answer to one row
+   * changing - and the cursors stay valid, because a keyset walk is positioned by
+   * the last row it returned rather than by an offset that a delete would shift.
    */
-  const removeRow = (id: string) => {
-    queryClient.setQueryData<InfiniteData<Page, string | null>>(queryKey, (current) =>
+  const changeRows = (change: (rows: ApplicationRow[]) => ApplicationRow[]) => {
+    queryClient.setQueryData<Pages>(queryKey, (current) =>
       current === undefined
         ? current
         : {
             ...current,
-            pages: current.pages.map((page) => ({
-              ...page,
-              rows: page.rows.filter((row) => row.id !== id),
-            })),
+            pages: current.pages.map((page) => ({ ...page, rows: change(page.rows) })),
           },
     );
   };
 
-  const rows = data.pages.flatMap((page) => page.rows);
+  /** The one menu every row's button opens. */
+  const [menu] = useState(() => createDropdownMenuHandle<ApplicationRow>());
 
-  if (rows.length === 0) {
-    // Distinct from the empty account, which the page renders instead of this
-    // whole component. Nothing is wrong here - the filters just do not match
-    // anything - and the bar above stays on screen so it can be undone.
-    return (
-      <p className="rounded-lg border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
-        No applications match these filters.
-      </p>
+  /** What the last move did, and what can be done about it. */
+  const [message, setMessage] = useState<Message | null>(null);
+  const dismiss = useCallback(() => {
+    setMessage(null);
+  }, [setMessage]);
+
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [, startMoving] = useTransition();
+
+  // The key belongs to the destination, so asking for the same move twice is one intent
+  // and asking for another is a second.
+  const intent = useRef<Intent | null>(null);
+
+  /**
+   * One move, whether it was picked from the menu or asked for by the message.
+   *
+   * The row stays where it is, even when it no longer belongs under the filter or in
+   * that place in the order. One that left as it was changed could not be checked, or
+   * put back.
+   */
+  const move = (row: ApplicationRow, to: Stage, { undoing = false } = {}) => {
+    const from = row.stage;
+    // The menu offers no move out of a stage this build does not know.
+    if (from === UNKNOWN_STAGE) return;
+
+    const subject = describeRow(row);
+
+    intent.current = keyForIntent(intent.current, `${row.id}:${to}`);
+    const { key } = intent.current;
+
+    setMovingId(row.id);
+
+    startMoving(async () => {
+      const result = await write(row.id, to, key);
+      const moved = result.kind === "moved" ? (result.row ?? movedTo(row, to)) : row;
+
+      setMovingId(null);
+
+      if (result.kind === "moved") {
+        intent.current = null;
+        changeRows((current) => current.map((each) => (each.id === row.id ? moved : each)));
+      }
+
+      const answer =
+        (next: ApplicationRow, target: Stage, options?: { undoing: boolean }) => () => {
+          setMessage((current) => (current === null ? null : { ...current, answering: true }));
+          move(next, target, options);
+        };
+
+      const problem = problemFor(result, subject, to);
+      if (problem !== null) {
+        setMessage({
+          kind: "refused",
+          answering: false,
+          text: problem,
+          action: isWorthRetrying(result)
+            ? { kind: "retry", run: answer(row, to, { undoing }) }
+            : null,
+        });
+        return;
+      }
+
+      // An accepted offer that was reopened cannot go straight back: the pipeline lets
+      // one be accepted from Offer alone. Nor is an undo offered on an undo, which would
+      // be a button for changing one's mind for ever.
+      const { advanceTo, closeAs } = legalMoves(to);
+      const canUndo = !undoing && [...advanceTo, ...closeAs].includes(from);
+
+      setMessage({
+        kind: "moved",
+        answering: false,
+        text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
+        action: canUndo ? { kind: "undo", run: answer(moved, from, { undoing: true }) } : null,
+      });
+    });
+  };
+
+  const [deleting, setDeleting] = useState<ApplicationRow | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  /**
+   * Where focus belongs once the dialog has closed: the row's own button, or the row that
+   * took its place. Looked up at the time, because the row it was opened from may be gone.
+   */
+  const returnTo = useRef<{ rowId: string; removed: boolean } | null>(null);
+
+  const returnFocus = (): HTMLElement | null => {
+    if (returnTo.current === null) return null;
+
+    const { rowId, removed } = returnTo.current;
+    return document.querySelector<HTMLElement>(
+      removed ? `[data-row-link="${rowId}"]` : `[data-row-menu="${rowId}"]`,
     );
-  }
+  };
+
+  const campaignNames = campaignNamesInView(
+    rows.map((row) => row.campaignId),
+    campaigns,
+  );
 
   return (
-    <>
-      <ApplicationsTable rows={rows} preferences={preferences} onDeleted={removeRow} />
-      <ApplicationCards rows={rows} preferences={preferences} onDeleted={removeRow} />
+    <div>
+      <ApplicationsTable
+        {...controls}
+        rows={rows}
+        density={preferences.density}
+        details={preferences.shown}
+        campaignNames={campaignNames}
+        reading={reading}
+        menu={menu}
+        movingId={movingId}
+      />
+
+      {rows.length === 0 && (
+        // Distinct from the empty account, which the page renders instead of this whole
+        // component. Nothing is wrong here - the filters just do not match anything - and
+        // what is above stays on screen so that it can be undone.
+        <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-dashed border-border px-6 py-12 text-center">
+          <p className="text-sm text-muted-foreground">No applications match these filters.</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              void controls.setFilters(NOT_NARROWED);
+            }}
+          >
+            Clear filters
+          </Button>
+        </div>
+      )}
 
       <LoadMore
         // Remounted when the filters change, which is what gives a new walk its
@@ -124,7 +279,45 @@ export function ApplicationsList({ filters, preferences, initialPage }: Applicat
         isFetching={isFetchingNextPage}
         onLoadMore={() => void fetchNextPage()}
       />
-    </>
+
+      <RowMenu
+        menu={menu}
+        onMove={(row, to) => {
+          setMessage(null);
+          move(row, to);
+        }}
+        onDelete={(row) => {
+          setMessage(null);
+          returnTo.current = { rowId: row.id, removed: false };
+          setDeleting(row);
+          setIsDeleteOpen(true);
+        }}
+      />
+
+      {deleting !== null && (
+        <DeleteApplicationDialog
+          subject={describeRow(deleting)}
+          open={isDeleteOpen}
+          onOpenChange={setIsDeleteOpen}
+          returnFocus={returnFocus}
+          onConfirm={async () => {
+            const result = await deleteApplication({ applicationId: deleting.id });
+
+            if (result.kind === "deleted") {
+              const at = rows.findIndex((row) => row.id === deleting.id);
+              const beside = rows[at + 1] ?? rows[at - 1];
+
+              returnTo.current = beside === undefined ? null : { rowId: beside.id, removed: true };
+              changeRows((current) => current.filter((row) => row.id !== deleting.id));
+            }
+
+            return result;
+          }}
+        />
+      )}
+
+      <MoveMessage message={message} onDismiss={dismiss} />
+    </div>
   );
 }
 

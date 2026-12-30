@@ -343,6 +343,12 @@ test.describe("a column holding more than one page", () => {
     // reads pressed, which is what the list renders from the parsed value.
     await expect(stageFilter(page, "Applied")).toHaveAttribute("aria-pressed", "true");
     await expect(stageFilter(page, "Offer")).toHaveAttribute("aria-pressed", "false");
+    // The open ones. The list draws what was closed from Applied in that lane too, and
+    // the column was not showing those.
+    await expect(page.getByRole("button", { name: "Active", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   test("leaves a column inside the ceiling saying nothing", async ({ page }) => {
@@ -376,12 +382,13 @@ test.describe("the closed chip", () => {
 
     await page.getByRole("link", { name: "1 closed" }).click();
 
-    for (const stage of ["Accepted", "Rejected", "Withdrawn", "Ghosted"]) {
-      await expect(stageFilter(page, stage)).toHaveAttribute("aria-pressed", "true");
-    }
+    await expect(page.getByRole("button", { name: "Closed", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByRole("link", { name: "One" })).toBeVisible();
 
-    // And none of the active four, which is the half that would still pass if the
-    // link had filtered to nothing at all.
+    // And in no one lane, which is where some of them would be missing.
     await expect(stageFilter(page, "Applied")).toHaveAttribute("aria-pressed", "false");
   });
 });
@@ -1449,11 +1456,15 @@ test.describe("on a very wide screen", () => {
     expect(board.width).toBe(1536);
     expect(board.title).toBe(board.brand);
 
-    // Lines of text and a table have no use for it.
+    // The list has lanes of its own to put in it.
     await page.goto("/applications");
-    const list = await measure();
-    expect(list.width).toBe(1152);
-    expect(list.brand).toBe(board.brand);
+    expect(await measure()).toEqual(board);
+
+    // Lines of text have no use for it.
+    await page.goto("/reminders");
+    const reminders = await measure();
+    expect(reminders.width).toBe(1152);
+    expect(reminders.brand).toBe(board.brand);
   });
 });
 

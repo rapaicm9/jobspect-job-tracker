@@ -38,7 +38,7 @@ export function DeleteApplicationButton({
 }: DeleteApplicationButtonProps) {
   return (
     <DeleteApplicationDialog
-      role={role}
+      subject={role}
       onConfirm={() => deleteApplicationAndReturn({ applicationId, campaignId, from })}
       trigger={
         <Button type="button" variant="destructive" size="sm">

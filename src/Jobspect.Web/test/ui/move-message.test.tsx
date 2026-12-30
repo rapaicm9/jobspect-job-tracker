@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BoardMessage, type Message } from "@/features/board/components/board-message";
+import { MoveMessage, type Message } from "@/ui/move-message";
 
 const SENTENCE = "Frontend Engineer at Acme moved to Interview.";
 
@@ -36,7 +36,7 @@ afterEach(() => {
 describe("how long a message stays", () => {
   it("goes on its own once there has been time to read it", () => {
     const onDismiss = vi.fn();
-    render(<BoardMessage message={moved()} onDismiss={onDismiss} />);
+    render(<MoveMessage message={moved()} onDismiss={onDismiss} />);
 
     wait(9_000);
     expect(onDismiss).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe("how long a message stays", () => {
   it("waits for as long as somebody is on it", () => {
     // Reaching for Undo is exactly when it must not go.
     const onDismiss = vi.fn();
-    render(<BoardMessage message={moved()} onDismiss={onDismiss} />);
+    render(<MoveMessage message={moved()} onDismiss={onDismiss} />);
     const undo = screen.getByRole("button", { name: "Undo" });
 
     fireEvent.focus(undo);
@@ -62,7 +62,7 @@ describe("how long a message stays", () => {
 
   it("does not go while its own action is still being answered", () => {
     const onDismiss = vi.fn();
-    render(<BoardMessage message={{ ...moved(), answering: true }} onDismiss={onDismiss} />);
+    render(<MoveMessage message={{ ...moved(), answering: true }} onDismiss={onDismiss} />);
 
     wait(60_000);
 
@@ -72,7 +72,7 @@ describe("how long a message stays", () => {
   it("leaves a refusal up until it is dismissed", () => {
     // It says something did not happen. Missing it is believing that it did.
     const onDismiss = vi.fn();
-    render(<BoardMessage message={REFUSED} onDismiss={onDismiss} />);
+    render(<MoveMessage message={REFUSED} onDismiss={onDismiss} />);
 
     wait(60_000);
     expect(onDismiss).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe("how long a message stays", () => {
 describe("undoing from the keyboard", () => {
   it("answers to the shortcut the button names", () => {
     const run = vi.fn();
-    render(<BoardMessage message={moved(run)} onDismiss={vi.fn()} />);
+    render(<MoveMessage message={moved(run)} onDismiss={vi.fn()} />);
 
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
 
@@ -94,11 +94,11 @@ describe("undoing from the keyboard", () => {
 
   it("does nothing once there is nothing to undo", () => {
     const run = vi.fn();
-    const { rerender } = render(<BoardMessage message={moved(run)} onDismiss={vi.fn()} />);
+    const { rerender } = render(<MoveMessage message={moved(run)} onDismiss={vi.fn()} />);
 
-    rerender(<BoardMessage message={{ ...moved(run), answering: true }} onDismiss={vi.fn()} />);
+    rerender(<MoveMessage message={{ ...moved(run), answering: true }} onDismiss={vi.fn()} />);
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    rerender(<BoardMessage message={null} onDismiss={vi.fn()} />);
+    rerender(<MoveMessage message={null} onDismiss={vi.fn()} />);
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
 
     expect(run).not.toHaveBeenCalled();
@@ -109,7 +109,7 @@ describe("undoing from the keyboard", () => {
     render(
       <>
         <input aria-label="Notes" />
-        <BoardMessage message={moved(run)} onDismiss={vi.fn()} />
+        <MoveMessage message={moved(run)} onDismiss={vi.fn()} />
       </>,
     );
 
@@ -123,7 +123,7 @@ describe("undoing from the keyboard", () => {
 it("keeps both live regions in the page when there is nothing to say", () => {
   // One added along with its first sentence is one a screen reader was not
   // listening to when it was said.
-  render(<BoardMessage message={null} onDismiss={vi.fn()} />);
+  render(<MoveMessage message={null} onDismiss={vi.fn()} />);
 
   expect(screen.getByRole("status").textContent).toBe("");
   expect(screen.getByRole("alert").textContent).toBe("");

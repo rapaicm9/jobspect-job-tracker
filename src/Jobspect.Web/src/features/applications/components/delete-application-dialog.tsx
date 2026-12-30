@@ -18,11 +18,9 @@ import {
 
 import type { DeleteApplicationResult } from "../delete-application";
 
-export interface DeleteApplicationDialogProps {
+interface Placement {
   /** Named in the question, so the confirmation is about a thing rather than a row. */
-  role: string;
-  /** The control that opens it. Each placement styles its own. */
-  trigger: React.ReactElement;
+  subject: string;
   /**
    * The action to run, supplied by the placement.
    *
@@ -33,6 +31,18 @@ export interface DeleteApplicationDialogProps {
    */
   onConfirm: () => Promise<DeleteApplicationResult>;
 }
+
+/** Opened by a control of its own, or by whoever holds whether it is open. */
+export type DeleteApplicationDialogProps = Placement &
+  (
+    | { trigger: React.ReactElement }
+    | {
+        open: boolean;
+        onOpenChange: (open: boolean) => void;
+        /** Where focus goes afterwards, there being no control for it to go back to. */
+        returnFocus: () => HTMLElement | null;
+      }
+  );
 
 /**
  * The confirmation, shared by both placements.
@@ -48,12 +58,11 @@ export interface DeleteApplicationDialogProps {
  * the list row does not have them, and one dialog that reads the same in both
  * places is worth more than a sentence that is sharper in one of them.
  */
-export function DeleteApplicationDialog({
-  role,
-  trigger,
-  onConfirm,
-}: DeleteApplicationDialogProps) {
-  const [open, setOpen] = useState(false);
+export function DeleteApplicationDialog(props: DeleteApplicationDialogProps) {
+  const { subject, onConfirm } = props;
+  const [isOpen, setIsOpen] = useState(false);
+  const [open, setOpen] =
+    "trigger" in props ? [isOpen, setIsOpen] : [props.open, props.onOpenChange];
   const [problem, setProblem] = useState<string | null>(null);
   const [isDeleting, startDeleting] = useTransition();
 
@@ -98,11 +107,14 @@ export function DeleteApplicationDialog({
         if (!next) setProblem(null);
       }}
     >
-      <DialogTrigger render={trigger} />
+      {"trigger" in props && <DialogTrigger render={props.trigger} />}
 
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        finalFocus={"trigger" in props ? undefined : props.returnFocus}
+      >
         <DialogHeader>
-          <DialogTitle>Delete {role}?</DialogTitle>
+          <DialogTitle className="leading-snug">Delete {subject}?</DialogTitle>
           <DialogDescription>
             Its interviews, contacts and history go with it. This cannot be undone.
           </DialogDescription>

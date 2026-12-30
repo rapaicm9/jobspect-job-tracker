@@ -4,16 +4,18 @@ import {
   AddApplicationButton,
   applicationsSearchParams,
   ApplicationsBrowser,
+  asShown,
   isNarrowed,
+  listComingUp,
   listCustomFieldDefinitions,
   listFirstPage,
+  NextForYou,
   readViewPreferences,
-  ViewPreferencesForm,
   withoutCustomFields,
 } from "@/features/applications";
-import { dropUnknownScope } from "@/features/campaigns/server";
-import { STAGES } from "@/lib/enums";
-import { hasEntitlement } from "@/server/dal";
+import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
+import { todayInZone } from "@/lib/instants";
+import { getAccount, hasEntitlement } from "@/server/dal";
 
 export const metadata: Metadata = { title: "Applications — Jobspect" };
 
@@ -23,15 +25,22 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   // Parsed here and nowhere else: the cache is what lets a Server Component
   // below this one read the same filters without threading them through, and it
   // is only populated by this call.
-  const asked = await applicationsSearchParams.parse(searchParams);
+  const asked = asShown(await applicationsSearchParams.parse(searchParams));
 
   // A link can carry a filter from an account that has the plan to one that does
   // not. The list still opens, without the part it may not use.
   const canUseCustomFields = await hasEntitlement("CustomFields");
   const filters = canUseCustomFields ? asked : withoutCustomFields(asked);
 
-  const [initialPage, preferences, definitions] = await Promise.all([
+  // Memoised by the shell layout, so these two cost the page nothing. The zone is what
+  // decides which day today is, and so what every date on this page is called.
+  const [account, campaigns] = await Promise.all([getAccount(), listCampaigns()]);
+  const timeZoneId = account?.timeZoneId ?? null;
+  const reading = { today: todayInZone(timeZoneId), timeZoneId };
+
+  const [initialPage, comingUp, preferences, definitions] = await Promise.all([
     listFirstPage(filters),
+    listComingUp(filters.campaignId, reading),
     readViewPreferences(),
     listCustomFieldDefinitions(),
   ]);
@@ -39,52 +48,40 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   const empty = initialPage.rows.length === 0 && !isNarrowed(filters);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
-          {/* No count, here or anywhere. The API returns none by design, and a
-              count of the rows that happen to be loaded reads as a total. */}
-          <p className="text-sm text-muted-foreground">Every application you have recorded.</p>
-        </div>
+    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Both hidden on the same condition, and the second one matters for a
-              reason the first does not: the empty state below carries its own
-              call to action, and two links reading "Add application" on one
-              screen are heard twice by anybody navigating by link. A list
-              filtered down to nothing is not this case - it shows the table, and
-              keeps both controls. */}
-          {!empty && (
-            <>
-              <ViewPreferencesForm preferences={preferences} />
-              <AddApplicationButton campaignId={filters.campaignId} />
-            </>
-          )}
-        </div>
+        {/* The empty state below carries its own call to action, and two links reading
+            "Add application" on one screen are heard twice by anybody navigating by link. */}
+        {!empty && <AddApplicationButton campaignId={filters.campaignId} />}
       </div>
 
       {empty ? (
         <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
-          <p className="font-medium text-foreground">No applications yet</p>
+          <p className="font-medium text-foreground">
+            {filters.campaignId === null ? "No applications yet" : "Nothing in this campaign yet"}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            The ones you record will appear here, with their stage, dates and source.
+            The ones you record will appear here, with how far each has got and what is next.
           </p>
           <div className="mt-4 flex justify-center">
             <AddApplicationButton campaignId={filters.campaignId} />
           </div>
         </div>
       ) : (
-        <ApplicationsBrowser
-          filters={filters}
-          preferences={preferences}
-          // The union lives behind `server-only`, so the client is handed it
-          // rather than importing it.
-          stages={STAGES}
-          definitions={definitions.kind === "loaded" ? definitions.items : null}
-          canUseCustomFields={canUseCustomFields}
-          initialPage={initialPage}
-        />
+        <>
+          <NextForYou comingUp={comingUp} />
+          <ApplicationsBrowser
+            filters={filters}
+            preferences={preferences}
+            definitions={definitions.kind === "loaded" ? definitions.items : null}
+            canUseCustomFields={canUseCustomFields}
+            campaigns={campaigns}
+            reading={reading}
+            initialPage={initialPage}
+          />
+        </>
       )}
     </div>
   );

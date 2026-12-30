@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { advanceApplication } from "@/features/applications";
 import { ACTIVE_STAGES } from "@/lib/enums";
-
-import type { MoveOutcome } from "../move";
+import type { MoveOutcome } from "@/lib/move-outcome";
 
 /**
  * Bounded to the **active** stages, and the bound is the point rather than a

@@ -58,53 +58,48 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
   };
 
   return (
-    <fieldset
-      disabled={!entitled}
-      aria-busy={isPending}
-      className={cn("flex flex-wrap items-center gap-2", isPending && "opacity-60")}
-    >
-      <legend className="sr-only">Filter by one of your fields</legend>
-      <span className="text-sm text-muted-foreground" aria-hidden="true">
-        Your fields
-      </span>
+    <fieldset disabled={!entitled} aria-busy={isPending} className={cn(isPending && "opacity-60")}>
+      <legend className="font-medium">Your fields</legend>
 
-      <NativeSelect
-        aria-label="Field"
-        value={field?.id ?? ""}
-        onChange={(event) => {
-          if (event.target.value === "") clear();
-          else setPicked(event.target.value);
-        }}
-      >
-        <option value="">Any</option>
-        {fields.map(({ id, label, isArchived }) => (
-          <option key={id} value={id}>
-            {isArchived ? `${label} (archived)` : label}
-          </option>
-        ))}
-      </NativeSelect>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <NativeSelect
+          aria-label="Field"
+          value={field?.id ?? ""}
+          onChange={(event) => {
+            if (event.target.value === "") clear();
+            else setPicked(event.target.value);
+          }}
+        >
+          <option value="">Any</option>
+          {fields.map(({ id, label, isArchived }) => (
+            <option key={id} value={id}>
+              {isArchived ? `${label} (archived)` : label}
+            </option>
+          ))}
+        </NativeSelect>
 
-      {entitled && field !== undefined && (
-        <ValueControl
-          // A new field, or a filter changed by a link, starts from its own value.
-          key={`${field.id}:${field.id === active ? (filters.customFieldValue ?? "") : ""}`}
-          field={field}
-          value={field.id === active ? (filters.customFieldValue ?? "") : ""}
-          onApply={apply}
-        />
-      )}
+        {entitled && field !== undefined && (
+          <ValueControl
+            // A new field, or a filter changed by a link, starts from its own value.
+            key={`${field.id}:${field.id === active ? (filters.customFieldValue ?? "") : ""}`}
+            field={field}
+            value={field.id === active ? (filters.customFieldValue ?? "") : ""}
+            onApply={apply}
+          />
+        )}
 
-      {active !== null && (
-        <Button type="button" size="sm" variant="ghost" onClick={clear}>
-          Clear<span className="sr-only"> your fields filter</span>
-        </Button>
-      )}
+        {active !== null && (
+          <Button type="button" size="sm" variant="ghost" onClick={clear}>
+            Clear<span className="sr-only"> your fields filter</span>
+          </Button>
+        )}
 
-      {!entitled && (
-        <UpgradePrompt entitlement="CustomFields">
-          Filtering by your own fields is part of Pro.
-        </UpgradePrompt>
-      )}
+        {!entitled && (
+          <UpgradePrompt entitlement="CustomFields">
+            Filtering by your own fields is part of Pro.
+          </UpgradePrompt>
+        )}
+      </div>
     </fieldset>
   );
 }

@@ -16,7 +16,7 @@ function table(page: Page) {
 }
 
 function switcher(page: Page) {
-  return page.getByLabel("Campaign");
+  return page.getByLabel("Campaign", { exact: true });
 }
 
 test.describe("the campaign switcher", () => {

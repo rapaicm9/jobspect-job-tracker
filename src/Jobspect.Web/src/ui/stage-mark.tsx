@@ -2,7 +2,7 @@ import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 
 // Spelled out, because Tailwind reads the source for literals.
-const FILL: Record<ActiveStage, string> = {
+export const STAGE_FILL: Record<ActiveStage, string> = {
   Applied: "bg-stage-applied",
   Screening: "bg-stage-screening",
   Interview: "bg-stage-interview",
@@ -15,7 +15,7 @@ export function StageMark({ stage, className }: { stage: ActiveStage; className?
     <span
       aria-hidden="true"
       // Raised to the middle of the capitals beside it, whatever size those are.
-      className={cn("inline-block size-2 rounded-full align-[0.1em]", FILL[stage], className)}
+      className={cn("inline-block size-2 rounded-full align-[0.1em]", STAGE_FILL[stage], className)}
     />
   );
 }

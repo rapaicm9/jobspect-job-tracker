@@ -1,31 +1,36 @@
 "use client";
 
+// Client-owned because the list under it accumulates pages, and the provider that holds
+// them is above it.
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { FormError } from "@/ui/fields/form-actions";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import type { ApplicationFilters } from "../filters";
+import { withoutCustomFields, type ApplicationFilters } from "../filters";
+import type { Reading } from "../next-date";
 import type { ApplicationRow } from "../to-application-row";
 import type { ViewPreferences } from "../view-preferences";
 
 import { ApplicationsList } from "./applications-list";
-import { CustomFieldFilter } from "./custom-field-filter";
-import { FilterBar } from "./filter-bar";
+import { ListTools } from "./list-tools";
+import { useListFilters } from "./use-list-filters";
 
 export interface ApplicationsBrowserProps {
   filters: ApplicationFilters;
   preferences: ViewPreferences;
-  stages: readonly string[];
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
+  campaigns: { id: string; name: string }[];
+  reading: Reading;
   initialPage: { rows: ApplicationRow[]; nextCursor: string | null; refused: string | null };
 }
 
 /**
- * The Query provider, scoped to the one screen that needs it.
+ * The controls and the list they control, over one Query provider.
  *
  * §5 permits TanStack Query in three places and this is the first; a provider in
  * the shell would make a fourth use the path of least resistance. nuqs's adapter
@@ -36,9 +41,10 @@ export interface ApplicationsBrowserProps {
 export function ApplicationsBrowser({
   filters,
   preferences,
-  stages,
   definitions,
   canUseCustomFields,
+  campaigns,
+  reading,
   initialPage,
 }: ApplicationsBrowserProps) {
   // Created once per mount rather than at module scope, which on the server
@@ -57,14 +63,32 @@ export function ApplicationsBrowser({
       }),
   );
 
+  // One reading of the URL for the controls and for the headings of the list, which are
+  // controls too.
+  const { filters: asked, ...rest } = useListFilters();
+  // Without the paid half when the account may not use it, as the page asked for them.
+  const controls = { ...rest, filters: canUseCustomFields ? asked : withoutCustomFields(asked) };
+
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="flex flex-col gap-3">
-        <FilterBar stages={stages} definitions={canUseCustomFields ? (definitions ?? []) : []} />
-        <CustomFieldFilter definitions={definitions} entitled={canUseCustomFields} />
+      <div className="flex flex-col gap-2">
+        <ListTools
+          filters={controls.filters}
+          setFilters={controls.setFilters}
+          preferences={preferences}
+          definitions={definitions}
+          canUseCustomFields={canUseCustomFields}
+        />
+        <FormError message={initialPage.refused} />
+        <ApplicationsList
+          filters={filters}
+          controls={controls}
+          preferences={preferences}
+          campaigns={campaigns}
+          reading={reading}
+          initialPage={initialPage}
+        />
       </div>
-      <FormError message={initialPage.refused} />
-      <ApplicationsList filters={filters} preferences={preferences} initialPage={initialPage} />
     </QueryClientProvider>
   );
 }

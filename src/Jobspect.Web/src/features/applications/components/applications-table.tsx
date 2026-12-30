@@ -1,118 +1,300 @@
-import { formatDate } from "@/lib/dates";
+"use client";
+
+// Client-owned because its headings write the URL and its rows come from a client cache.
+
+import { ArrowDown, ArrowUp } from "lucide-react";
+
+import { formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
+import { ACTIVE_STAGES, isActiveStage } from "@/lib/enums";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { StageChip } from "@/ui/stage-chip";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { DateNote } from "@/ui/date-note";
+import { StageMark } from "@/ui/stage-mark";
 
+import { NATURAL_DIRECTION, toggled, type SortKey } from "../filters";
+import { nextDateOf, type Reading } from "../next-date";
 import type { ApplicationRow } from "../to-application-row";
-import { isColumnVisible, type ViewPreferences } from "../view-preferences";
+import type { Density, Detail } from "../view-preferences";
 
 import { ApplicationLink } from "./application-link";
-import { DeleteRowButton } from "./delete-row-button";
+import { HEADING_ROW, LANE_INSET, LIST_ROW } from "./list-layout";
+import { RowMenuButton, type RowMenuHandle } from "./row-menu";
+import { StageLanes } from "./stage-lanes";
+import type { ListFilters } from "./use-list-filters";
+
+const HEADING =
+  "-mx-1.5 inline-flex h-8 min-h-(--target-min) items-center gap-1 rounded-lg px-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus-ring";
 
 /** A cell the API had nothing for. The dash is for the eye; a blank cell already
  * reads as blank to a screen reader, and "em dash" read aloud is noise. */
-function Absent() {
-  return <span aria-hidden="true">—</span>;
+function Absent({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("text-muted-foreground", className)}>
+      —
+    </span>
+  );
 }
 
-function DateCell({ value }: { value: string | null }) {
-  const label = formatDate(value);
-  if (value === null || label === null) return <Absent />;
-
-  // The machine-readable value beside the human one, which is the whole reason
-  // the row carries both.
-  return <time dateTime={value}>{label}</time>;
-}
-
-export interface ApplicationsTableProps {
+export interface ApplicationsTableProps extends ListFilters {
   rows: ApplicationRow[];
-  preferences: ViewPreferences;
-  /** Called once a row's delete has been confirmed by the server. */
-  onDeleted: (id: string) => void;
+  density: Density;
+  /** What each row says after the company. */
+  details: readonly Detail[];
+  /** By id, and empty unless more than one campaign is in view. */
+  campaignNames: ReadonlyMap<string, string>;
+  reading: Reading;
+  menu: RowMenuHandle;
+  /** The row a move is still being saved for. */
+  movingId: string | null;
 }
 
 /**
- * The wide layout. Its narrow counterpart renders the same rows as cards, and
- * CSS picks exactly one - so only one is ever in the accessibility tree.
+ * The list, at every width.
+ *
+ * One table and not a table and a set of cards: the lanes have to line up with each
+ * other whatever the screen, and on a phone they do it under the role instead of beside
+ * it. The roles are stated because a row laid out as a grid is no longer a row to every
+ * browser.
  */
-export function ApplicationsTable({ rows, preferences, onDeleted }: ApplicationsTableProps) {
-  const showWorkMode = isColumnVisible(preferences, "workMode");
-  const showLocation = isColumnVisible(preferences, "location");
+export function ApplicationsTable({
+  rows,
+  density,
+  details,
+  campaignNames,
+  reading,
+  menu,
+  movingId,
+  filters,
+  setFilters,
+  isPending,
+}: ApplicationsTableProps) {
+  const sortedBy = filters.sortCustomFieldId === null ? filters.sortBy : null;
 
-  const rowHeight =
-    preferences.density === "compact" ? "h-(--row-height-compact)" : "h-(--row-height-comfortable)";
+  const sortHeading = (key: SortKey, label: string) => {
+    const isOn = sortedBy === key;
+    const Arrow = filters.sortDirection === "asc" ? ArrowUp : ArrowDown;
+
+    return (
+      <th
+        role="columnheader"
+        scope="col"
+        aria-sort={
+          isOn ? (filters.sortDirection === "asc" ? "ascending" : "descending") : undefined
+        }
+        className="text-left max-lg:sr-only"
+      >
+        {/* Not on a phone, where the heading is only for a screen reader and sorting is
+            in the View menu. */}
+        <span className="lg:hidden">{label}</span>
+        <button
+          type="button"
+          className={cn(HEADING, "max-lg:hidden")}
+          onClick={() => {
+            void setFilters({
+              sortBy: key,
+              sortCustomFieldId: null,
+              sortDirection: isOn
+                ? filters.sortDirection === "asc"
+                  ? "desc"
+                  : "asc"
+                : NATURAL_DIRECTION[key],
+            });
+          }}
+        >
+          {label}
+          {isOn && <Arrow aria-hidden="true" className="size-4" />}
+        </button>
+      </th>
+    );
+  };
 
   return (
-    <div className="hidden md:block">
-      <Table aria-label="Applications">
-        <TableHeader>
-          <TableRow>
-            {/* scope is not decoration: without it a screen reader cannot tell
-                which header belongs to the cell it is reading. */}
-            <TableHead scope="col">Role</TableHead>
-            <TableHead scope="col">Company</TableHead>
-            <TableHead scope="col">Stage</TableHead>
-            <TableHead scope="col">Applied</TableHead>
-            <TableHead scope="col">Closes</TableHead>
-            <TableHead scope="col">Source</TableHead>
-            <TableHead scope="col">Compensation</TableHead>
-            {showWorkMode && <TableHead scope="col">Work mode</TableHead>}
-            {showLocation && <TableHead scope="col">Location</TableHead>}
-            {/* Named for a screen reader even though the column shows nothing:
-                a header cell with no accessible name leaves the cells under it
-                announced against an empty string. */}
-            <TableHead scope="col">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
+    <table
+      role="table"
+      aria-label="Applications"
+      aria-busy={isPending}
+      className={cn("block w-full text-sm", LANE_INSET, isPending && "opacity-60")}
+    >
+      <thead role="rowgroup" className="sticky top-0 z-10 block bg-background">
+        <tr role="row" className={cn(LIST_ROW, HEADING_ROW)}>
+          <th role="columnheader" scope="col" className="text-left font-medium max-lg:sr-only">
+            Role
+          </th>
 
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id} className={cn(rowHeight)}>
-              {/* One link per row, on the one cell that names the destination.
-                  A whole-row target would make every other cell unselectable and
-                  leave a screen reader announcing nine columns as the link. */}
-              <TableCell className="font-medium text-foreground">
-                <ApplicationLink id={row.id} className="underline-offset-4 hover:underline">
-                  {row.role}
-                </ApplicationLink>
-              </TableCell>
-              <TableCell>{row.companyName ?? <Absent />}</TableCell>
-              <TableCell>
-                <StageChip stage={row.stage} />
-              </TableCell>
-              <TableCell>
-                <DateCell value={row.appliedDate} />
-              </TableCell>
-              <TableCell>
-                <DateCell value={row.applicationDeadline} />
-              </TableCell>
-              <TableCell>{row.source ?? <Absent />}</TableCell>
-              <TableCell className="tabular-nums">
-                {formatMoney(row.compensation) ?? <Absent />}
-              </TableCell>
-              {showWorkMode && <TableCell>{row.workMode ?? <Absent />}</TableCell>}
-              {showLocation && <TableCell>{row.location ?? <Absent />}</TableCell>}
-              {/* `py-0`, or this cell decides the row height. A 28px control
-                  inside the default 8px vertical padding needs 44px, which is
-                  exactly the comfortable row - so compact would stop being
-                  shorter than comfortable and the density control would appear
-                  to do nothing. The button still fits the 32px compact row. */}
-              <TableCell className="py-0 text-right">
-                <DeleteRowButton
-                  applicationId={row.id}
-                  role={row.role}
-                  onDeleted={() => {
-                    onDeleted(row.id);
-                  }}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          <th
+            role="columnheader"
+            scope="col"
+            aria-label="Stage"
+            className="font-normal max-lg:col-span-full"
+          >
+            <div role="group" aria-label="Filter by stage" className="grid grid-cols-4">
+              {ACTIVE_STAGES.map((stage) => {
+                const isOn = filters.lane.includes(stage);
+
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    aria-pressed={isOn}
+                    className={cn(
+                      "flex h-8 min-h-(--target-min) min-w-0 items-center gap-1.25 rounded-lg pl-(--lane-inset) text-xs font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-focus-ring lg:gap-2 lg:text-sm",
+                      isOn ? "bg-secondary" : "hover:bg-muted",
+                    )}
+                    onClick={() => {
+                      void setFilters({
+                        stage: filters.stage,
+                        lane: toggled(filters.lane, stage),
+                      });
+                    }}
+                  >
+                    {/* The narrowest phones have room for the name alone. */}
+                    <StageMark stage={stage} className="shrink-0 max-[23.25rem]:hidden" />
+                    {stage}
+                  </button>
+                );
+              })}
+            </div>
+          </th>
+
+          {sortHeading("nextDate", "Next date")}
+          {sortHeading("appliedDate", "Applied")}
+
+          <th role="columnheader" scope="col" className="text-right font-medium max-xl:hidden">
+            Pay
+          </th>
+          <th role="columnheader" scope="col" className="max-lg:sr-only">
+            <span className="sr-only">Actions</span>
+          </th>
+        </tr>
+      </thead>
+
+      <tbody role="rowgroup" className="block">
+        {rows.map((row) => (
+          <Row
+            key={row.id}
+            row={row}
+            isCompact={density === "compact"}
+            details={details}
+            campaignName={campaignNames.get(row.campaignId) ?? null}
+            reading={reading}
+            menu={menu}
+            isMoving={movingId === row.id}
+          />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+interface RowProps {
+  row: ApplicationRow;
+  isCompact: boolean;
+  details: readonly Detail[];
+  campaignName: string | null;
+  reading: Reading;
+  menu: RowMenuHandle;
+  isMoving: boolean;
+}
+
+/**
+ * One application: a link from edge to edge with a menu on top of it, as a card on the
+ * board is. The link is the role and only the role, so what a screen reader hears is the
+ * name of the thing it opens.
+ */
+function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }: RowProps) {
+  const isOpen = isActiveStage(row.stage) || row.stage === "Unknown";
+  const next = nextDateOf(row, reading);
+  const pay = formatMoney(row.compensation);
+  const appliedOn = formatDate(row.appliedDate);
+  const applied =
+    formatDaysAgo(row.appliedDate, reading.today) ??
+    formatShortDate(row.appliedDate, reading.today);
+  const about = [row.companyName, campaignName, ...details.map((detail) => row[detail])].filter(
+    (each) => each !== null,
+  );
+
+  return (
+    <tr
+      role="row"
+      aria-busy={isMoving}
+      className={cn(
+        LIST_ROW,
+        // Lighter than the page in light and not darker, or the quiet half of the row falls
+        // short of 4.5:1 under the pointer.
+        "relative border-b border-border transition-colors hover:bg-card dark:hover:bg-muted/45",
+        isCompact
+          ? "min-h-(--row-height-compact) max-lg:gap-y-0.5 max-lg:py-1.5"
+          : "min-h-(--row-height-comfortable) max-lg:gap-y-1.5 max-lg:py-2.5",
+        isMoving && "opacity-60",
+      )}
+    >
+      <th
+        role="rowheader"
+        scope="row"
+        className={cn(
+          "min-w-0 text-left font-normal",
+          isCompact ? "flex flex-wrap items-baseline gap-x-2 lg:py-1.5" : "lg:py-1",
+        )}
+      >
+        <ApplicationLink
+          id={row.id}
+          data-row-link={row.id}
+          // Here rather than on the date it explains. This covers the row, so nothing
+          // underneath is ever what the pointer is over.
+          title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
+          className={cn(
+            "scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
+            isOpen ? "font-medium text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {row.role}
+        </ApplicationLink>
+        {about.length > 0 && (
+          <p className="text-xs text-pretty text-muted-foreground">{about.join(" · ")}</p>
+        )}
+      </th>
+
+      <td role="cell" className="self-stretch max-lg:order-last max-lg:col-span-full max-lg:h-6">
+        <StageLanes stage={row.stage} pipelineStage={row.pipelineStage} />
+      </td>
+
+      <td
+        role="cell"
+        className="text-muted-foreground max-lg:max-w-36 max-lg:self-start max-lg:text-right"
+      >
+        {next !== null ? (
+          <DateNote note={next} />
+        ) : (
+          <>
+            <Absent className="max-lg:hidden" />
+            {/* A phone has no column for this, and a row with nothing ahead has room. */}
+            {applied !== null && <span className="lg:hidden">Applied {applied}</span>}
+          </>
+        )}
+      </td>
+
+      <td role="cell" className="text-muted-foreground max-lg:hidden">
+        {applied === null ? <Absent /> : <time dateTime={row.appliedDate}>{applied}</time>}
+      </td>
+
+      <td
+        role="cell"
+        className={cn(
+          "text-right tabular-nums max-xl:hidden",
+          isOpen ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {pay ?? <Absent />}
+      </td>
+
+      {/* Beside the first line of the role, with its dots at the edge of the row. Bigger
+          than either under a finger, so it is let out over the padding. */}
+      <td
+        role="cell"
+        className="flex justify-end max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-mx-3.5 max-lg:pointer-coarse:-my-3"
+      >
+        <RowMenuButton row={row} menu={menu} />
+      </td>
+    </tr>
   );
 }

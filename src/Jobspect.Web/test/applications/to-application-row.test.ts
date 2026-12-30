@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  describeRow,
   toApplicationRow,
   type ApplicationSummary,
 } from "@/features/applications/to-application-row";
@@ -12,9 +13,11 @@ function aSummary(overrides: Partial<ApplicationSummary> = {}): ApplicationSumma
     role: "Frontend Engineer",
     companyName: "Acme",
     stage: "Interview",
+    pipelineStage: "Interview",
     appliedDate: "2026-08-01",
     applicationDeadline: "2026-08-20",
     offerDecisionDeadline: "2026-08-28",
+    nextInterview: { scheduledAt: "2026-08-21T09:30:00Z", type: "Technical" },
     source: "LinkedIn",
     compensation: { amount: 65000, currency: "GBP" },
     location: "London",
@@ -31,9 +34,11 @@ describe("toApplicationRow", () => {
       role: "Frontend Engineer",
       companyName: "Acme",
       stage: "Interview",
+      pipelineStage: "Interview",
       appliedDate: "2026-08-01",
       applicationDeadline: "2026-08-20",
       offerDecisionDeadline: "2026-08-28",
+      nextInterview: { scheduledAt: "2026-08-21T09:30:00Z", type: "Technical" },
       source: "LinkedIn",
       compensation: { amount: 65000, currency: "GBP" },
       location: "London",
@@ -52,6 +57,7 @@ describe("toApplicationRow", () => {
       aSummary({
         companyName: null,
         applicationDeadline: null,
+        nextInterview: null,
         source: null,
         compensation: null,
         location: null,
@@ -62,6 +68,7 @@ describe("toApplicationRow", () => {
     expect(row).toMatchObject({
       companyName: null,
       applicationDeadline: null,
+      nextInterview: null,
       source: null,
       compensation: null,
       location: null,
@@ -81,5 +88,37 @@ describe("toApplicationRow", () => {
 
   it("treats an unrecognised work mode as absent", () => {
     expect(toApplicationRow(aSummary({ workMode: "Underwater" })).workMode).toBeNull();
+  });
+
+  it("keeps how far a closed one got apart from how it ended", () => {
+    const row = toApplicationRow(aSummary({ stage: "Rejected", pipelineStage: "Interview" }));
+
+    expect(row).toMatchObject({ stage: "Rejected", pipelineStage: "Interview" });
+  });
+
+  it("puts nothing on the pipeline that is not on it", () => {
+    // No record of the move, an outcome, and a stage from a later version of the API.
+    for (const pipelineStage of [null, "Rejected", "Onboarding"]) {
+      expect(toApplicationRow(aSummary({ pipelineStage })).pipelineStage).toBeNull();
+    }
+  });
+
+  it("keeps an interview of a kind this build does not know", () => {
+    const nextInterview = { scheduledAt: "2026-08-21T09:30:00Z", type: "Panel" };
+
+    // Missing one is worse than not saying what it is.
+    expect(toApplicationRow(aSummary({ nextInterview })).nextInterview).toEqual({
+      scheduledAt: "2026-08-21T09:30:00Z",
+      type: null,
+    });
+  });
+});
+
+describe("describeRow", () => {
+  it("names the company when there is one", () => {
+    expect(describeRow(toApplicationRow(aSummary()))).toBe("Frontend Engineer at Acme");
+    expect(describeRow(toApplicationRow(aSummary({ companyName: null })))).toBe(
+      "Frontend Engineer",
+    );
   });
 });

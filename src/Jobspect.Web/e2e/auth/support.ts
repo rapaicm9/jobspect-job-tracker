@@ -269,6 +269,22 @@ export async function openCardMenu(page: Page, role: string): Promise<Locator> {
 }
 
 /**
+ * Opens the menu on a row of the list, by "Role at Company".
+ *
+ * Retried for the reason `openTransitionMenu` is.
+ */
+export async function openRowMenu(page: Page, subject: string): Promise<Locator> {
+  const menu = page.getByRole("menu");
+
+  await expect(async () => {
+    await page.getByRole("button", { name: `Move or delete ${subject}` }).click();
+    await expect(menu).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+
+  return menu;
+}
+
+/**
  * Finishes a lift over a target and releases.
  *
  * The intermediate steps are what give collision detection something to run
@@ -307,9 +323,9 @@ export async function dragCardToCloseOut(page: Page, role: string): Promise<Loca
   return picker;
 }
 
-/** What the board says the last move actually did. */
+/** What the screen says the last move actually did. */
 export function moveAnnouncement(page: Page): Locator {
-  return page.locator("#board-outcome");
+  return page.locator("#move-outcome");
 }
 
 /**

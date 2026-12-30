@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { listApplications } from "@/features/applications";
+import { listApplications, NEWEST_FIRST } from "@/features/applications";
 
 import {
   MAX_SEARCH_LENGTH,
@@ -31,7 +31,10 @@ export async function findApplications(input: unknown): Promise<FoundApplication
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { kind: "failed" };
 
-  const page = await listApplications({ query: parsed.data.query, limit: LIMIT });
+  const page = await listApplications({
+    filters: { ...NEWEST_FIRST, query: parsed.data.query },
+    limit: LIMIT,
+  });
   if (page.kind !== "page") return { kind: "failed" };
 
   return {

@@ -34,16 +34,28 @@ function roles(page: Page) {
   return page.getByRole("table", { name: "Applications" }).getByRole("row").getByRole("link");
 }
 
+/** Whichever says it is on. Retried, since a click before it has hydrated is lost. */
+async function openPanel(page: Page, name: "Filter" | "View"): Promise<void> {
+  await expect(async () => {
+    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await expect(page.getByRole("dialog", { name })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 test("narrows by a choice, keeps it in the URL, and clears", async ({ page }) => {
   await openTheList(page, "Pro");
   await expect(roles(page)).toHaveCount(3);
 
+  await openPanel(page, "Filter");
   await page.getByLabel("Field", { exact: true }).selectOption({ label: "Team" });
   await page.getByLabel("Team is").selectOption("Platform");
   await expect(roles(page)).toHaveText(["One"]);
 
   await page.reload();
   await expect(roles(page)).toHaveText(["One"]);
+  // The panel is closed, and the button that opens it says there is something in it.
+  await expect(page.getByRole("button", { name: "Filter (on)" })).toBeVisible();
+  await openPanel(page, "Filter");
   await expect(page.getByLabel("Team is")).toHaveValue("Platform");
 
   await page.getByRole("button", { name: "Clear your fields filter" }).click();
@@ -54,6 +66,7 @@ test("narrows by a choice, keeps it in the URL, and clears", async ({ page }) =>
 test("narrows by one of several choices, and by something typed", async ({ page }) => {
   await openTheList(page, "Pro");
 
+  await openPanel(page, "Filter");
   await page.getByLabel("Field", { exact: true }).selectOption({ label: "Stack" });
   await page.getByLabel("Stack is").selectOption("Rust");
   await expect(roles(page)).toHaveText(["One"]);
@@ -66,7 +79,9 @@ test("narrows by one of several choices, and by something typed", async ({ page 
   // The API's own sentence, above a bar that can still change it.
   await page.getByLabel("Priority is exactly").fill("high");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("must be a number");
+  await expect(
+    page.getByRole("main").getByRole("alert").filter({ hasText: "must be a number" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Priority is exactly")).toHaveValue("high");
 });
 
@@ -74,17 +89,26 @@ test("sorts by a field, unanswered last both ways, and not by several choices", 
   page,
 }) => {
   await openTheList(page, "Pro");
-  const sort = page.getByLabel("Sort by one of your fields");
-  await expect(sort.getByRole("option")).toHaveText(["Your fields", "Team", "Priority"]);
+  await openPanel(page, "View");
+  const sort = page.getByLabel("Sort by");
+  const order = page.getByLabel("Order");
+  await expect(sort.getByRole("option")).toHaveText([
+    "Next date",
+    "Date applied",
+    "Team",
+    "Priority",
+  ]);
 
   await sort.selectOption({ label: "Priority" });
-  await expect(roles(page)).toHaveText(["One", "Two", "Three"]);
-
-  await page.getByRole("button", { name: "Ascending" }).click();
   await expect(roles(page)).toHaveText(["Two", "One", "Three"]);
 
-  await page.getByRole("button", { name: "Applied", exact: true }).last().click();
-  await expect(sort).toHaveValue("");
+  await order.selectOption({ label: "Descending" });
+  await expect(roles(page)).toHaveText(["One", "Two", "Three"]);
+
+  // Back to one of its own, which starts the way round it is wanted.
+  await sort.selectOption({ label: "Date applied" });
+  await expect(order).toHaveValue("desc");
+  await expect(page).not.toHaveURL(/sortCustomFieldId/);
 });
 
 test("is shown to a Free account, disabled, with the reason beside it", async ({ page }) => {
@@ -92,21 +116,27 @@ test("is shown to a Free account, disabled, with the reason beside it", async ({
   await openTheList(page, "Free", `?customFieldId=${TEAM}&customFieldValue=Platform`);
 
   await expect(roles(page)).toHaveCount(3);
+  await openPanel(page, "Filter");
   await expect(page.getByLabel("Field", { exact: true })).toBeDisabled();
-  await expect(page.getByLabel("Sort by one of your fields")).toHaveCount(0);
   await expect(page.getByText("Filtering by your own fields is part of Pro.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await openPanel(page, "View");
+  await expect(page.getByLabel("Sort by").getByRole("option")).toHaveCount(2);
 });
 
 test("a filter that matches nothing is not an empty account", async ({ page }) => {
   await openTheList(page, "Pro", `?customFieldId=${PRIORITY}&customFieldValue=1`);
 
   await expect(page.getByText("No applications match these filters.")).toBeVisible();
+  await openPanel(page, "Filter");
   await expect(page.getByLabel("Priority is exactly")).toHaveValue("1");
 });
 
 test("fits a phone, and has no accessibility violations", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openTheList(page, "Pro", `?customFieldId=${PRIORITY}&customFieldValue=9`);
+  await openPanel(page, "Filter");
   await expect(page.getByLabel("Priority is exactly")).toBeVisible();
 
   const overflow = await page.evaluate(

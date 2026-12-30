@@ -1,20 +1,15 @@
 import "server-only";
 
 import {
-  DEFAULT_FILTERS,
   listApplications,
   MAX_PAGE_SIZE,
+  NEWEST_FIRST,
   type ApplicationPage,
 } from "@/features/applications";
+import { campaignNamesInView } from "@/features/campaigns";
 import { ACTIVE_STAGES, TERMINAL_STAGES } from "@/lib/enums";
 
-import {
-  campaignNamesInView,
-  toBoardCard,
-  type Board,
-  type BoardColumn,
-  type ClosedCount,
-} from "../board";
+import { toBoardCard, type Board, type BoardColumn, type ClosedCount } from "../board";
 
 /**
  * Five reads, one per column plus the closed count, issued together.
@@ -25,14 +20,14 @@ import {
  * is not true. One request per column costs four round trips and is never wrong
  * about a column it has read.
  *
- * The order is the API's default - applied date, newest first. The list's sort
+ * The order is applied date, newest first, whatever the list opens in. Its sort
  * lives in the URL and is deliberately not read here: per-column sort is not a
  * thing this board offers, and inheriting a sort from a screen the user was
  * looking at earlier would reorder a board they never asked to reorder.
  */
 function readStages(stages: string[], campaignId: string | null): Promise<ApplicationPage> {
   return listApplications({
-    filters: { ...DEFAULT_FILTERS, stage: stages, campaignId },
+    filters: { ...NEWEST_FIRST, stage: stages, campaignId },
     limit: MAX_PAGE_SIZE,
   });
 }
