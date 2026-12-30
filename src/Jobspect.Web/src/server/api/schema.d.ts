@@ -580,6 +580,7 @@ export interface components {
             companyId: null | string;
             companyName: null | string;
             stage: components["schemas"]["Stage"];
+            pipelineStage: null | components["schemas"]["Stage"];
             role: string;
             compensation: null | components["schemas"]["MoneyResponse"];
             location: null | string;
@@ -591,6 +592,7 @@ export interface components {
             applicationDeadline: null | string;
             /** Format: date */
             offerDecisionDeadline: null | string;
+            nextInterview: null | components["schemas"]["NextInterviewResponse"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -780,6 +782,11 @@ export interface components {
             /** Format: double */
             amount: number;
             currency: string;
+        };
+        NextInterviewResponse: {
+            /** Format: date-time */
+            scheduledAt: string;
+            type: components["schemas"]["InterviewType"];
         };
         NumberSummary: {
             /** Format: int32 */
@@ -1699,6 +1706,7 @@ export interface operations {
                 query?: string;
                 campaignId?: string;
                 stage?: string[];
+                pipelineStage?: string[];
                 customFieldId?: string;
                 customFieldValue?: string;
                 sortBy?: string;

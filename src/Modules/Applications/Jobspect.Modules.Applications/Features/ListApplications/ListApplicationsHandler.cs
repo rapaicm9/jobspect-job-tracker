@@ -15,11 +15,12 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// filter, so a user only ever sees their own.
 /// <para>
 /// Ordering is one of the aggregate's own date columns - applied date newest first
-/// unless asked otherwise - or one custom-field answer, which replaces it. Either
-/// way the id breaks ties: a UUIDv7, so time-ordered, and without it a page edge
-/// could repeat or skip an application among rows sharing a value. Narrowing by
-/// campaign, by stage, by words in the role or company and by a custom-field answer
-/// all compose with either ordering.
+/// unless asked otherwise - or the next thing with a date on it, or one custom-field
+/// answer, which replaces both. Whichever it is the id breaks ties: a UUIDv7, so
+/// time-ordered, and without it a page edge could repeat or skip an application
+/// among rows sharing a value. Narrowing by campaign, by stage, by how far an
+/// application got, by words in the role or company and by a custom-field answer all
+/// compose with every ordering.
 /// </para>
 /// <para>
 /// The custom-field parameters are Pro, and the check sits here rather than on the
@@ -33,24 +34,24 @@ internal sealed class ListApplicationsHandler(
     ApplicationsDbContext dbContext,
     CustomFieldFilterResolver filterResolver,
     CustomFieldSortResolver sortResolver,
+    NextDates nextDates,
     OwnershipGuard ownership,
-    IEntitlementQuery entitlements)
+    IEntitlementQuery entitlements,
+    TimeProvider timeProvider)
 {
+    private static readonly Stage[] OutcomeStages =
+        [.. Enum.GetValues<Stage>().Where(stage => stage.IsTerminal())];
+
     public async Task<Result<PagedResponse<ApplicationSummaryResponse>>> HandleAsync(
         UserId ownerId,
-        IReadOnlyCollection<Guid> ids,
-        IReadOnlyCollection<string> terms,
-        Guid? campaignId,
-        IReadOnlyCollection<Stage> stages,
+        ApplicationNarrowing narrowing,
         CustomFieldFilter? filter,
         CustomFieldSort? sort,
         BuiltInSort builtInSort,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(ids);
-        ArgumentNullException.ThrowIfNull(terms);
-        ArgumentNullException.ThrowIfNull(stages);
+        ArgumentNullException.ThrowIfNull(narrowing);
         ArgumentNullException.ThrowIfNull(builtInSort);
         ArgumentNullException.ThrowIfNull(page);
 
@@ -63,7 +64,7 @@ internal sealed class ListApplicationsHandler(
         // A campaign that is not the caller's own is refused rather than answered
         // with an empty page - an empty page already means "nothing matched", and a
         // client cannot tell a mistyped id from a campaign it has emptied.
-        if (campaignId is { } id && !await ownership.OwnsCampaignAsync(ownerId, id, cancellationToken))
+        if (narrowing.CampaignId is { } id && !await ownership.OwnsCampaignAsync(ownerId, id, cancellationToken))
         {
             return ApplicationErrors.UnknownCampaign(id);
         }
@@ -82,15 +83,16 @@ internal sealed class ListApplicationsHandler(
 
         if (sort is null)
         {
-            return await ByColumnAsync(
-                ownerId, ids, terms, campaignId, stages, probe, builtInSort, page, cancellationToken);
+            return builtInSort.Key is BuiltInSortKey.NextDate
+                ? await ByNextDateAsync(ownerId, narrowing, probe, builtInSort, page, cancellationToken)
+                : await ByColumnAsync(ownerId, narrowing, probe, builtInSort, page, cancellationToken);
         }
 
         var plan = await sortResolver.ResolveAsync(ownerId, sort, cancellationToken);
         return plan.IsFailure
             ? plan.Error
             : await ByAnswerAsync(
-                ownerId, ids, terms, campaignId, stages, probe, plan.Value, sort.Tag, page, cancellationToken);
+                ownerId, narrowing, probe, plan.Value, sort.Tag, page, cancellationToken);
     }
 
     /// <summary>
@@ -105,16 +107,13 @@ internal sealed class ListApplicationsHandler(
     /// </summary>
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByColumnAsync(
         UserId ownerId,
-        IReadOnlyCollection<Guid> ids,
-        IReadOnlyCollection<string> terms,
-        Guid? campaignId,
-        IReadOnlyCollection<Stage> stages,
+        ApplicationNarrowing narrowing,
         string? probe,
         BuiltInSort sort,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var query = Narrow(ownerId, ids, terms, campaignId, stages, probe);
+        var query = Narrow(ownerId, narrowing, probe);
 
         if (page.Position is { } position)
         {
@@ -138,7 +137,96 @@ internal sealed class ListApplicationsHandler(
         var ordered = Order(query, sort);
         var rows = await ordered.Take(page.Limit + 1).ToListAsync(cancellationToken);
 
-        return await PageAsync(ownerId, rows, page.Limit, sort.KeyFor, cancellationToken);
+        return await PageAsync(
+            ownerId, rows, page.Limit, sort.KeyFor, timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    /// <summary>
+    /// Ordered by what is due next, which no column holds: see <see cref="NextDates"/>
+    /// for what counts. Rows level with each other, and the rows with nothing ahead of
+    /// them that follow whichever way the dates run, are newest applied first - so the
+    /// tail reads the way the list does by default.
+    /// <para>
+    /// Every page is read as things stood when the first one was. The order depends on
+    /// the clock, and one that moved between pages would drop a row from the dated part
+    /// into a tail the walk has not reached, or out of a page it has already left.
+    /// </para>
+    /// </summary>
+    private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByNextDateAsync(
+        UserId ownerId,
+        ApplicationNarrowing narrowing,
+        string? probe,
+        BuiltInSort sort,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var asOf = timeProvider.GetUtcNow();
+        (DateTimeOffset? NextAt, DateOnly AppliedDate)? resume = null;
+
+        if (page.Position is { } position)
+        {
+            if (SortKeys.Position(position.SortKey, sort.Tag) is not { } payload
+                || SortKeys.ToNextDate(payload) is not { } key)
+            {
+                return ApplicationErrors.SortCursorMismatch;
+            }
+
+            asOf = key.AsOf;
+            resume = (key.NextAt, key.AppliedDate);
+        }
+
+        var query =
+            from application in Narrow(ownerId, narrowing, probe)
+            join next in await nextDates.ForAsync(ownerId, asOf, cancellationToken)
+                on application.Id equals next.Id
+            select new { Application = application, next.NextAt };
+
+        if (resume is { } last && page.Position is { Id: var lastId })
+        {
+            var appliedDate = last.AppliedDate;
+
+            if (last.NextAt is not { } at)
+            {
+                query = query.Where(row => row.NextAt == null
+                    && (row.Application.AppliedDate < appliedDate
+                        || (row.Application.AppliedDate == appliedDate && row.Application.Id < lastId)));
+            }
+            else
+            {
+                query = sort.Descending
+                    ? query.Where(row => row.NextAt == null
+                        || row.NextAt < at
+                        || (row.NextAt == at
+                            && (row.Application.AppliedDate < appliedDate
+                                || (row.Application.AppliedDate == appliedDate && row.Application.Id < lastId))))
+                    : query.Where(row => row.NextAt == null
+                        || row.NextAt > at
+                        || (row.NextAt == at
+                            && (row.Application.AppliedDate < appliedDate
+                                || (row.Application.AppliedDate == appliedDate && row.Application.Id < lastId))));
+            }
+        }
+
+        var undatedLast = query.OrderBy(row => row.NextAt == null);
+        var ordered = sort.Descending
+            ? undatedLast.ThenByDescending(row => row.NextAt)
+            : undatedLast.ThenBy(row => row.NextAt);
+
+        var rows = await ordered
+            .ThenByDescending(row => row.Application.AppliedDate)
+            .ThenByDescending(row => row.Application.Id)
+            .Take(page.Limit + 1)
+            .ToListAsync(cancellationToken);
+
+        var nextAt = rows.ToDictionary(row => row.Application.Id, row => row.NextAt);
+
+        return await PageAsync(
+            ownerId,
+            [.. rows.Select(row => row.Application)],
+            page.Limit,
+            a => SortKeys.Tagged(sort.Tag, SortKeys.ForNextDate(asOf, nextAt[a.Id], a.AppliedDate)),
+            asOf,
+            cancellationToken);
     }
 
     private static IQueryable<Application>? ResumeByAppliedDate(
@@ -210,14 +298,10 @@ internal sealed class ListApplicationsHandler(
             _ => query.OrderBy(a => a.ApplicationDeadline).ThenBy(a => a.Id),
         };
 
-    private IQueryable<Application> Narrow(
-        UserId ownerId,
-        IReadOnlyCollection<Guid> ids,
-        IReadOnlyCollection<string> terms,
-        Guid? campaignId,
-        IReadOnlyCollection<Stage> stages,
-        string? probe)
+    private IQueryable<Application> Narrow(UserId ownerId, ApplicationNarrowing narrowing, string? probe)
     {
+        var (ids, terms, campaignId, stages, pipelineStages) = narrowing;
+
         var query = dbContext.Applications
             .AsNoTracking()
             .Where(a => a.OwnerId == ownerId);
@@ -248,6 +332,23 @@ internal sealed class ListApplicationsHandler(
         if (stages.Count > 0)
         {
             query = query.Where(a => stages.Contains(a.Stage));
+        }
+
+        if (pipelineStages.Count > 0)
+        {
+            // An open application is where it is. A closed one is where it was closed
+            // from, which the timeline knows: the last move that closed it, since it
+            // may have been reopened and closed again. A corrected outcome is a move
+            // between two outcomes and says nothing about the pipeline.
+            query = query.Where(a =>
+                pipelineStages.Contains(a.Stage)
+                || (OutcomeStages.Contains(a.Stage)
+                    && dbContext.ActivityLog
+                        .Where(e => e.ApplicationId == a.Id && e.TransitionKind == TransitionKind.Terminal)
+                        .OrderByDescending(e => e.CreatedAt)
+                        .ThenByDescending(e => e.Id)
+                        .Take(1)
+                        .Any(e => pipelineStages.Contains(e.FromStage!.Value))));
         }
 
         if (probe is not null)
@@ -283,16 +384,14 @@ internal sealed class ListApplicationsHandler(
     /// </summary>
     private async Task<Result<PagedResponse<ApplicationSummaryResponse>>> ByAnswerAsync(
         UserId ownerId,
-        IReadOnlyCollection<Guid> ids,
-        IReadOnlyCollection<string> terms,
-        Guid? campaignId,
-        IReadOnlyCollection<Stage> stages,
+        ApplicationNarrowing narrowing,
         string? probe,
         CustomFieldSortPlan plan,
         string tag,
         PageRequest page,
         CancellationToken cancellationToken)
     {
+        var (ids, terms, campaignId, stages, pipelineStages) = narrowing;
         var order = plan.OrderExpression("@fieldId");
         var direction = plan.Descending ? "DESC" : "ASC";
         var past = plan.Descending ? "<" : ">";
@@ -336,12 +435,23 @@ internal sealed class ListApplicationsHandler(
             where.Append(" AND a.campaign_id = @campaignId");
         }
 
-
         if (stages.Count > 0)
         {
             // The names, because the column stores the converted enum as text.
             parameters.Add(new NpgsqlParameter("stages", stages.Select(s => s.ToString()).ToArray()));
             where.Append(" AND a.stage = ANY(@stages)");
+        }
+
+        if (pipelineStages.Count > 0)
+        {
+            parameters.Add(new NpgsqlParameter(
+                "pipelineStages", pipelineStages.Select(s => s.ToString()).ToArray()));
+            parameters.Add(new NpgsqlParameter("outcomes", OutcomeStages.Select(s => s.ToString()).ToArray()));
+            where.Append(
+                " AND (a.stage = ANY(@pipelineStages) OR (a.stage = ANY(@outcomes) AND ("
+                + $"SELECT e.from_stage FROM {ApplicationsDbContext.Schema}.activity_log AS e"
+                + $" WHERE e.application_id = a.id AND e.transition_kind = '{nameof(TransitionKind.Terminal)}'"
+                + " ORDER BY e.created_at DESC, e.id DESC LIMIT 1) = ANY(@pipelineStages)))");
         }
 
         if (probe is not null)
@@ -399,20 +509,22 @@ internal sealed class ListApplicationsHandler(
             rows,
             page.Limit,
             a => SortKeys.Tagged(tag, SortKeys.ForAnswer(plan.Render(a.CustomFieldValues))),
+            timeProvider.GetUtcNow(),
             cancellationToken);
     }
 
     /// <summary>
-    /// One page from rows both paths have already read, with each row's company
-    /// resolved to a name.
+    /// One page from rows a path has already read, with what a row shows and does not
+    /// hold itself: its company's name, how far a closed one got, and its next
+    /// interview.
     /// <para>
-    /// Rows map after materialization on both paths: the stored stage and work mode
-    /// are converted enums, so the string projection can't happen in SQL, and the
-    /// company name arrives from a second query rather than a join. A join is not
-    /// available to the sorted path - it writes its own <c>ORDER BY</c>, and
-    /// composing anything over a <c>FromSql</c> wraps it in a subquery that
-    /// discards that ordering - so one lookup keyed by the page's company ids is
-    /// what both paths can share.
+    /// Rows map after materialization on every path: the stored stage and work mode
+    /// are converted enums, so the string projection can't happen in SQL, and the rest
+    /// arrives from queries of its own rather than from joins. A join is not available
+    /// to the path sorted by an answer - it writes its own <c>ORDER BY</c>, and
+    /// composing anything over a <c>FromSql</c> wraps it in a subquery that discards
+    /// that ordering - so lookups keyed by the page's ids are what every path can
+    /// share.
     /// </para>
     /// </summary>
     private async Task<PagedResponse<ApplicationSummaryResponse>> PageAsync(
@@ -420,14 +532,20 @@ internal sealed class ListApplicationsHandler(
         List<Application> rows,
         int limit,
         Func<Application, string> sortKey,
+        DateTimeOffset asOf,
         CancellationToken cancellationToken)
     {
         var names = await CompanyNamesAsync(ownerId, rows, cancellationToken);
+        var closedFrom = await ClosedFromAsync(ownerId, rows, cancellationToken);
+        var interviews = await NextInterviewsAsync(ownerId, rows, asOf, cancellationToken);
 
         return PageBuilder.FromRows(
             rows,
             limit,
-            a => a.ToSummary(Name(names, a.CompanyId)),
+            a => a.ToSummary(
+                Name(names, a.CompanyId),
+                a.Stage.IsActive() ? a.Stage : closedFrom.GetValueOrDefault(a.Id),
+                interviews.GetValueOrDefault(a.Id)),
             a => new Cursor(a.Id, sortKey(a)));
     }
 
@@ -455,6 +573,65 @@ internal sealed class ListApplicationsHandler(
             .AsNoTracking()
             .Where(c => c.OwnerId == ownerId && ids.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+    }
+
+    /// <summary>
+    /// The stage each closed application on this page was closed from, by the last
+    /// move that closed it. Read oldest first, so that a later close overwrites an
+    /// earlier one.
+    /// </summary>
+    private async Task<Dictionary<Guid, Stage?>> ClosedFromAsync(
+        UserId ownerId, List<Application> rows, CancellationToken cancellationToken)
+    {
+        var ids = rows.Where(a => a.Stage.IsTerminal()).Select(a => a.Id).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var closings = await dbContext.ActivityLog
+            .AsNoTracking()
+            .Where(e => e.OwnerId == ownerId
+                && ids.Contains(e.ApplicationId)
+                && e.TransitionKind == TransitionKind.Terminal)
+            .OrderBy(e => e.CreatedAt)
+            .ThenBy(e => e.Id)
+            .Select(e => new { e.ApplicationId, e.FromStage })
+            .ToListAsync(cancellationToken);
+
+        var closedFrom = new Dictionary<Guid, Stage?>();
+        foreach (var closing in closings)
+        {
+            closedFrom[closing.ApplicationId] = closing.FromStage;
+        }
+
+        return closedFrom;
+    }
+
+    /// <summary>The soonest pending round still ahead, for each open application on this page.</summary>
+    private async Task<Dictionary<Guid, NextInterviewResponse>> NextInterviewsAsync(
+        UserId ownerId, List<Application> rows, DateTimeOffset asOf, CancellationToken cancellationToken)
+    {
+        var ids = rows.Where(a => a.Stage.IsActive()).Select(a => a.Id).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var ahead = await dbContext.Interviews
+            .AsNoTracking()
+            .Where(i => i.OwnerId == ownerId
+                && ids.Contains(i.ApplicationId)
+                && i.Outcome == InterviewOutcome.Pending
+                && i.ScheduledAt >= asOf)
+            .OrderBy(i => i.ScheduledAt)
+            .ThenBy(i => i.Id)
+            .Select(i => new { i.ApplicationId, i.ScheduledAt, i.Type })
+            .ToListAsync(cancellationToken);
+
+        return ahead
+            .DistinctBy(i => i.ApplicationId)
+            .ToDictionary(i => i.ApplicationId, i => new NextInterviewResponse(i.ScheduledAt, i.Type));
     }
 
     /// <summary>

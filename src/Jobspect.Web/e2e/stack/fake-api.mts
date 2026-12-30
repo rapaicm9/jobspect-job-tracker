@@ -722,13 +722,16 @@ function applyUpdate(
  * Written out rather than destructured down to it, so the compiler names any
  * column the summary grows instead of a spread quietly forwarding it.
  */
-function toSummary(application: ApplicationResponse): ApplicationSummaryResponse {
+function toSummary(userId: string, application: ApplicationResponse): ApplicationSummaryResponse {
+  const next = nextInterviewOf(userId, application);
+
   return {
     id: application.id,
     campaignId: application.campaignId,
     companyId: application.companyId,
     companyName: application.companyName,
     stage: application.stage,
+    pipelineStage: pipelineStageOf(userId, application),
     role: application.role,
     compensation: application.compensation,
     location: application.location,
@@ -737,9 +740,71 @@ function toSummary(application: ApplicationResponse): ApplicationSummaryResponse
     appliedDate: application.appliedDate,
     applicationDeadline: application.applicationDeadline,
     offerDecisionDeadline: application.offerDecisionDeadline,
+    nextInterview: next === null ? null : { scheduledAt: next.scheduledAt, type: next.type },
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
   };
+}
+
+/**
+ * How far along the pipeline it is, or was when it closed.
+ *
+ * Read off the last move that closed it, as the real one is. A spec may seed a
+ * closed application without saying how it got there, and then it is as if it went
+ * the shortest way.
+ */
+function pipelineStageOf(userId: string, { id, stage }: ApplicationResponse): StageName {
+  if (PIPELINE.includes(stage)) return stage;
+
+  const closing = (activity.get(userId) ?? []).findLast(
+    ({ applicationId, entry }) => applicationId === id && entry.transitionKind === "Terminal",
+  );
+
+  return closing?.entry.fromStage ?? (stage === "Accepted" ? "Offer" : "Applied");
+}
+
+/** The soonest round still pending and still ahead, on an application that is open. */
+function nextInterviewOf(
+  userId: string,
+  { id, stage }: ApplicationResponse,
+): InterviewResponse | null {
+  if (!PIPELINE.includes(stage)) return null;
+
+  const ahead = (interviews.get(userId) ?? [])
+    .filter(({ applicationId, outcome }) => applicationId === id && outcome === "Pending")
+    .filter(({ scheduledAt }) => Date.parse(scheduledAt) >= Date.now())
+    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
+
+  return ahead[0] ?? null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When the next thing with a date on it falls, or null when nothing is ahead.
+ *
+ * A date is over at the end of its day, and the day is UTC's here, which is the zone
+ * every spec about this order runs in.
+ */
+function nextAtOf(userId: string, application: ApplicationResponse): number | null {
+  const interview = nextInterviewOf(userId, application);
+  const due =
+    application.stage === "Applied"
+      ? application.applicationDeadline
+      : application.stage === "Offer"
+        ? application.offerDecisionDeadline
+        : null;
+  const endsAt = due === null ? null : Date.parse(`${due}T00:00:00Z`) + DAY_MS;
+
+  const ahead = [
+    ...(interview === null ? [] : [Date.parse(interview.scheduledAt)]),
+    ...(endsAt !== null && endsAt > Date.now() ? [endsAt] : []),
+  ];
+
+  if (ahead.length > 0) return Math.min(...ahead);
+
+  // Gone, and an offer still owes an answer.
+  return application.stage === "Offer" ? endsAt : null;
 }
 
 function aCustomField(seed: Partial<CustomFieldResponse>): CustomFieldResponse {
@@ -925,6 +990,26 @@ function compareAnswers(a: unknown, b: unknown, descending: boolean): number {
   return descending ? -order : order;
 }
 
+/** Nothing ahead last whichever way the dates run, and level rows newest applied first. */
+function compareByNextDate(
+  userId: string,
+  a: ApplicationResponse,
+  b: ApplicationResponse,
+  descending: boolean,
+): number {
+  const left = nextAtOf(userId, a);
+  const right = nextAtOf(userId, b);
+
+  if (left !== right) {
+    if (left === null) return 1;
+    if (right === null) return -1;
+    return descending ? right - left : left - right;
+  }
+
+  if (a.appliedDate !== b.appliedDate) return a.appliedDate < b.appliedDate ? 1 : -1;
+  return a.id < b.id ? 1 : -1;
+}
+
 function compareApplications(
   a: ApplicationResponse,
   b: ApplicationResponse,
@@ -1094,7 +1179,12 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === "POST" && path === "/__test/applications") {
     const body = await readJson<{
       email: string;
-      applications: Partial<ApplicationResponse>[];
+      // The last two are about an application and not on it: the stage a closed one
+      // was closed from, and the rounds it has.
+      applications: (Partial<ApplicationResponse> & {
+        closedFrom?: StageName;
+        rounds?: Partial<InterviewResponse>[];
+      })[];
     }>(request);
     const account = accounts.get(accountKey(body?.email ?? ""));
 
@@ -1103,7 +1193,32 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    applications.set(account.userId, body.applications.map(anApplication));
+    const { userId } = account;
+    const seeded = body.applications.map(({ closedFrom, rounds = [], ...seed }) => {
+      const application = anApplication(seed);
+
+      if (closedFrom !== undefined) {
+        const entry = anActivityEntry({
+          kind: "StageChanged",
+          fromStage: closedFrom,
+          toStage: application.stage,
+          transitionKind: "Terminal",
+        });
+        activity.set(userId, [
+          ...(activity.get(userId) ?? []),
+          { applicationId: application.id, entry },
+        ]);
+      }
+
+      interviews.set(userId, [
+        ...(interviews.get(userId) ?? []),
+        ...rounds.map((round) => anInterview(application.id, round)),
+      ]);
+
+      return application;
+    });
+
+    applications.set(userId, seeded);
     send(response, 201, { count: body.applications.length });
     return;
   }
@@ -1643,6 +1758,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const sortBy = query.get("sortCustomFieldId") ?? query.get("sortBy") ?? "appliedDate";
     const descending = (query.get("sortDirection") ?? "desc") === "desc";
     const stages = query.getAll("stage");
+    const pipelineStages = query.getAll("pipelineStage");
     const ids = query.getAll("ids");
     const campaignId = query.get("campaignId");
     const words = (query.get("query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -1730,6 +1846,11 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       .filter((application) => campaignId === null || application.campaignId === campaignId)
       .filter((application) => stages.length === 0 || stages.includes(application.stage))
       .filter(
+        (application) =>
+          pipelineStages.length === 0 ||
+          pipelineStages.includes(pipelineStageOf(userId, application)),
+      )
+      .filter(
         ({ customFields: answers }) =>
           fieldId === null ||
           [answers[fieldId]]
@@ -1737,17 +1858,25 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
             .map(String)
             .includes(fieldValue ?? ""),
       )
-      .sort((a, b) =>
-        sortFieldId === null
-          ? compareApplications(a, b, sortBy, descending)
-          : compareAnswers(a.customFields[sortFieldId], b.customFields[sortFieldId], descending),
-      );
+      .sort((a, b) => {
+        if (sortFieldId !== null) {
+          return compareAnswers(
+            a.customFields[sortFieldId],
+            b.customFields[sortFieldId],
+            descending,
+          );
+        }
+
+        return sortBy === "nextDate"
+          ? compareByNextDate(userId, a, b, descending)
+          : compareApplications(a, b, sortBy, descending);
+      });
 
     const items = all.slice(offset, offset + limit);
     const next = offset + items.length;
 
     send(response, 200, {
-      items: items.map(toSummary),
+      items: items.map((application) => toSummary(userId, application)),
       // Null is the only stop signal the client reads, so it has to be null at
       // the end rather than a cursor pointing past the last row.
       nextCursor: next < all.length ? encodeCursor(sortTag(sortBy, descending), next) : null,

@@ -248,6 +248,7 @@ internal sealed record ApplicationSummaryView(
     Guid? CompanyId,
     string? CompanyName,
     string Stage,
+    string? PipelineStage,
     string Role,
     MoneyView? Compensation,
     string? Location,
@@ -256,8 +257,12 @@ internal sealed record ApplicationSummaryView(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
+    NextInterviewView? NextInterview,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
+
+/// <summary>When a list row's next interview is, and what kind.</summary>
+internal sealed record NextInterviewView(DateTimeOffset ScheduledAt, string Type);
 
 /// <summary>
 /// An application as a client sees it - declared here, not shared with the module,
@@ -367,6 +372,7 @@ internal static class ApiClient
         string? sortBy = null,
         IEnumerable<Guid>? ids = null,
         string? matching = null,
+        IEnumerable<string>? pipelineStages = null,
         params string[] stages)
     {
         var query = new List<string>();
@@ -385,6 +391,7 @@ internal static class ApiClient
         // Repeated rather than joined: the endpoint reads one value per occurrence,
         // which is what makes "any of these stages" a single request.
         query.AddRange(stages.Select(stage => $"stage={Uri.EscapeDataString(stage)}"));
+        query.AddRange((pipelineStages ?? []).Select(stage => $"pipelineStage={Uri.EscapeDataString(stage)}"));
 
         if (sortBy is not null)
         {

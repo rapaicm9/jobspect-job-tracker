@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Jobspect.Modules.Applications.Features.ListApplications;
 
 /// <summary>
-/// <c>GET /applications?ids=&amp;query=&amp;campaignId=&amp;stage=&amp;customFieldId=&amp;customFieldValue=&amp;sortBy=</c>
+/// <c>GET /applications?ids=&amp;query=&amp;campaignId=&amp;stage=&amp;pipelineStage=&amp;customFieldId=&amp;customFieldValue=&amp;sortBy=</c>
 /// - one page of the caller's own applications as list rows, newest applied first
 /// unless another order is asked for, optionally narrowed to one campaign, to a set
 /// of pipeline stages, and to those answering one of the account's custom fields
@@ -34,9 +34,15 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// </para>
 /// <para>
 /// <c>stage</c> repeats to mean "any of these", which is what makes "everything
-/// still alive" one request rather than four. <c>sortBy</c> and
-/// <c>sortCustomFieldId</c> are alternatives - a list has one order - and a
-/// direction needs one of them to apply to.
+/// still alive" one request rather than four. <c>pipelineStage</c> repeats the same
+/// way and asks a different question: how far an application got, open or closed. At
+/// Interview it finds those there now and those that ended there, and the two
+/// compose, so an outcome and a pipeline stage together ask where the rejections
+/// came.
+/// </para>
+/// <para>
+/// <c>sortBy</c> and <c>sortCustomFieldId</c> are alternatives - a list has one order
+/// - and a direction needs one of them to apply to.
 /// </para>
 /// </summary>
 internal static class ListApplicationsEndpoint
@@ -51,6 +57,7 @@ internal static class ListApplicationsEndpoint
         string? query,
         Guid? campaignId,
         string[]? stage,
+        string[]? pipelineStage,
         Guid? customFieldId,
         string? customFieldValue,
         string? sortBy,
@@ -68,7 +75,15 @@ internal static class ListApplicationsEndpoint
         }
 
         if (ValidateQuery(
-                ids, query, stage, customFieldId, customFieldValue, sortBy, sortCustomFieldId, sortDirection)
+                ids,
+                query,
+                stage,
+                pipelineStage,
+                customFieldId,
+                customFieldValue,
+                sortBy,
+                sortCustomFieldId,
+                sortDirection)
             is { } queryErrors)
         {
             return Problems.Validation(queryErrors);
@@ -90,10 +105,12 @@ internal static class ListApplicationsEndpoint
 
         var result = await handler.HandleAsync(
             ownerId,
-            ids is null ? [] : [.. ids.Distinct()],
-            SearchTerms.From(query),
-            campaignId,
-            Stages(stage),
+            new ApplicationNarrowing(
+                ids is null ? [] : [.. ids.Distinct()],
+                SearchTerms.From(query),
+                campaignId,
+                Stages(stage),
+                Stages(pipelineStage)),
             filter,
             sort,
             builtInSort,
@@ -124,6 +141,7 @@ internal static class ListApplicationsEndpoint
         Guid[]? ids,
         string? query,
         string[]? stage,
+        string[]? pipelineStage,
         Guid? customFieldId,
         string? customFieldValue,
         string? sortBy,
@@ -152,6 +170,7 @@ internal static class ListApplicationsEndpoint
 
         ValidateFilter(customFieldId, customFieldValue, errors);
         ValidateStages(stage, errors);
+        ValidatePipelineStages(pipelineStage, errors);
 
         // Parsed here rather than bound as the enum: a parameter typed as Stage or
         // as a sort enum hands an unknown value to the model binder, which answers a
@@ -159,7 +178,7 @@ internal static class ListApplicationsEndpoint
         // is a field-keyed 422 instead.
         if (sortBy is not null && BuiltInSort.Parse(sortBy, descending: true) is null)
         {
-            errors.Add("sortBy", "Applications can be sorted by appliedDate or applicationDeadline.");
+            errors.Add("sortBy", "Applications can be sorted by appliedDate, applicationDeadline or nextDate.");
         }
 
         if (sortDirection is not null
@@ -199,6 +218,21 @@ internal static class ListApplicationsEndpoint
             if (!Enum.TryParse<Stage>(value, ignoreCase: true, out _))
             {
                 errors.Add("stage", ApplicationErrors.UnknownStage(value));
+            }
+        }
+    }
+
+    /// <summary>
+    /// An outcome is refused here although it is a stage. Nothing gets as far as
+    /// Rejected, so asking would always answer with an empty list and look like one.
+    /// </summary>
+    private static void ValidatePipelineStages(string[]? pipelineStage, ValidationErrors errors)
+    {
+        foreach (var value in pipelineStage ?? [])
+        {
+            if (!Enum.TryParse<Stage>(value, ignoreCase: true, out var stage) || !stage.IsActive())
+            {
+                errors.Add("pipelineStage", ApplicationErrors.UnknownPipelineStage(value));
             }
         }
     }

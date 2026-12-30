@@ -105,6 +105,7 @@ public static class ApplicationsModule
         builder.Services.AddScoped<CreateApplicationHandler>();
         builder.Services.AddScoped<GetApplicationHandler>();
         builder.Services.AddScoped<ListApplicationsHandler>();
+        builder.Services.AddScoped<NextDates>();
         builder.Services.AddScoped<UpdateApplicationHandler>();
         builder.Services.AddScoped<TransitionApplicationHandler>();
         builder.Services.AddScoped<DeleteApplicationHandler>();

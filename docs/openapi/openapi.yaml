@@ -475,6 +475,12 @@ paths:
             type: array
             items:
               type: string
+        - name: pipelineStage
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
         - name: customFieldId
           in: query
           schema:
@@ -2572,6 +2578,7 @@ components:
         - companyId
         - companyName
         - stage
+        - pipelineStage
         - role
         - compensation
         - location
@@ -2580,6 +2587,7 @@ components:
         - appliedDate
         - applicationDeadline
         - offerDecisionDeadline
+        - nextInterview
         - createdAt
         - updatedAt
       type: object
@@ -2601,6 +2609,10 @@ components:
             - string
         stage:
           $ref: '#/components/schemas/Stage'
+        pipelineStage:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Stage'
         role:
           type: string
         compensation:
@@ -2632,6 +2644,10 @@ components:
             - 'null'
             - string
           format: date
+        nextInterview:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/NextInterviewResponse'
         createdAt:
           type: string
           format: date-time
@@ -3188,6 +3204,17 @@ components:
           format: double
         currency:
           type: string
+    NextInterviewResponse:
+      required:
+        - scheduledAt
+        - type
+      type: object
+      properties:
+        scheduledAt:
+          type: string
+          format: date-time
+        type:
+          $ref: '#/components/schemas/InterviewType'
     NumberSummary:
       required:
         - answered

@@ -70,6 +70,45 @@ internal static class SortKeys
         _ => null,
     };
 
+    private const char PartSeparator = '|';
+
+    /// <summary>
+    /// The position in a sort by next date: where the row's own date falls, if it has
+    /// one, and the applied date that orders the rows level with it.
+    /// <para>
+    /// The instant the walk began goes with it. What is next depends on when it is
+    /// asked, so a walk that read the clock again on every page would lose a row
+    /// whose interview started between two of them.
+    /// </para>
+    /// </summary>
+    public static string ForNextDate(DateTimeOffset asOf, DateTimeOffset? nextAt, DateOnly appliedDate) =>
+        string.Join(
+            PartSeparator,
+            From(asOf),
+            nextAt is { } at ? DatedPrefix + From(at) : Absent,
+            From(appliedDate));
+
+    /// <summary>Reads that position back, or null when the key was not written by a sort of this kind.</summary>
+    public static (DateTimeOffset AsOf, DateTimeOffset? NextAt, DateOnly AppliedDate)? ToNextDate(string value)
+    {
+        if (value.Split(PartSeparator) is not [var asOfPart, var nextPart, var appliedPart]
+            || ToInstant(asOfPart) is not { } asOf
+            || ToDate(appliedPart) is not { } appliedDate)
+        {
+            return null;
+        }
+
+        if (nextPart == Absent)
+        {
+            return (asOf, null, appliedDate);
+        }
+
+        return nextPart.StartsWith(DatedPrefix, StringComparison.Ordinal)
+            && ToInstant(nextPart[DatedPrefix.Length..]) is { } nextAt
+                ? (asOf, nextAt, appliedDate)
+                : null;
+    }
+
     private const char TagSeparator = '#';
 
     /// <summary>
