@@ -1,5 +1,5 @@
 import { withCampaignScope } from "@/features/campaigns";
-import { TERMINAL_STAGES } from "@/lib/enums";
+import { ACTIVE_STAGES, TERMINAL_STAGES } from "@/lib/enums";
 
 /**
  * Where the board leads: to a card's own screen, and in two places to the list.
@@ -22,9 +22,17 @@ export function cardHref(applicationId: string, campaignId: string | null): stri
   return withCampaignScope(`/applications/${applicationId}?from=board`, campaignId);
 }
 
-/** Everything in one active stage, for a column showing only part of it. */
+/**
+ * Everything in one active stage, for a column showing only part of it: the open
+ * applications in that lane, since the list draws the closed ones there too.
+ */
 export function stageListHref(stage: string, campaignId: string | null): string {
-  return withCampaignScope(`/applications?stage=${encodeURIComponent(stage)}`, campaignId);
+  const open = encodeURIComponent(ACTIVE_STAGES.join(SEPARATOR));
+
+  return withCampaignScope(
+    `/applications?stage=${open}&lane=${encodeURIComponent(stage)}`,
+    campaignId,
+  );
 }
 
 /**

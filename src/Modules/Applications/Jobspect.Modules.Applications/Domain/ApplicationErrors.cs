@@ -88,4 +88,9 @@ internal static class ApplicationErrors
     /// </summary>
     public static string UnknownStage(string value) =>
         $"'{value}' is not a stage. Use one of: {string.Join(", ", Enum.GetNames<Stage>())}.";
+
+    /// <summary>A <c>pipelineStage</c> query value that is not one an application passes through.</summary>
+    public static string UnknownPipelineStage(string value) =>
+        $"'{value}' is not a pipeline stage. Use one of: "
+        + $"{string.Join(", ", Enum.GetValues<Stage>().Where(stage => stage.IsActive()))}.";
 }

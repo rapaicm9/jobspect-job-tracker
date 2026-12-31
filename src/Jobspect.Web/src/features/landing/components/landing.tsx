@@ -4,9 +4,9 @@ import { PlanComparison, PRO_TERMS } from "@/features/billing";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/ui/badge";
 import { buttonVariants } from "@/ui/button";
+import { Corners } from "@/ui/corners";
 import { SiteHeader } from "@/ui/site-header";
 
-import { Corners } from "./corners";
 import { BoardPicture, FunnelPicture, RemindersPicture } from "./previews";
 
 const HEADING = "text-2xl font-semibold tracking-tight text-balance text-foreground";

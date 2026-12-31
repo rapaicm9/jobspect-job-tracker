@@ -1,7 +1,7 @@
 import "server-only";
 
 import { api } from "@/server/api/client";
-import { STAGES } from "@/lib/enums";
+import { ACTIVE_STAGES, STAGES } from "@/lib/enums";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
@@ -39,14 +39,12 @@ export type ApplicationPage =
 /**
  * Unknown stages are dropped rather than forwarded.
  *
- * The URL is user input, and the client parses `stage` as plain strings because
- * the union lives behind `server-only`. Sending an unrecognised value on would
- * turn a typo in a query string into a 422 the user cannot act on; ignoring it
- * shows them the list they can have.
+ * The URL is user input, and its stages are parsed as plain strings. Sending an
+ * unrecognised value on would turn a typo in a query string into a 422 the user
+ * cannot act on; ignoring it shows them the list they can have.
  */
-function knownStages(stage: readonly string[]): string[] {
-  const known: ReadonlySet<string> = new Set(STAGES);
-  return stage.filter((value) => known.has(value));
+function knownAmong(members: readonly string[], values: readonly string[]): string[] {
+  return values.filter((value) => members.includes(value));
 }
 
 export interface ListApplicationsOptions {
@@ -59,19 +57,21 @@ export interface ListApplicationsOptions {
    * thing a forged call gets to choose.
    */
   limit?: number;
-  /** Words that each have to be in the role or the company's name. */
-  query?: string;
+  /** Particular applications, for a caller that already knows which. */
+  ids?: readonly string[];
 }
 
 export async function listApplications({
   filters = DEFAULT_FILTERS,
   cursor = null,
   limit = PAGE_SIZE,
-  query,
+  ids = [],
 }: ListApplicationsOptions = {}): Promise<ApplicationPage> {
   const session = await requireSession();
 
-  const stage = knownStages(filters.stage);
+  const stage = knownAmong(STAGES, filters.stage);
+  const lane = knownAmong(ACTIVE_STAGES, filters.lane);
+  const query = (filters.query ?? "").trim();
 
   const result = await callAuthenticated(session, (init) =>
     api.GET("/api/v1/applications", {
@@ -79,7 +79,10 @@ export async function listApplications({
       params: {
         query: {
           limit,
-          ...(query !== undefined ? { query } : {}),
+          ...(ids.length > 0 ? { ids: [...ids] } : {}),
+          // The endpoint refuses a blank one: asked for a match, it will not answer
+          // with everything.
+          ...(query !== "" ? { query } : {}),
           // One order, and always a direction with it: the endpoint refuses two
           // orders at once, and refuses a direction with nothing to apply to.
           ...(filters.sortCustomFieldId === null
@@ -94,6 +97,7 @@ export async function listApplications({
           // same request as an absent one, and only one of them means "every
           // stage".
           ...(stage.length > 0 ? { stage } : {}),
+          ...(lane.length > 0 ? { pipelineStage: lane } : {}),
           // Omitted when the URL carries no scope, which the API reads as every
           // campaign on the account.
           ...(filters.campaignId !== null ? { campaignId: filters.campaignId } : {}),

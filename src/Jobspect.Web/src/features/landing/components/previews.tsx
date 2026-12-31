@@ -1,10 +1,9 @@
+import { Corners } from "@/ui/corners";
 import { StageChip } from "@/ui/stage-chip";
 import { formatDate, formatDaysAgo } from "@/lib/dates";
 import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
 import { todayInZone } from "@/lib/instants";
 import { cn } from "@/lib/utils";
-
-import { Corners } from "./corners";
 
 // Pictures of the product's own screens, with one invented job search in them.
 // The same 24 applications throughout, so the three can be checked against each

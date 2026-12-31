@@ -3,6 +3,7 @@
 export { type Campaign } from "./campaign";
 export { CampaignsPanel } from "./components/campaigns-panel";
 export { CampaignSwitcher } from "./components/campaign-switcher";
+export { campaignNamesInView } from "./names-in-view";
 export {
   ALL_CAMPAIGNS_LABEL,
   campaignScopeOptions,

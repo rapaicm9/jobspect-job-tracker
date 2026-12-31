@@ -5,12 +5,12 @@ import { cookies } from "next/headers";
 import { readViewPreferences } from "../queries/read-view-preferences";
 import {
   DENSITIES,
-  OPTIONAL_COLUMNS,
+  DETAILS,
   serialiseViewPreferences,
   VIEW_COOKIE,
   VIEW_COOKIE_ATTRIBUTES,
   type Density,
-  type OptionalColumn,
+  type Detail,
   type ViewPreferences,
 } from "../view-preferences";
 
@@ -18,8 +18,8 @@ function densityFrom(value: FormDataEntryValue | null): Density | null {
   return DENSITIES.find((density) => density === value) ?? null;
 }
 
-function columnFrom(value: FormDataEntryValue | null): OptionalColumn | null {
-  return OPTIONAL_COLUMNS.find((column) => column === value) ?? null;
+function detailFrom(value: FormDataEntryValue | null): Detail | null {
+  return DETAILS.find((detail) => detail === value) ?? null;
 }
 
 /**
@@ -35,16 +35,14 @@ export async function setViewPreferences(formData: FormData): Promise<void> {
   const current = await readViewPreferences();
 
   const density = densityFrom(formData.get("density"));
-  const toggled = columnFrom(formData.get("toggleColumn"));
+  const toggled = detailFrom(formData.get("toggleDetail"));
 
   const next: ViewPreferences = {
     density: density ?? current.density,
-    hidden:
-      toggled === null
-        ? current.hidden
-        : current.hidden.includes(toggled)
-          ? current.hidden.filter((column) => column !== toggled)
-          : [...current.hidden, toggled],
+    shown: DETAILS.filter(
+      // Itself turned round, and the rest as they were.
+      (detail) => current.shown.includes(detail) !== (detail === toggled),
+    ),
   };
 
   const store = await cookies();

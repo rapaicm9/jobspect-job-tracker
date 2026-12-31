@@ -120,6 +120,16 @@ export function todayInZone(timeZoneId: string | null, at: number = Date.now()):
   return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
 }
 
+/** "09:30", where the account is. Null for an instant we cannot read. */
+export function formatTimeInAccountZone(value: string, timeZoneId: string | null): string | null {
+  const instant = Date.parse(value);
+  if (Number.isNaN(instant)) return null;
+
+  const { hour, minute } = partsAt(instant, timeZoneId);
+
+  return `${pad(hour, 2)}:${pad(minute, 2)}`;
+}
+
 interface ZonedParts {
   year: number;
   month: number;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { filterParsers } from "@/features/applications/filters";
 import { cardHref, closedListHref, stageListHref } from "@/features/board/links";
+import { ACTIVE_STAGES } from "@/lib/enums";
 
 /**
  * Loaded back through the list's own parsers rather than asserted as a string.
@@ -27,7 +28,12 @@ describe("cardHref", () => {
 
 describe("stageListHref", () => {
   it("filters the list to the one stage the column was showing", () => {
-    expect(load(query(stageListHref("Applied", null))).stage).toEqual(["Applied"]);
+    const filters = load(query(stageListHref("Applied", null)));
+
+    // The open ones. The list draws closed applications in that lane as well, and the
+    // column was not showing those.
+    expect(filters.lane).toEqual(["Applied"]);
+    expect(filters.stage).toEqual([...ACTIVE_STAGES]);
   });
 
   it("carries the campaign the board was being read through", () => {
@@ -36,7 +42,7 @@ describe("stageListHref", () => {
     // Without this the reader is moved from one job search to all of them, which
     // is a different list that happens to contain the one they wanted.
     expect(filters.campaignId).toBe("abc-123");
-    expect(filters.stage).toEqual(["Applied"]);
+    expect(filters.lane).toEqual(["Applied"]);
   });
 });
 

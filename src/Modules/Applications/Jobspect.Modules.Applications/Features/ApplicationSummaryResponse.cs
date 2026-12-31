@@ -19,6 +19,16 @@ namespace Jobspect.Modules.Applications.Features;
 /// an answer is the one row where missing a date costs the job, and it is sent
 /// whatever the stage because an application keeps it after leaving Offer.
 /// </para>
+/// <para>
+/// <see cref="PipelineStage"/> is how far along the pipeline an application is, or
+/// was when it closed. For an open one it is the stage. An outcome says how an
+/// application ended and not where, so a list that shows where a search stalls has
+/// to be told. Null only for a closed application with no record of the move.
+/// </para>
+/// <para>
+/// <see cref="NextInterview"/> is the soonest round still pending and still ahead,
+/// and null on a closed application whatever was left in its diary.
+/// </para>
 /// </summary>
 internal sealed record ApplicationSummaryResponse(
     Guid Id,
@@ -26,6 +36,7 @@ internal sealed record ApplicationSummaryResponse(
     Guid? CompanyId,
     string? CompanyName,
     Stage Stage,
+    Stage? PipelineStage,
     string Role,
     MoneyResponse? Compensation,
     string? Location,
@@ -34,23 +45,31 @@ internal sealed record ApplicationSummaryResponse(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
+    NextInterviewResponse? NextInterview,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
+
+/// <summary>When a list row's next interview is, and what kind.</summary>
+internal sealed record NextInterviewResponse(DateTimeOffset ScheduledAt, InterviewType Type);
 
 internal static class ApplicationSummaryMapping
 {
     /// <summary>
-    /// The row as a list entry. The company name arrives from the caller rather
-    /// than from a navigation property: one lookup for a whole page beats one join
-    /// this list cannot express on both of its query paths.
+    /// The row as a list entry. What is not on the application itself arrives from
+    /// the caller rather than from a navigation property: one lookup for a whole page
+    /// beats one join this list cannot express on all of its query paths.
     /// </summary>
     public static ApplicationSummaryResponse ToSummary(
-        this Application application, string? companyName) => new(
+        this Application application,
+        string? companyName,
+        Stage? pipelineStage,
+        NextInterviewResponse? nextInterview) => new(
         application.Id,
         application.CampaignId,
         application.CompanyId,
         companyName,
         application.Stage,
+        pipelineStage,
         application.Role,
         application.Compensation is { } money ? new MoneyResponse(money.Amount, money.Currency) : null,
         application.Location,
@@ -59,6 +78,7 @@ internal static class ApplicationSummaryMapping
         application.AppliedDate,
         application.ApplicationDeadline,
         application.OfferDecisionDeadline,
+        nextInterview,
         application.CreatedAt,
         application.UpdatedAt);
 }

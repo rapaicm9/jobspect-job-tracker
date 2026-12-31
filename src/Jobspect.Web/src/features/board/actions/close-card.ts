@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { closeApplication } from "@/features/applications";
 import { TERMINAL_STAGES } from "@/lib/enums";
-
-import type { MoveOutcome } from "../move";
+import type { MoveOutcome } from "@/lib/move-outcome";
 
 /**
  * Bounded to the **terminal** outcomes, which is why it is a second export rather

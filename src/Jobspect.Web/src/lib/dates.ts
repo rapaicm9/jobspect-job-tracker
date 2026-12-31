@@ -111,6 +111,25 @@ export function formatShortDate(
     : formatDate(value);
 }
 
+const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
+
+/**
+ * "Today", "Tomorrow", then "Wed 6 Jan", for a date somebody has to turn up on or
+ * answer by.
+ */
+export function formatComingDay(
+  value: string | null | undefined,
+  today: string | null | undefined,
+): string | null {
+  const at = midnightUtc(value);
+  const days = daysUntil(value, today);
+  if (at === null) return null;
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+
+  return `${weekday.format(at)} ${formatShortDate(value, today) ?? ""}`;
+}
+
 const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
 /**

@@ -2,9 +2,9 @@
 
 import { z } from "zod";
 
-import { STAGES } from "@/lib/enums";
+import { ACTIVE_STAGES, STAGES } from "@/lib/enums";
 
-import { SORT_DIRECTIONS, SORT_KEYS } from "../filters";
+import { MAX_QUERY_LENGTH, SORT_DIRECTIONS, SORT_KEYS } from "../filters";
 import { listApplications, type ApplicationPage } from "../queries/list-applications";
 
 /**
@@ -22,6 +22,8 @@ const inputSchema = z.object({
     // Bounded by the number of stages that exist. Selecting all of them is the
     // same request as selecting none, so anything longer is not a filter.
     stage: z.array(z.string().max(50)).max(STAGES.length),
+    lane: z.array(z.string().max(50)).max(ACTIVE_STAGES.length),
+    query: z.string().max(MAX_QUERY_LENGTH).nullable(),
     sortBy: z.enum(SORT_KEYS),
     sortDirection: z.enum(SORT_DIRECTIONS),
     customFieldId: z.string().max(64).nullable(),

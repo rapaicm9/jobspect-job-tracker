@@ -1,0 +1,62 @@
+import { ACTIVE_STAGES } from "@/lib/enums";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/ui/skeleton";
+
+import { COMING_UP, HEADING_ROW, LANE_INSET, LIST_ROW } from "./list-layout";
+
+/** Enough to fill the screen, so that nothing under them moves up. */
+const ROWS = 12;
+
+/**
+ * The list before its rows are known, in the list's own shape: the same grid, and each
+ * line the height of what will be in its place.
+ *
+ * Nothing in here may be a Client Component. See the route's `loading.tsx`.
+ */
+export function ApplicationsSkeleton() {
+  return (
+    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+      <div className="flex items-center justify-between gap-4">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-7 min-h-(--target-min) w-32 max-[23.25rem]:w-16" />
+      </div>
+
+      <div className={COMING_UP}>
+        <Skeleton className="h-19 md:h-20" />
+        <Skeleton className="h-15 max-md:mt-2 md:h-20" />
+        <Skeleton className="h-20 max-md:hidden" />
+      </div>
+
+      <div>
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-8 min-h-(--target-min) w-full sm:w-70" />
+          <Skeleton className="h-8 min-h-(--target-min) w-44" />
+        </div>
+
+        <div className={cn("mt-2", LANE_INSET)}>
+          <div className={cn(LIST_ROW, HEADING_ROW)}>
+            <Skeleton className="h-4 w-10 max-lg:hidden" />
+            <div className="grid grid-cols-4 max-lg:col-span-full">
+              {ACTIVE_STAGES.map((stage) => (
+                <div key={stage} className="pl-(--lane-inset)">
+                  <Skeleton className="h-4 w-14" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {Array.from({ length: ROWS }, (_, index) => (
+            <div
+              key={index}
+              className="flex h-20 flex-col justify-center gap-1.5 border-b border-border lg:h-(--row-height-comfortable)"
+            >
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-4 w-20 rounded-4xl lg:hidden" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

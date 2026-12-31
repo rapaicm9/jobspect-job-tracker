@@ -1,13 +1,13 @@
 import { isTerminalStage, type Stage } from "@/lib/enums";
 
 /**
- * What a drag can answer.
+ * What moving an application can answer, on the board and in the list.
  *
- * The board's own union rather than the pipeline's `TransitionResult`, and the
+ * A union of its own rather than the pipeline's `TransitionResult`, and the
  * difference is one member's payload: that one carries the fresh activity
- * timeline, because the screen that raised it has a timeline to correct. This one
- * does not, and shipping a page of history to a board that renders none would be
- * a payload crossing the wire for nothing.
+ * timeline, because the screen that raised it has a timeline to correct. These two
+ * do not, and shipping a page of history to a screen that renders none would be a
+ * payload crossing the wire for nothing.
  *
  * Returned rather than thrown, for the reason every action here records: Next
  * replaces a thrown server error with a generic message and a digest, so anything
@@ -30,12 +30,12 @@ export type MoveOutcome =
 /**
  * What a move that worked is announced as.
  *
- * Said on screen as well as to a screen reader. The card is in another column by
- * now, and in a long one that is often somewhere nobody is looking.
+ * Said on screen as well as to a screen reader. On the board the card is in another
+ * column by now, and in a long one that is often somewhere nobody is looking.
  *
- * Closing out is worded differently on purpose: the card has left the board
- * rather than moved along it, and "moved to Rejected" would send someone looking
- * for a column that is not there. Accepting is worded differently again, because
+ * Closing out is worded differently on purpose: the application has left the
+ * pipeline rather than moved along it, and "moved to Rejected" would send someone
+ * looking for a column that is not there. Accepting is worded differently again, because
  * getting the job is not a thing being cleared away.
  */
 export function successFor(subject: string, to: Stage): string {
@@ -71,9 +71,9 @@ export function isWorthRetrying(result: MoveOutcome): boolean {
  * is read the card is back where it was, which may be off the screen, so "that
  * move" would be asking somebody to remember which.
  *
- * A function rather than a switch inside the component because two gestures
- * answer with this union - dragging a card to a column and closing one out - and
- * the same five sentences written twice is the copy that drifts.
+ * A function rather than a switch inside a component because every gesture on two
+ * screens answers with this union, and the same five sentences written twice is the
+ * copy that drifts.
  */
 export function problemFor(result: MoveOutcome, subject: string, to: Stage): string | null {
   const stayed = `${subject} was not ${isTerminalStage(to) ? "closed out" : "moved"}.`;

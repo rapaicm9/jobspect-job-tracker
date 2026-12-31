@@ -58,10 +58,84 @@ test.describe("filtering and sorting", () => {
 
     await page.getByRole("button", { name: "Offer", exact: true }).click();
 
-    await expect(page).toHaveURL(/stage=Offer/);
+    await expect(page).toHaveURL(/lane=Offer/);
     // Three of the six were seeded into Offer. The server re-rendered: this is
     // what `shallow: false` buys, and without it the URL would change alone.
     await expect(table(page).getByRole("row")).toHaveCount(4);
+  });
+
+  test("a lane is what ends in it, open or closed, and the rest narrows that", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedApplications(email, [
+      { role: "At interview", stage: "Interview", appliedDate: "2026-08-04" },
+      {
+        role: "Rejected there",
+        stage: "Rejected",
+        closedFrom: "Interview",
+        appliedDate: "2026-08-03",
+      },
+      {
+        role: "Ghosted there",
+        stage: "Ghosted",
+        closedFrom: "Interview",
+        appliedDate: "2026-08-02",
+      },
+      {
+        role: "Rejected before",
+        stage: "Rejected",
+        closedFrom: "Applied",
+        appliedDate: "2026-08-01",
+      },
+    ]);
+    await page.goto("/applications");
+    const roles = table(page).getByRole("rowheader").getByRole("link");
+
+    await page.getByRole("button", { name: "Interview", exact: true }).click();
+    await expect(roles).toHaveText(["At interview", "Rejected there", "Ghosted there"]);
+
+    await page.getByRole("button", { name: "Closed", exact: true }).click();
+    await expect(roles).toHaveText(["Rejected there", "Ghosted there"]);
+
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Filter" });
+    await panel.getByRole("button", { name: "Rejected" }).click();
+    await expect(roles).toHaveText(["Rejected there"]);
+
+    // Taking the last outcome out leaves the closed ones they were picked from.
+    await panel.getByRole("button", { name: "Rejected" }).click();
+    await expect(roles).toHaveText(["Rejected there", "Ghosted there"]);
+
+    await panel.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page).toHaveURL(/\/applications$/);
+    await expect(roles).toHaveCount(4);
+  });
+
+  test("searches by role and company as somebody types, and says when nothing matches", async ({
+    page,
+  }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedApplications(email, [
+      { role: "Product Designer", companyName: "Figma" },
+      { role: "Data Analyst", companyName: "Acme" },
+    ]);
+    await page.goto("/applications");
+    const roles = table(page).getByRole("rowheader").getByRole("link");
+    const search = page.getByRole("searchbox", { name: "Search by role or company" });
+
+    await search.pressSequentially("figma prod");
+    await expect(page).toHaveURL(/query=figma/);
+    await expect(roles).toHaveText(["Product Designer"]);
+
+    await search.fill("nobody");
+    await expect(page.getByText("No applications match these filters.")).toBeVisible();
+    // The headings stay, being filters themselves.
+    await expect(page.getByRole("button", { name: "Interview", exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(roles).toHaveCount(2);
+    await expect(search).toHaveValue("");
   });
 
   test("renders the same list when the URL is opened directly", async ({ page }) => {
@@ -69,22 +143,37 @@ test.describe("filtering and sorting", () => {
 
     // What a shared link has to do. The first page comes from the server, so
     // this is the server reading the filter rather than the client re-applying
-    // it after a render.
+    // it after a render. It is also how every link to this list used to be written,
+    // and the controls still have to say what it asked for.
     await page.goto("/applications?stage=Offer");
 
     await expect(table(page).getByRole("row")).toHaveCount(4);
+    for (const name of ["Active", "Offer"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
     expect(email).toBeTruthy();
   });
 
   test("puts the sort in the URL and changes the order", async ({ page }) => {
     await signInWith(page, 4);
 
-    const firstBefore = await table(page).getByRole("row").nth(1).textContent();
+    const first = table(page).getByRole("rowheader").first();
+    const heading = table(page).getByRole("columnheader", { name: "Applied", exact: true });
+    // Nothing is due, so what is left is the newest.
+    await expect(first).toHaveText("Engineer 003");
+    await expect(heading).not.toHaveAttribute("aria-sort");
 
-    await page.getByRole("button", { name: "Oldest first" }).click();
-    await expect(page).toHaveURL(/sortDirection=asc/);
+    // Newest first, which is the way round it is wanted, and then the other.
+    await heading.getByRole("button").click();
+    await expect(page).toHaveURL(/sortBy=appliedDate&sortDirection=desc/);
+    await expect(heading).toHaveAttribute("aria-sort", "descending");
+    await heading.getByRole("button").click();
 
-    await expect(table(page).getByRole("row").nth(1)).not.toHaveText(firstBefore ?? "");
+    await expect(heading).toHaveAttribute("aria-sort", "ascending");
+    await expect(first).toHaveText("Engineer 000");
   });
 
   test("ignores a stage nobody offers rather than failing", async ({ page }) => {
@@ -144,11 +233,11 @@ test.describe("the walk", () => {
     await page.goto("/applications");
     await expect(table(page).getByRole("row")).toHaveCount(11);
 
-    // Two server renders and no client fetch: registration redirected to this
-    // screen once and the navigation above rendered it again. A third request
-    // would mean initialData was keyed wrongly and the client went and fetched
-    // what the server had just handed it.
-    expect(await applicationRequestCount(email)).toBe(2);
+    // Two server renders of two reads each, the list and what is next, and no client
+    // fetch: registration redirected to this screen once and the navigation above
+    // rendered it again. A fifth request would mean initialData was keyed wrongly and
+    // the client went and fetched what the server had just handed it.
+    expect(await applicationRequestCount(email)).toBe(4);
   });
 
   test("resets the walk silently when the cursor goes stale", async ({ page }) => {

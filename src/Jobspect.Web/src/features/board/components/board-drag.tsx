@@ -25,7 +25,15 @@ import {
   type TerminalStage,
 } from "@/lib/enums";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
+import {
+  isWorthRetrying,
+  problemFor,
+  successFor,
+  undoneFor,
+  type MoveOutcome,
+} from "@/lib/move-outcome";
 import { createDropdownMenuHandle } from "@/ui/dropdown-menu";
+import { MoveMessage, type Message } from "@/ui/move-message";
 
 import { closeCard } from "../actions/close-card";
 import { moveCard } from "../actions/move-card";
@@ -37,12 +45,9 @@ import {
   neighbourOf,
   type OptimisticMove,
 } from "../drag";
-import { isWorthRetrying, problemFor, successFor, undoneFor, type MoveOutcome } from "../move";
-
 import { cardPointerSensor } from "../pointer-sensor";
 
 import { BoardColumns } from "./board-columns";
-import { BoardMessage, type Message } from "./board-message";
 import { CardMenu, type CardMenuSubject } from "./card-menu";
 import { CloseOutDialog, type ClosingCard } from "./close-out-dialog";
 
@@ -338,7 +343,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
         returnFocus={returnFocus}
       />
 
-      <BoardMessage message={message} onDismiss={dismiss} />
+      <MoveMessage message={message} onDismiss={dismiss} />
 
       <CloseOutDialog
         closing={closing}

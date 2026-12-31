@@ -1,4 +1,5 @@
-import { daysUntil, formatDaysAgo, formatShortDate } from "@/lib/dates";
+import { toClosingNote, toDecisionNote, type DateNote } from "@/lib/date-notes";
+import { formatDaysAgo, formatShortDate } from "@/lib/dates";
 import type { ActiveStage, Stage } from "@/lib/enums";
 import { formatMoney, type Money } from "@/lib/money";
 
@@ -37,14 +38,6 @@ export interface BoardCard {
   campaignName: string | null;
 }
 
-export interface DateNote {
-  /** The date itself, for `<time dateTime>`. */
-  date: string;
-  label: string;
-  /** Close enough to act on, and not gone yet. */
-  pressing: boolean;
-}
-
 export type BoardColumn =
   | { kind: "loaded"; stage: ActiveStage; cards: BoardCard[]; truncated: boolean }
   /**
@@ -77,56 +70,6 @@ export interface BoardCardSource {
   applicationDeadline: string | null;
   offerDecisionDeadline: string | null;
   compensation: Money | null;
-}
-
-/**
- * How close a date has to be before the card presses it.
- *
- * Three days because that is when the account's own reminders start - the API
- * schedules `ApplicationDeadlineThreeDaysBefore` and `OfferDecisionThreeDaysBefore`
- * - so the chip appears exactly over the window the user is already being told
- * about, rather than on a threshold this client invented.
- */
-const NEAR_DAYS = 3;
-
-/**
- * Worded as the posting's date and not as something owed. Everything on this board
- * has been applied to already, so nothing about it can be overdue.
- */
-export function toClosingNote(deadline: string | null, today: string): DateNote | null {
-  const days = daysUntil(deadline, today);
-  if (deadline === null || days === null) return null;
-
-  if (days < 0) {
-    return {
-      date: deadline,
-      label: `Closed ${formatShortDate(deadline, today) ?? deadline}`,
-      pressing: false,
-    };
-  }
-  if (days > NEAR_DAYS) return null;
-
-  const label =
-    days === 0 ? "Closes today" : days === 1 ? "Closes tomorrow" : `Closes in ${String(days)} days`;
-
-  return { date: deadline, label, pressing: true };
-}
-
-/**
- * Said however far off it is, unlike the closing date: it is the one date on this
- * board that is the user's own to meet.
- */
-export function toDecisionNote(deadline: string | null, today: string): DateNote | null {
-  const days = daysUntil(deadline, today);
-  if (deadline === null || days === null) return null;
-
-  const date = formatShortDate(deadline, today) ?? deadline;
-  if (days < 0) return { date: deadline, label: `Decision was due ${date}`, pressing: false };
-
-  const label =
-    days === 0 ? "Decide today" : days === 1 ? "Decide by tomorrow" : `Decide by ${date}`;
-
-  return { date: deadline, label, pressing: days <= NEAR_DAYS };
 }
 
 /**
@@ -171,25 +114,6 @@ export function factsFor(
     default:
       return { note: null, compensation: null };
   }
-}
-
-/**
- * The names to put on the cards, by campaign, or none when they would all be the
- * same one.
- *
- * By what is on the board and not by what the account holds: a second campaign with
- * nothing active in it is not something to tell cards apart by.
- */
-export function campaignNamesInView(
-  campaignIds: string[],
-  campaigns: { id: string; name: string }[],
-): Map<string, string> {
-  const inView = new Set(campaignIds);
-  const names = new Map(
-    campaigns.filter(({ id }) => inView.has(id)).map(({ id, name }) => [id, name]),
-  );
-
-  return names.size > 1 ? names : new Map<string, string>();
 }
 
 /** "Frontend Engineer at Acme", or just the role when no company is recorded. */
