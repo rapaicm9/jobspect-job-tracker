@@ -229,7 +229,7 @@ test.describe("what a card says for its stage", () => {
       { stage: "Interview", role: "Interviewing", applicationDeadline: inDays(1) },
     ]);
 
-    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+ \w+/);
+    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+\s\w+/);
     await expect(boardCard(page, "Answered")).not.toContainText("Closed");
     await expect(boardCard(page, "Interviewing")).not.toContainText("Closes");
     await expect(page.getByRole("main")).not.toContainText("Overdue");

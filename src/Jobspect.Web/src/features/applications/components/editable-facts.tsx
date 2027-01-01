@@ -5,12 +5,14 @@
 // Server Component, and `router.refresh()` after a save brings back a fresh one
 // rather than one reconstructed from the values that were just submitted.
 
+import { useQueryState } from "nuqs";
 import { useState, useTransition } from "react";
 
 import type { PlanTier } from "@/lib/enums";
 import { Button } from "@/ui/button";
 
 import { fetchSourceSuggestions } from "../actions/fetch-source-suggestions";
+import { ADDING_PARAM, addingParser } from "../adding";
 import type { ApplicationDetail } from "../application-detail";
 import type { CustomFieldDefinition } from "../custom-field-answers";
 
@@ -35,7 +37,10 @@ export function EditableFacts({
   campaignId,
   children,
 }: EditableFactsProps) {
-  const [editing, setEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  // A link can ask for the form as well, and what it is for.
+  const [adding, setAdding] = useQueryState(ADDING_PARAM, addingParser);
+  const isDeciding = adding === "decision";
   const [suggestions, setSuggestions] = useState<readonly string[]>([]);
   const [isOpening, startOpening] = useTransition();
 
@@ -47,11 +52,11 @@ export function EditableFacts({
       // nothing. The form opens either way - an empty answer leaves an ordinary
       // text box, which is what it degrades to.
       setSuggestions(await fetchSourceSuggestions({ campaignId }));
-      setEditing(true);
+      setIsEditing(true);
     });
   };
 
-  if (editing) {
+  if (isEditing || isDeciding) {
     return (
       <Panel title="Edit details">
         <ApplicationForm
@@ -60,8 +65,10 @@ export function EditableFacts({
           tier={tier}
           workModes={workModes}
           sourceSuggestions={suggestions}
+          startAt={isDeciding ? "offerDecisionDeadline" : undefined}
           onDone={() => {
-            setEditing(false);
+            setIsEditing(false);
+            if (isDeciding) void setAdding(null);
           }}
         />
       </Panel>

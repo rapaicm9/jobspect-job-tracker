@@ -29,12 +29,23 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   `lane` is how far it got. A link naming some of the active stages, which is how every link to this
   list was written before, is read as the open applications in those lanes.
 - **It opens with what is due soonest.** The next date is an interview, the closing date of a posting
-  nobody has replied to, or an offer's decision date, in the board's own wording. Rows with nothing
-  ahead follow, newest applied first. What counts is the API's rule, repeated in the client because the
-  row carries the dates and not which of them won.
-- **A strip over the list holds the next three dates that are the user's own**: an interview or a
-  decision, and never a closing date, because the application is already in. It is a read of its own, so
-  that a filter or a search cannot hide what is due, and losing it costs the strip and not the list.
+  nobody has replied to, or an offer's decision date, in the board's own wording. Before those come the
+  dates that have gone and are still owed something: an offer nobody has answered, and for a week an
+  interview with no result. Rows with nothing ahead follow, newest applied first. What counts is the
+  API's rule, repeated in the client because the row carries the dates and not which of them won.
+- **Only a date that asks something of the user stands out in the list.** An interview or a decision
+  within three days is a chip, and an answer that is late is at full strength. A closing date is quiet
+  however near, because the application is already in.
+- **A strip over the list holds three dates that are the user's own**: late answers first, then
+  interviews with no result, then what is ahead. What has gone takes two of the three at most while
+  anything is ahead, so that it cannot hide the next interview. It is a read of its own, so that a
+  filter or a search cannot hide what is due, and losing it costs the strip and not the list.
+- **The strip is always there and always as tall.** The list is under it, and would otherwise jump once
+  the dates arrived or the last of them was dealt with. Empty, it says that nothing is due. A phone
+  shows the first date and keeps the other two behind a button.
+- **A move that makes a date worth having offers to add it**, in the message that confirms the move.
+  Nothing reminds anybody of a date that was never written down. The link opens the application with the
+  form for it already open, and the address drops that once it is closed.
 - **One table at every width.** Below 1024px the lanes go under the role, across the whole row, with
   their headings still over them; from there up they are a column. The lanes have to line up with each
   other to mean anything, so there is no second layout to switch to. A row laid out as a grid is no
@@ -64,6 +75,7 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   drawn in the first lane without a line.
 - The list and the strip are two requests where there was one.
 - Text in a row cannot be selected, as on the board.
+- An account with nothing due gives the strip's height to saying so.
 
 ## Alternatives considered
 
@@ -80,3 +92,7 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 - **2027-01-01 — a failed read, and what is announced.** The original left a first page that could not be
   read to the route's error boundary, which took away the filters that would have undone it. It also said
   nothing to a screen reader about a list that had changed.
+- **2027-01-01 — dates that have gone.** An offer whose decision date had passed left the strip, and with
+  no other date the strip left the page, so the most urgent thing in the account was among the quietest
+  text on it. An interview left both at the moment there was a result to record. The strip also stopped
+  disappearing, and closing dates stopped competing with the user's own.

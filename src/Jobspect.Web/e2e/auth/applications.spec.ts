@@ -182,12 +182,145 @@ test.describe("next for you", () => {
     await expect(page.getByRole("heading", { name: "Backend Engineer" })).toBeVisible();
   });
 
-  test("is not there when nothing is due", async ({ page }) => {
+  test("says so when nothing is due", async ({ page }) => {
     await signInWith(page, [{ ...ROW, applicationDeadline: inDays(1) }]);
 
     await expect(rowOf(page, "Frontend Engineer")).toBeVisible();
-    await expect(comingUp(page)).toHaveCount(0);
+    await expect(comingUp(page)).toContainText("Nothing due.");
+    await expect(comingUp(page).getByRole("listitem")).toHaveCount(0);
   });
+
+  test("leads with a late answer, then an interview with no result, here and in the list", async ({
+    page,
+  }) => {
+    await signInWith(page, [
+      { ...ROW, role: "Undated" },
+      {
+        ...ROW,
+        role: "Tomorrow",
+        stage: "Interview",
+        rounds: [{ scheduledAt: `${inDays(1)}T10:30:00Z`, type: "Technical" }],
+      },
+      {
+        ...ROW,
+        role: "Interviewed",
+        stage: "Interview",
+        rounds: [{ scheduledAt: `${inDays(-3)}T10:30:00Z` }],
+      },
+      {
+        ...ROW,
+        role: "Long silent",
+        stage: "Interview",
+        appliedDate: inDays(-40),
+        rounds: [{ scheduledAt: `${inDays(-20)}T10:30:00Z` }],
+      },
+      { ...ROW, role: "Late", stage: "Offer", offerDecisionDeadline: inDays(-1) },
+    ]);
+
+    const dates = comingUp(page).getByRole("listitem");
+    await expect(dates).toHaveCount(3);
+    await expect(dates.nth(0)).toContainText(/Was due \d+\s\w+.*Answer the offer: Late at Acme/);
+    await expect(dates.nth(1)).toContainText(
+      /Interviewed \d+\s\w+.*Record how it went: Interviewed/,
+    );
+    await expect(dates.nth(2)).toContainText("Tomorrow, 10:30");
+
+    // The list goes by the dates themselves, and lets a long silence drop.
+    await expect(roles(page)).toHaveText([
+      "Interviewed",
+      "Late",
+      "Tomorrow",
+      "Undated",
+      "Long silent",
+    ]);
+    await expect(rowOf(page, "Long silent").getByRole("cell").nth(1)).toHaveText(
+      /^Interviewed \d+\s\w+$/,
+    );
+    await expect(rowOf(page, "Late").getByRole("cell").nth(1)).toHaveText(/^Was due \d+\s\w+$/);
+  });
+
+  test("stops asking once the result is recorded", async ({ page }) => {
+    const id = "44444444-4444-4444-8444-444444444444";
+    await signInWith(page, [
+      { ...ROW, id, stage: "Interview", rounds: [{ scheduledAt: `${inDays(-1)}T10:30:00Z` }] },
+    ]);
+    await expect(comingUp(page)).toContainText("Interviewed yesterday");
+
+    await comingUp(page).getByRole("link").click();
+    await page.getByRole("button", { name: /^Edit interview on/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Outcome").click();
+    await page.getByRole("option", { name: "Passed" }).click();
+    await dialog.getByRole("button", { name: /^Save/ }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto("/applications");
+
+    await expect(comingUp(page)).toContainText("Nothing due.");
+    await expect(rowOf(page, "Frontend Engineer").getByRole("cell").nth(1)).toHaveText("—", {
+      useInnerText: true,
+    });
+  });
+
+  test("on a phone, keeps the others behind a button", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWith(
+      page,
+      [1, 2, 3].map((days) => ({
+        ...ROW,
+        role: `Engineer ${String(days)}`,
+        stage: "Interview",
+        rounds: [{ scheduledAt: `${inDays(days)}T09:00:00Z`, type: "Technical" }],
+      })),
+    );
+    const dates = comingUp(page).getByRole("listitem");
+    const more = comingUp(page).getByRole("button", { name: "2 more" });
+    await expect(dates).toHaveCount(1);
+
+    await more.click();
+    await expect(dates).toHaveCount(3);
+    const less = comingUp(page).getByRole("button", { name: "Show less" });
+    await expect(less).toHaveAttribute("aria-expanded", "true");
+    await less.click();
+    await expect(dates).toHaveCount(1);
+  });
+
+  for (const width of [1440, 1100, 768, 390, 320]) {
+    test(`leaves the list where it is at ${String(width)}px, whatever it holds`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const email = await signInWith(page, [ROW]);
+      const top = async () => (await page.getByRole("searchbox").boundingBox())!.y;
+      const nothing = await top();
+
+      const long = {
+        ...ROW,
+        role: "Senior Policy and Regulatory Affairs Adviser (Fixed Term, 18 months)",
+        companyName: "Department for Energy Security and Net Zero",
+      };
+      const round = (days: number) => [{ scheduledAt: `${inDays(days)}T10:30:00Z` }];
+      const states = {
+        "one short date": [{ ...ROW, stage: "Interview", rounds: round(1) }],
+        "one long one": [{ ...long, stage: "Offer", offerDecisionDeadline: inDays(-2) }],
+        "three of them": [-2, 1, 3].map((days) => ({
+          ...long,
+          stage: "Interview",
+          rounds: round(days),
+        })),
+      };
+      for (const [name, rows] of Object.entries(states)) {
+        await seedApplications(email, rows);
+        await page.reload();
+        await expect(comingUp(page).getByRole("link").first()).toBeVisible();
+        expect(await top(), name).toBe(nothing);
+      }
+
+      await failStageReads(email, ["Applied", "Screening", "Interview", "Offer"]);
+      await page.reload();
+      await expect(comingUp(page)).toContainText("could not be loaded");
+      expect(await top(), "one that failed").toBe(nothing);
+    });
+  }
 
   test("says when it could not be read, and leaves the list alone", async ({ page }) => {
     const email = await signInWith(page, [ROW]);
@@ -245,7 +378,7 @@ test.describe("the menu on a row", () => {
     await expect(row.getByRole("cell").first()).toHaveText("Rejected at Interview");
     await expect(row.getByRole("cell").nth(1)).toHaveText("—", { useInnerText: true });
     // The strip is the page's, and the write brought it back up to date.
-    await expect(comingUp(page)).toHaveCount(0);
+    await expect(comingUp(page)).toContainText("Nothing due.");
   });
 
   test("brings back an interview along with the application it was on", async ({ page }) => {
@@ -281,6 +414,51 @@ test.describe("the menu on a row", () => {
     await failCalls(email, []);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(moveAnnouncement(page)).toContainText("moved to Screening");
+  });
+
+  test("offers the date a move has made necessary, and opens where it is entered", async ({
+    page,
+  }) => {
+    await signInWith(page, [{ ...ROW, companyId: "77777777-7777-4777-8777-777777777777" }]);
+
+    await openRowMenu(page, "Frontend Engineer at Acme");
+    await page.getByRole("menuitem", { name: "Interview" }).click();
+    await page.getByRole("link", { name: "Add interview date" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Add interview" });
+    await expect(dialog).toBeVisible();
+    // The question leaves the address once it has been answered, so that coming back
+    // does not ask it again.
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/applications\/[0-9a-f-]+$/);
+
+    await page.goto("/applications");
+    await openRowMenu(page, "Frontend Engineer at Acme");
+    await page.getByRole("menuitem", { name: "Offer" }).click();
+    await page.getByRole("link", { name: "Add decision date" }).click();
+
+    const decision = page.getByLabel("Offer decision by");
+    await expect(decision).toBeFocused();
+    await decision.fill(inDays(5));
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(decision).toBeHidden();
+    await expect(page).toHaveURL(/\/applications\/[0-9a-f-]+$/);
+
+    await page.goto("/applications");
+    await expect(comingUp(page)).toContainText("Decide on the offer: Frontend Engineer at Acme");
+  });
+
+  test("offers no date for one that has it", async ({ page }) => {
+    await signInWith(page, [
+      { ...ROW, stage: "Screening", rounds: [{ scheduledAt: `${inDays(4)}T10:30:00Z` }] },
+    ]);
+
+    await openRowMenu(page, "Frontend Engineer at Acme");
+    await page.getByRole("menuitem", { name: "Interview" }).click();
+
+    await expect(moveAnnouncement(page)).toContainText("moved to Interview");
+    await expect(page.getByRole("link", { name: "Add interview date" })).toHaveCount(0);
   });
 
   test("offers no undo for reopening an accepted offer, which cannot be put back", async ({
@@ -364,6 +542,7 @@ test.describe("while it loads", () => {
         page,
         [1, 2, 3].map((days) => ({
           role: `Engineer ${String(days)}`,
+          companyName: "Acme",
           stage: "Interview",
           rounds: [{ scheduledAt: `${inDays(days)}T09:00:00Z`, type: "Technical" }],
         })),
@@ -376,10 +555,11 @@ test.describe("while it loads", () => {
       await setOutage(email, { mode: "slow" });
       await page.getByRole("navigation", { name: "Primary" }).getByText("Applications").click();
 
-      // After the title, the button and the three dates.
-      const search = page.locator('main [data-slot="skeleton"]').nth(5);
+      // After the title, the button, and the heading and the dates of what is next.
+      const search = page.locator('main [data-slot="skeleton"]').nth(4);
       await expect(search).toBeVisible();
       const stood = (await search.boundingBox())!;
+      const second = (await page.locator("main [data-skeleton-row]").nth(1).boundingBox())!;
 
       const stands = page.getByRole("searchbox");
       await expect(stands).toBeVisible({ timeout: 20_000 });
@@ -387,6 +567,10 @@ test.describe("while it loads", () => {
       expect(Math.abs(y - stood.y), "down").toBeLessThanOrEqual(1);
       expect(Math.abs(wide - stood.width), "wider").toBeLessThanOrEqual(1);
       expect(Math.abs(height - stood.height), "taller").toBeLessThanOrEqual(1);
+
+      const row = (await rowOf(page, "Engineer 2").boundingBox())!;
+      expect(Math.abs(row.y - second.y), "the second row, down").toBeLessThanOrEqual(1);
+      expect(Math.abs(row.height - second.height), "a row, taller").toBeLessThanOrEqual(1);
     });
   }
 });

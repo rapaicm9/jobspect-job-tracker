@@ -724,6 +724,7 @@ function applyUpdate(
  */
 function toSummary(userId: string, application: ApplicationResponse): ApplicationSummaryResponse {
   const next = nextInterviewOf(userId, application);
+  const last = lastInterviewOf(userId, application);
 
   return {
     id: application.id,
@@ -741,6 +742,7 @@ function toSummary(userId: string, application: ApplicationResponse): Applicatio
     applicationDeadline: application.applicationDeadline,
     offerDecisionDeadline: application.offerDecisionDeadline,
     nextInterview: next === null ? null : { scheduledAt: next.scheduledAt, type: next.type },
+    lastInterview: last === null ? null : { scheduledAt: last.scheduledAt, type: last.type },
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
   };
@@ -778,6 +780,33 @@ function nextInterviewOf(
   return ahead[0] ?? null;
 }
 
+/**
+ * The last round that was not cancelled, while it has been, has no result, and the
+ * application is where it was at the time.
+ */
+function lastInterviewOf(
+  userId: string,
+  { id, stage }: ApplicationResponse,
+): InterviewResponse | null {
+  if (!PIPELINE.includes(stage)) return null;
+
+  const latest = (interviews.get(userId) ?? [])
+    .filter(({ applicationId, outcome }) => applicationId === id && outcome !== "Cancelled")
+    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+    .at(-1);
+  if (latest === undefined || latest.outcome !== "Pending") return null;
+
+  const at = Date.parse(latest.scheduledAt);
+  if (at >= Date.now()) return null;
+
+  const moved = (activity.get(userId) ?? []).find(
+    ({ applicationId, entry }) =>
+      applicationId === id && entry.kind === "StageChanged" && Date.parse(entry.occurredAt) > at,
+  );
+
+  return (moved?.entry.fromStage ?? stage) === stage ? latest : null;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -804,7 +833,15 @@ function nextAtOf(userId: string, application: ApplicationResponse): number | nu
   if (ahead.length > 0) return Math.min(...ahead);
 
   // Gone, and an offer still owes an answer.
-  return application.stage === "Offer" ? endsAt : null;
+  if (application.stage === "Offer" && endsAt !== null) return endsAt;
+
+  // Gone as well, and for a week there is a result to write down.
+  const last = lastInterviewOf(userId, application);
+  const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+
+  return last !== null && Date.parse(last.scheduledAt) >= today - 7 * DAY_MS
+    ? Date.parse(last.scheduledAt)
+    : null;
 }
 
 function aCustomField(seed: Partial<CustomFieldResponse>): CustomFieldResponse {

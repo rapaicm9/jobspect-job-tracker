@@ -30,10 +30,10 @@ describe("toClosingNote", () => {
     // The application was sent before it closed, so nothing here is late.
     expect(toClosingNote("2026-08-18", TODAY)).toEqual({
       date: "2026-08-18",
-      label: "Closed 18 Aug",
+      label: "Closed 18\u00a0Aug",
       pressing: false,
     });
-    expect(toClosingNote("2025-08-30", TODAY)?.label).toBe("Closed 30 Aug 2025");
+    expect(toClosingNote("2025-08-30", TODAY)?.label).toBe("Closed 30\u00a0Aug\u00a02025");
   });
 
   it("answers null when there is no date or it cannot be read", () => {
@@ -53,19 +53,19 @@ describe("toDecisionNote", () => {
       pressing: true,
     });
     expect(toDecisionNote("2026-08-22", TODAY)).toMatchObject({
-      label: "Decide by 22 Aug",
+      label: "Decide by 22\u00a0Aug",
       pressing: true,
     });
     expect(toDecisionNote("2026-08-23", TODAY)).toMatchObject({
-      label: "Decide by 23 Aug",
+      label: "Decide by 23\u00a0Aug",
       pressing: false,
     });
-    expect(toDecisionNote("2027-01-04", TODAY)?.label).toBe("Decide by 4 Jan");
+    expect(toDecisionNote("2027-01-04", TODAY)?.label).toBe("Decide by 4\u00a0Jan");
   });
 
   it("says when it was once it has gone", () => {
     expect(toDecisionNote("2026-08-18", TODAY)).toMatchObject({
-      label: "Decision was due 18 Aug",
+      label: "Was due 18\u00a0Aug",
       pressing: false,
     });
   });

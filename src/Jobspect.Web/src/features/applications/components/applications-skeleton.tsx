@@ -2,7 +2,13 @@ import { ACTIVE_STAGES } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 
-import { COMING_UP, HEADING_ROW, LANE_INSET, LIST_ROW } from "./list-layout";
+import {
+  COMING_UP_HEADING,
+  COMING_UP_HEIGHT,
+  HEADING_ROW,
+  LANE_INSET,
+  LIST_ROW,
+} from "./list-layout";
 
 /** Enough to fill the screen, so that nothing under them moves up. */
 const ROWS = 12;
@@ -25,10 +31,11 @@ export function ApplicationsSkeleton() {
         <Skeleton className="h-7 min-h-(--target-min) w-32 max-[23.25rem]:w-16" />
       </div>
 
-      <div className={COMING_UP}>
-        <Skeleton className="h-19 md:h-20" />
-        <Skeleton className="h-15 max-md:mt-2 md:h-20" />
-        <Skeleton className="h-20 max-md:hidden" />
+      <div>
+        <div className={COMING_UP_HEADING}>
+          <Skeleton className="h-4 w-22" />
+        </div>
+        <Skeleton className={COMING_UP_HEIGHT} />
       </div>
 
       <div>
@@ -52,7 +59,8 @@ export function ApplicationsSkeleton() {
           {Array.from({ length: ROWS }, (_, index) => (
             <div
               key={index}
-              className="flex h-20 flex-col justify-center gap-1.5 border-b border-border lg:h-(--row-height-comfortable)"
+              data-skeleton-row
+              className="flex h-21.75 flex-col justify-center gap-1.5 border-b border-border lg:h-11.25"
             >
               <Skeleton className="h-4 w-48" />
               <Skeleton className="h-3 w-28" />

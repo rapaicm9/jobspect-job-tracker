@@ -10,6 +10,8 @@ export interface DateNote {
   label: string;
   /** Close enough to act on, and not gone yet. */
   pressing: boolean;
+  /** Gone, and still waiting for an answer. */
+  owed?: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ export function toDecisionNote(deadline: string | null, today: string): DateNote
   if (deadline === null || days === null) return null;
 
   const date = formatShortDate(deadline, today) ?? deadline;
-  if (days < 0) return { date: deadline, label: `Decision was due ${date}`, pressing: false };
+  if (days < 0) return { date: deadline, label: `Was due ${date}`, pressing: false, owed: true };
 
   const label =
     days === 0 ? "Decide today" : days === 1 ? "Decide by tomorrow" : `Decide by ${date}`;

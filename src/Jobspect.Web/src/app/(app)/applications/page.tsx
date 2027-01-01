@@ -55,7 +55,6 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
     listCustomFieldDefinitions(),
   ]);
 
-  const unread = initialPage.problem?.kind === "unread";
   const empty =
     initialPage.rows.length === 0 && initialPage.problem === null && !isNarrowed(filters);
 
@@ -83,8 +82,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         </div>
       ) : (
         <>
-          {/* One notice when both are down, and it is the list's. */}
-          {!(unread && comingUp.kind === "failed") && <NextForYou comingUp={comingUp} />}
+          <NextForYou comingUp={comingUp} isListUnread={initialPage.problem?.kind === "unread"} />
           <ApplicationsBrowser
             filters={filters}
             preferences={preferences}

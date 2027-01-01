@@ -79,16 +79,16 @@ describe("daysUntil", () => {
 
 describe("formatShortDate", () => {
   it("leaves out the year while it is this one, or could not be another", () => {
-    expect(formatShortDate("2026-08-11", "2026-08-19")).toBe("11 Aug");
-    expect(formatShortDate("2026-01-05", "2026-12-29")).toBe("5 Jan");
+    expect(formatShortDate("2026-08-11", "2026-08-19")).toBe("11\u00a0Aug");
+    expect(formatShortDate("2026-01-05", "2026-12-29")).toBe("5\u00a0Jan");
     // Either side of New Year.
-    expect(formatShortDate("2025-12-30", "2026-01-02")).toBe("30 Dec");
-    expect(formatShortDate("2027-01-10", "2026-12-29")).toBe("10 Jan");
+    expect(formatShortDate("2025-12-30", "2026-01-02")).toBe("30\u00a0Dec");
+    expect(formatShortDate("2027-01-10", "2026-12-29")).toBe("10\u00a0Jan");
   });
 
   it("gives it for one a long way off in another year", () => {
-    expect(formatShortDate("2025-08-11", "2026-08-19")).toBe("11 Aug 2025");
-    expect(formatShortDate("2027-07-30", "2026-12-29")).toBe("30 Jul 2027");
+    expect(formatShortDate("2025-08-11", "2026-08-19")).toBe("11\u00a0Aug\u00a02025");
+    expect(formatShortDate("2027-07-30", "2026-12-29")).toBe("30\u00a0Jul\u00a02027");
   });
 
   it("answers null for something that is not a plain date", () => {

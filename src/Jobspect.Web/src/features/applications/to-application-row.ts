@@ -38,11 +38,18 @@ export interface ApplicationRow {
   /** Kept by an application that has left Offer, so it means nothing without the stage. */
   offerDecisionDeadline: string | null;
   /** The soonest still to come. Null on a closed application. */
-  nextInterview: { scheduledAt: string; type: InterviewType | null } | null;
+  nextInterview: InterviewDate | null;
+  /** One that has been and has no result on record, until something settles it. */
+  lastInterview: InterviewDate | null;
   source: string | null;
   compensation: Money | null;
   location: string | null;
   workMode: WorkMode | null;
+}
+
+export interface InterviewDate {
+  scheduledAt: string;
+  type: InterviewType | null;
 }
 
 /** The response fields this reads. Structural, so the DTO satisfies it. */
@@ -57,10 +64,15 @@ export interface ApplicationSummary {
   applicationDeadline: null | string;
   offerDecisionDeadline: null | string;
   nextInterview: null | { scheduledAt: string; type: string };
+  lastInterview: null | { scheduledAt: string; type: string };
   source: null | string;
   compensation: null | { amount: number; currency: string };
   location: null | string;
   workMode: null | string;
+}
+
+function toInterviewDate(interview: ApplicationSummary["nextInterview"]): InterviewDate | null {
+  return interview && { scheduledAt: interview.scheduledAt, type: toInterviewType(interview.type) };
 }
 
 export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
@@ -79,10 +91,8 @@ export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
     appliedDate: summary.appliedDate,
     applicationDeadline: summary.applicationDeadline,
     offerDecisionDeadline: summary.offerDecisionDeadline,
-    nextInterview: summary.nextInterview && {
-      scheduledAt: summary.nextInterview.scheduledAt,
-      type: toInterviewType(summary.nextInterview.type),
-    },
+    nextInterview: toInterviewDate(summary.nextInterview),
+    lastInterview: toInterviewDate(summary.lastInterview),
     source: summary.source,
     compensation: summary.compensation,
     location: summary.location,

@@ -76,6 +76,7 @@ export function ApplicationsBrowser({
   return (
     <QueryClientProvider client={queryClient}>
       <div className="flex flex-col gap-2">
+        <h2 className="sr-only">Your applications</h2>
         <ListTools
           filters={controls.filters}
           setFilters={controls.setFilters}

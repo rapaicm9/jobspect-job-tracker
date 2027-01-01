@@ -4,6 +4,9 @@
 // prop a Server Component can pass across the boundary. The panel that renders
 // this stays a Server Component either way.
 
+import { useQueryState } from "nuqs";
+
+import { ADDING_PARAM, addingParser } from "../adding";
 import type { Interview } from "../interview";
 
 import { InterviewForm } from "./interview-form";
@@ -26,9 +29,19 @@ export function InterviewDialog({
   subject,
 }: InterviewDialogProps) {
   const scheduling = interview === null;
+  // A link can ask for the new one, so whether that is open is the URL's to say. Closing
+  // it takes the question out again, and coming back to this page does not reopen it.
+  const [adding, setAdding] = useQueryState(ADDING_PARAM, addingParser);
+  const linked = scheduling
+    ? {
+        open: adding === "interview",
+        onOpenChange: (open: boolean) => void setAdding(open ? "interview" : null),
+      }
+    : {};
 
   return (
     <PanelFormDialog
+      {...linked}
       triggerLabel={scheduling ? "Add interview" : "Edit"}
       subject={subject}
       title={scheduling ? "Add interview" : "Edit interview"}

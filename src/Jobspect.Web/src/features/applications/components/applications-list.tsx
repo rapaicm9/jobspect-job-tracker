@@ -7,7 +7,7 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/r
 import { unstable_rethrow } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
-import { campaignNamesInView } from "@/features/campaigns";
+import { campaignNamesInView, useScopedHref } from "@/features/campaigns";
 import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
 import { handFocusOn } from "@/lib/hand-focus-on";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
@@ -22,6 +22,7 @@ import { advanceRow } from "../actions/advance-row";
 import { closeRow } from "../actions/close-row";
 import { deleteApplication } from "../actions/delete-application";
 import { fetchApplicationsPage } from "../actions/fetch-applications-page";
+import { addingHref, type Adding } from "../adding";
 import { CursorResetError } from "../cursor-reset";
 import { applicationsQueryKey, NOT_NARROWED, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
@@ -108,11 +109,26 @@ function searchField(): HTMLElement | null {
   return document.querySelector("[data-list-search]");
 }
 
+/**
+ * The date a move has made worth having, when it is not there yet. Nothing reminds
+ * anybody of one that was never written down.
+ */
+function missingDate(moved: ApplicationRow, to: Stage): { label: string; adding: Adding } | null {
+  if (to === "Interview" && moved.nextInterview === null) {
+    return { label: "Add interview date", adding: "interview" };
+  }
+  if (to === "Offer" && moved.offerDecisionDeadline === null) {
+    return { label: "Add decision date", adding: "decision" };
+  }
+
+  return null;
+}
+
 /** The row as the move leaves it, for when it could not be read again. */
 function movedTo(row: ApplicationRow, to: Stage): ApplicationRow {
   return isTerminalStage(to)
-    ? { ...row, stage: to, nextInterview: null }
-    : { ...row, stage: to, pipelineStage: to };
+    ? { ...row, stage: to, nextInterview: null, lastInterview: null }
+    : { ...row, stage: to, pipelineStage: to, lastInterview: null };
 }
 
 export function ApplicationsList({
@@ -124,6 +140,7 @@ export function ApplicationsList({
   initialPage,
 }: ApplicationsListProps) {
   const queryClient = useQueryClient();
+  const scoped = useScopedHref();
   const { problem } = initialPage;
   const queryKey = keyFor(filters, problem);
   const walk = JSON.stringify(queryKey);
@@ -312,12 +329,17 @@ export function ApplicationsList({
       // be a button for changing one's mind for ever.
       const { advanceTo, closeAs } = legalMoves(to);
       const canUndo = !undoing && [...advanceTo, ...closeAs].includes(from);
+      const missing = undoing ? null : missingDate(moved, to);
 
       setMessage({
         kind: "done",
         answering: false,
         text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
         action: canUndo ? { kind: "undo", run: answer(moved, from, { undoing: true }) } : null,
+        next: missing && {
+          label: missing.label,
+          href: scoped(addingHref(row.id, missing.adding)),
+        },
       });
     });
   };

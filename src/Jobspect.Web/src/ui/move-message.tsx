@@ -4,12 +4,13 @@
 // for a key.
 
 import { CircleAlert, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { handFocusOn } from "@/lib/hand-focus-on";
 import { shortcutHint } from "@/lib/shortcut";
 import { cn } from "@/lib/utils";
-import { Button } from "@/ui/button";
+import { Button, buttonVariants } from "@/ui/button";
 
 /** Long enough to read a sentence and reach for the button in it. */
 const STAYS_FOR_MS = 10_000;
@@ -24,6 +25,8 @@ export interface Message {
   kind: "done" | "refused";
   text: string;
   action: MessageAction | null;
+  /** Somewhere to go to finish what was done. */
+  next?: { label: string; href: string } | null;
   /** While that action is being carried out. The message waits for the answer. */
   answering: boolean;
 }
@@ -56,6 +59,7 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
   const [isOver, setIsOver] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
   const action = message?.action ?? null;
+  const next = message?.next ?? null;
   const busy = message?.answering ?? false;
   const leaves = message?.kind === "done" && !isOver && !hasFocus && !busy;
 
@@ -103,6 +107,8 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
         className={cn(
           message !== null &&
             "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-border-strong bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg [view-transition-class:pinned] [view-transition-name:move-message] duration-(--duration-overlay) animate-in fade-in-0 slide-in-from-bottom-2",
+          // Two things to press leave a phone no room for the sentence beside them.
+          next !== null && "max-sm:flex-wrap max-sm:pl-2",
         )}
         onPointerEnter={() => {
           setIsOver(true);
@@ -122,7 +128,9 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
         )}
 
         {/* A role can be one long word, and the buttons have to stay on the screen. */}
-        <div className="min-w-0 wrap-anywhere">
+        <div
+          className={cn("min-w-0 wrap-anywhere", next !== null && "max-sm:basis-full max-sm:px-1")}
+        >
           <p id="move-outcome" role="status" aria-live="polite">
             {message?.kind === "done" && (
               <>
@@ -140,6 +148,11 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
 
         {message !== null && (
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {next !== null && !busy && (
+              <Link href={next.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {next.label}
+              </Link>
+            )}
             {action !== null && (
               <Button
                 key={action.kind}

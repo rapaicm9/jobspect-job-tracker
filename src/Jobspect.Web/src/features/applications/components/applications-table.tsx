@@ -262,10 +262,11 @@ function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }:
 
       <td
         role="cell"
-        className="text-muted-foreground max-lg:max-w-36 max-lg:self-start max-lg:text-right"
+        className="text-muted-foreground max-lg:max-w-40 max-lg:self-start max-lg:text-right"
       >
         {next !== null ? (
-          <DateNote note={next} />
+          // The size of the dates around it, or the nearest would be the smallest.
+          <DateNote note={next} chipClassName="h-6 text-sm" />
         ) : (
           <>
             <Absent className="max-lg:hidden" />

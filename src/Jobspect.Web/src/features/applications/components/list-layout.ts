@@ -20,5 +20,18 @@ export const LANE_INSET = "[--lane-inset:0.25rem] lg:[--lane-inset:0.625rem]";
 
 export const HEADING_ROW = "h-11 border-b border-border";
 
-/** The strip over the list: the first date gets the most of it. */
-export const COMING_UP = "grid gap-x-6 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]";
+/** The line that names the strip over the list. */
+export const COMING_UP_HEADING = "mb-2 flex h-5 items-center justify-between gap-4";
+
+/**
+ * How tall the strip is, whatever is in it: a date, and two lines of what it is for,
+ * or one where there is the width for it.
+ */
+export const COMING_UP_HEIGHT = "min-h-24 md:min-h-25 xl:min-h-20";
+
+/** By how many dates there are. The first gets the most of the row, or all of it. */
+export const COMING_UP_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]",
+  3: "md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]",
+};
