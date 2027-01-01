@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatMoneyInBrief } from "@/lib/money";
 
 describe("formatMoney", () => {
   it("renders a known currency in its own symbol", () => {
@@ -38,5 +38,27 @@ describe("formatMoney", () => {
   it("answers null for money the API did not send", () => {
     expect(formatMoney(null)).toBeNull();
     expect(formatMoney(undefined)).toBeNull();
+  });
+});
+
+describe("formatMoneyInBrief", () => {
+  it.each([
+    [65_000, "GBP", "£65,000"],
+    [999_999, "USD", "US$999,999"],
+    [1_000_000, "USD", "US$1M"],
+    [1_400_000, "USD", "US$1.4M"],
+    [12_345_678, "JPY", "JP¥12.3M"],
+    [250_000_000, "IDR", "IDR 250M"],
+    [1_250_000_000, "IDR", "IDR 1.25B"],
+  ])("says %i %s as %s", (amount, currency, said) => {
+    expect(formatMoneyInBrief({ amount, currency })?.replaceAll("\u00a0", " ")).toBe(said);
+  });
+
+  it("leaves the pence to the page of the application itself", () => {
+    expect(formatMoneyInBrief({ amount: 1234.5, currency: "EUR" })).toBe("€1,235");
+  });
+
+  it("says nothing where there is nothing", () => {
+    expect(formatMoneyInBrief(null)).toBeNull();
   });
 });

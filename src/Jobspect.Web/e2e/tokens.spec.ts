@@ -168,6 +168,19 @@ test("both chart slots are legible marks and tell each other apart", async ({ pa
   ).toBeGreaterThanOrEqual(1.4);
 });
 
+test("Withdrawn is not taken for a stage", async ({ page }) => {
+  await page.goto("/");
+  const t = await readTokens(page, NAMES);
+
+  // By how much of a colour it has, which is none to speak of. Its chip sits at the same
+  // lightness as Screening's in light, so that is all there is between them.
+  const colour = (name: string) =>
+    Math.max(...t[`--${name}-surface`]) - Math.min(...t[`--${name}-surface`]);
+  for (const stage of STAGES) {
+    expect(colour("outcome-withdrawn"), stage).toBeLessThanOrEqual(colour(`stage-${stage}`) / 2);
+  }
+});
+
 test("the stage ramp is ordered and the outcome scale is not", async ({ page }) => {
   await page.goto("/");
   const t = await readTokens(page, NAMES);

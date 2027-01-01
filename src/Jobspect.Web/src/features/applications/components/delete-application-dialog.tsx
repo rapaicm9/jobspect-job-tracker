@@ -112,7 +112,7 @@ export function DeleteApplicationDialog(props: DeleteApplicationDialogProps) {
       >
         <DialogHeader>
           <DialogTitle className="leading-snug wrap-anywhere">Delete {subject}?</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-balance">
             Its interviews, contacts and history go with it. This cannot be undone.
           </DialogDescription>
         </DialogHeader>

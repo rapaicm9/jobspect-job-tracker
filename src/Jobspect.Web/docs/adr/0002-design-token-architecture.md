@@ -56,7 +56,8 @@ Stage surfaces deepen along the ramp; outcome surfaces all sit at one lightness,
 lightness difference among unordered values implies a rank.
 
 **Withdrawn is deliberately near-neutral.** Withdrawing is the user's own decision, and colouring it
-like a failure editorialises.
+like a failure editorialises. Its chip is the more neutral the lighter it is: in light all outcome
+surfaces sit at the lightness of Screening's, so at the slate's own hue the two were one colour.
 
 **Colour never carries meaning alone.** Every chip shows its name; colour is redundant encoding.
 Luminance gaps inside the outcome set run as tight as 1.09:1, so hue is doing the work and

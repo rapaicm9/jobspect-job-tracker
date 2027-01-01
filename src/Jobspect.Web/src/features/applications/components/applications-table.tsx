@@ -5,9 +5,9 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { useId, useState } from "react";
 
-import { formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
+import { formatDaysAgo, formatShortDate } from "@/lib/dates";
 import { ACTIVE_STAGES, isActiveStage } from "@/lib/enums";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatMoneyInBrief } from "@/lib/money";
 import { handFocusOn } from "@/lib/hand-focus-on";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/ui/checkbox";
@@ -38,15 +38,8 @@ const SELECTING_KEYS = "Arrow keys go from row to row, and Space selects one.";
 /** Held to the word before it, so that no line of them starts with a dot. */
 const BETWEEN = "\u00a0· ";
 
-/** A cell the API had nothing for. The dash is for the eye; a blank cell already
- * reads as blank to a screen reader, and "em dash" read aloud is noise. */
-function Absent({ className }: { className?: string }) {
-  return (
-    <span aria-hidden="true" className={cn("text-muted-foreground", className)}>
-      —
-    </span>
-  );
-}
+/** All of the role for as long as there is room, and the caption in what is left. */
+const ONE_LINE_ROLE = "lg:max-w-full lg:shrink-0 lg:truncate";
 
 /** What picking rows needs of them, while that is going on. */
 export interface Selecting {
@@ -183,14 +176,9 @@ export function ApplicationsTable({
               aria-hidden="true"
               className="ml-3 hidden text-xs font-normal whitespace-nowrap [main:has([data-row-link]:focus-visible)_&]:inline"
             >
-              {selecting === null ? (
-                <>
-                  <span className="max-[90rem]:hidden">{KEYS}</span>
-                  <span className="min-[90rem]:hidden">Up, Down, or Right for its menu</span>
-                </>
-              ) : (
-                "Up, Down, or Space to select"
-              )}
+              {selecting === null
+                ? "Up, Down, or Right for its menu"
+                : "Up, Down, or Space to select"}
             </span>
           </th>
 
@@ -325,18 +313,17 @@ function Row({
 }: RowProps) {
   const isOpen = isActiveStage(row.stage) || row.stage === "Unknown";
   const next = nextDateOf(row, reading);
-  const pay = formatMoney(row.compensation);
-  const appliedOn = formatDate(row.appliedDate);
-  const applied =
-    formatDaysAgo(row.appliedDate, reading.today) ??
-    formatShortDate(row.appliedDate, reading.today);
+  const appliedOn = formatShortDate(row.appliedDate, reading.today);
+  const age = formatDaysAgo(row.appliedDate, reading.today);
+  // A day still to come has no age, and is said as the day it is.
+  const applied = age ?? appliedOn;
   const about = [
     row.companyName,
     campaignName,
     ...details.map((detail) => (detail === "pay" ? null : row[detail])),
     ...answersInBrief(row.customFields, definitions),
   ].filter((each) => each !== null);
-  const paySaid = details.includes("pay") ? pay : null;
+  const paySaid = details.includes("pay") ? formatMoney(row.compensation) : null;
   const isSelected = selecting?.ids.has(row.id) ?? false;
 
   return (
@@ -348,19 +335,19 @@ function Row({
         LIST_ROW,
         // Lighter than the page in light and not darker, or the quiet half of the row falls
         // short of 4.5:1 under the pointer.
-        "relative border-b border-border transition-colors hover:bg-card dark:hover:bg-muted/45",
-        isSelected && "bg-card dark:bg-muted/45",
+        "relative border-b border-border transition-colors hover:bg-card dark:hover:bg-muted/30",
+        // In dark that is all but the fill of the first two chips, so they get an edge.
+        "dark:hover:[&_[data-slot=stage-chip]]:inset-ring-1 dark:hover:[&_[data-slot=stage-chip]]:inset-ring-current/25",
+        isSelected &&
+          "bg-card dark:bg-muted/30 dark:[&_[data-slot=stage-chip]]:inset-ring-1 dark:[&_[data-slot=stage-chip]]:inset-ring-current/25",
         isCompact
           ? "min-h-(--row-height-compact) max-lg:gap-y-0.5 max-lg:py-1.5"
-          : "min-h-(--row-height-comfortable) max-lg:gap-y-1.5 max-lg:py-2.5",
+          : // With its divider, or one with no caption would be shorter by that.
+            "min-h-[calc(var(--row-height-comfortable)+1px)] max-lg:gap-y-1.5 max-lg:py-2.5",
         isMoving && "opacity-60",
       )}
     >
-      <th
-        role="rowheader"
-        scope="row"
-        className={cn("flex min-w-0 text-left font-normal", isCompact ? "lg:py-1.5" : "lg:py-1")}
-      >
+      <th role="rowheader" scope="row" className="flex min-w-0 text-left font-normal lg:py-1">
         {selecting !== null && (
           <span className="flex w-6 shrink-0 pt-0.5 lg:w-7">
             {canSelect(row) && (
@@ -385,11 +372,19 @@ function Row({
             )}
           </span>
         )}
-        <div className={cn("min-w-0 flex-1", isCompact && "flex flex-wrap items-baseline gap-x-2")}>
+        {/* Compact is one line where there is a column for it, whatever is on it. Rows that
+            wrapped were taller than the comfortable ones. */}
+        <div
+          className={cn(
+            "min-w-0 flex-1",
+            isCompact && "flex flex-wrap items-baseline gap-x-2 lg:flex-nowrap",
+          )}
+        >
           {selecting !== null ? (
             <span
               className={cn(
                 "wrap-anywhere",
+                isCompact && ONE_LINE_ROLE,
                 isOpen ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
@@ -405,11 +400,9 @@ function Row({
               onClick={() => {
                 onOpen(row.id);
               }}
-              // Here rather than on the date it explains. This covers the row, so nothing
-              // underneath is ever what the pointer is over.
-              title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
               className={cn(
                 "scroll-mt-14 scroll-mb-24 wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
+                isCompact && ONE_LINE_ROLE,
                 isOpen ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
@@ -417,7 +410,12 @@ function Row({
             </ApplicationLink>
           )}
           {(about.length > 0 || paySaid !== null) && (
-            <p className="text-xs text-pretty wrap-anywhere text-muted-foreground">
+            <p
+              className={cn(
+                "text-xs text-muted-foreground",
+                isCompact ? "max-w-full min-w-0 truncate" : "text-pretty wrap-anywhere",
+              )}
+            >
               {about.join(BETWEEN)}
               {/* Where it has a column, that is where it is. */}
               {paySaid !== null && (
@@ -443,16 +441,19 @@ function Row({
           // The size of the dates around it, or the nearest would be the smallest.
           <DateNote note={next} chipClassName="h-6 text-sm" />
         ) : (
-          <>
-            <Absent className="max-lg:hidden" />
-            {/* A phone has no column for this, and a row with nothing ahead has room. */}
-            {applied !== null && <span className="lg:hidden">Applied {applied}</span>}
-          </>
+          // A phone has no column for this, and a row with nothing ahead has room. Where there
+          // is a column it stays empty, which says as much as a mark for it would.
+          applied !== null && <span className="lg:hidden">Applied {applied}</span>
         )}
       </td>
 
-      <td role="cell" className="text-muted-foreground max-lg:hidden">
-        {applied === null ? <Absent /> : <time dateTime={row.appliedDate}>{applied}</time>}
+      <td role="cell" className="whitespace-nowrap text-muted-foreground max-lg:hidden">
+        {applied !== null && (
+          <time dateTime={row.appliedDate}>
+            {age !== null && <span className="max-[90rem]:hidden">{appliedOn} · </span>}
+            {applied}
+          </time>
+        )}
       </td>
 
       <td
@@ -462,7 +463,7 @@ function Row({
           isOpen ? "text-foreground" : "text-muted-foreground",
         )}
       >
-        {pay ?? <Absent />}
+        {formatMoneyInBrief(row.compensation)}
       </td>
 
       {/* Beside the first line of the role, with its dots at the edge of the row. Bigger

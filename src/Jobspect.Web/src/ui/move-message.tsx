@@ -122,6 +122,8 @@ export function MoveMessage({
             "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-border-strong bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg [view-transition-class:pinned] [view-transition-name:move-message] duration-(--duration-overlay) animate-in fade-in-0 slide-in-from-bottom-2",
           // Two things to press leave a phone no room for the sentence beside them.
           next !== null && "max-sm:flex-wrap max-sm:pl-2",
+          // And the smallest phones have none beside one.
+          "max-[23.25rem]:flex-wrap",
         )}
         onPointerEnter={() => {
           setIsOver(true);
@@ -142,7 +144,10 @@ export function MoveMessage({
 
         {/* A role can be one long word, and the buttons have to stay on the screen. */}
         <div
-          className={cn("min-w-0 wrap-anywhere", next !== null && "max-sm:basis-full max-sm:px-1")}
+          className={cn(
+            "min-w-0 wrap-anywhere max-[23.25rem]:flex-1 max-[23.25rem]:basis-[calc(100%-2rem)]",
+            next !== null && "max-sm:basis-full max-sm:px-1",
+          )}
         >
           <p id="move-outcome" role="status" aria-live="polite">
             {message?.kind === "done" && (

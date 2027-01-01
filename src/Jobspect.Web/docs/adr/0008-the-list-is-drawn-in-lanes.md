@@ -60,6 +60,9 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   fields for whoever asks. Columns would take the width from the lanes and could not be shown on a
   phone. Pay can be asked for there below 1280px, where its column is not. An own field is said with its
   label, and the one the list is sorted by is always said.
+- **A cell with nothing to say is left empty.** Two columns in three rows of four held a dash, which is
+  a column of marks to look past. Pay is shortened from a million up, and the day somebody applied joins
+  its age from 1440px. It was a tooltip over the whole row, which a finger never saw.
 - **Whatever narrows the list is on the screen while it does.** The lanes and All, Active and Closed
   show it themselves. What was picked in a panel stands beside the tools by name, and comes out again
   from there. One press clears everything, and an empty list names what made it so.
@@ -122,6 +125,7 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
   at every width.
+- **2027-01-01 — empty cells, pay and dates.** What the columns say when there is little to say, or a lot.
 - **2027-01-01 — closing out several.** Ten applications nobody had answered took ten menus.
 - **2027-01-01 — the keyboard, and what opening the list costs.** Two thirds of the API calls it made
   were for applications nobody had opened, and the rest waited for each other in three rounds.

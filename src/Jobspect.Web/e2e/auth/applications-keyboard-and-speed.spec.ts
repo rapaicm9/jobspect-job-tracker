@@ -62,13 +62,9 @@ test.describe("with a keyboard", () => {
     await expect(link(page, 0)).toBeFocused();
     // Said where the eye is, and without moving the headings it is among.
     const heading = table(page).getByRole("columnheader").first();
-    for (const [width, words] of [
-      [1440, "Arrow keys go from row to row, and Right to its menu."],
-      [1280, "Up, Down, or Right for its menu"],
-      [1024, "Up, Down, or Right for its menu"],
-    ] as const) {
+    for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 720 });
-      const hint = heading.getByText(words).filter({ visible: true });
+      const hint = heading.getByText("Up, Down, or Right for its menu");
       await expect(hint).toBeVisible();
       const end = (await hint.boundingBox())!;
       const lanes = (await laneFilter(page, "Applied").boundingBox())!;

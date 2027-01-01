@@ -70,14 +70,49 @@ test.describe("a row", () => {
     await expect(row.getByRole("rowheader")).toHaveText("Frontend EngineerAcme");
     await expect(row.getByRole("cell").nth(0)).toHaveText("Applied");
     await expect(row.getByRole("cell").nth(1)).toHaveText("Closes in 2 days");
-    await expect(row.getByRole("cell").nth(2)).toHaveText("12 days ago");
+    await expect(row.getByRole("cell").nth(2)).toHaveText("12 days ago", { useInnerText: true });
     await expect(row.getByRole("cell").nth(3)).toHaveText("£65,000");
-    // The date itself, for a machine and for a pointer.
+    // The date itself, for a machine, and for anybody with the width for it.
     await expect(row.getByRole("cell").nth(2).locator("time")).toHaveAttribute(
       "datetime",
       ROW.appliedDate,
     );
-    await expect(row.getByRole("link")).toHaveAttribute("title", /^Applied \d+ \w+ \d{4}$/);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(row.getByRole("cell").nth(2)).toHaveText(/^\d+\s\w+ · 12 days ago$/, {
+      useInnerText: true,
+    });
+  });
+
+  test("leaves empty what there is nothing to say in, and keeps the longest in its column", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInWith(page, [
+      { ...ROW, role: "Bare", compensation: null },
+      {
+        ...ROW,
+        role: "Rupiah",
+        // Whose date needs its year, and whose age is in the hundreds.
+        appliedDate: inDays(-400),
+        compensation: { amount: 1_250_000_000, currency: "IDR" },
+      },
+      { ...ROW, role: "Dollars", compensation: { amount: 1_400_000, currency: "USD" } },
+    ]);
+
+    await expect(rowOf(page, "Bare").getByRole("cell").nth(1)).toHaveText("", {
+      useInnerText: true,
+    });
+    await expect(rowOf(page, "Bare").getByRole("cell").nth(3)).toHaveText("");
+    await expect(rowOf(page, "Rupiah").getByRole("cell").nth(3)).toHaveText(/^IDR\s1\.25B$/);
+    await expect(rowOf(page, "Dollars").getByRole("cell").nth(3)).toHaveText("US$1.4M");
+
+    for (const role of ["Rupiah", "Dollars"]) {
+      const pay = rowOf(page, role).getByRole("cell").nth(3);
+      expect(await pay.evaluate((cell) => cell.scrollWidth - cell.clientWidth), role).toBe(0);
+
+      const date = (await rowOf(page, role).locator("time").boundingBox())!;
+      expect(date.x + date.width).toBeLessThan((await pay.boundingBox())!.x);
+    }
   });
 
   test("keeps a closed one in the lane it ended in, and says so in words", async ({ page }) => {
@@ -257,7 +292,7 @@ test.describe("next for you", () => {
     await page.goto("/applications");
 
     await expect(comingUp(page)).toContainText("Nothing due.");
-    await expect(rowOf(page, "Frontend Engineer").getByRole("cell").nth(1)).toHaveText("—", {
+    await expect(rowOf(page, "Frontend Engineer").getByRole("cell").nth(1)).toHaveText("", {
       useInnerText: true,
     });
   });
@@ -378,7 +413,7 @@ test.describe("the menu on a row", () => {
 
     const row = rowOf(page, "Frontend Engineer");
     await expect(row.getByRole("cell").first()).toHaveText("Rejected at Interview");
-    await expect(row.getByRole("cell").nth(1)).toHaveText("—", { useInnerText: true });
+    await expect(row.getByRole("cell").nth(1)).toHaveText("", { useInnerText: true });
     // The strip is the page's, and the write brought it back up to date.
     await expect(comingUp(page)).toContainText("Nothing due.");
   });
@@ -497,16 +532,38 @@ test.describe("the view menu", () => {
     await expect(line).toHaveText("Frontend EngineerAcme · London · Hybrid · LinkedIn");
   });
 
-  test("makes the rows shorter", async ({ page }) => {
-    await signInWith(page, [ROW]);
-    const row = rowOf(page, "Frontend Engineer");
-    expect(Math.round((await row.boundingBox())!.height)).toBe(45);
+  test("makes the rows shorter, whatever is on them", async ({ page }) => {
+    const long = {
+      ...ROW,
+      role: "Engineer",
+      companyName: "Department for Energy Security and Net Zero",
+      location: "Newcastle upon Tyne, or anywhere within an hour of it",
+    };
+    await signInWith(page, [
+      long,
+      { ...long, role: "Senior Policy and Regulatory Affairs Adviser (Fixed Term, 18 months)" },
+      { ...ROW, role: "Analyst", companyName: null },
+    ]);
+    const heights = () =>
+      table(page)
+        .getByRole("row")
+        .evaluateAll((rows) =>
+          rows.slice(1).map((row) => Math.round(row.getBoundingClientRect().height)),
+        );
+    // With nothing under the role as well.
+    expect(Math.round((await rowOf(page, "Analyst").boundingBox())!.height)).toBe(45);
 
     await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("button", { name: "Location", exact: true }).click();
     await page.getByText("Compact", { exact: true }).click();
     await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
     // The choice shows at once, and the rows follow when the server has it.
-    await expect.poll(async () => Math.round((await row.boundingBox())!.height)).toBe(33);
+    await expect.poll(heights).toEqual([32, 32, 32]);
+    await expect(rowOf(page, "Engineer").first()).toContainText("Newcastle upon Tyne");
+
+    // Just above where the columns begin, which is where there is least room.
+    await page.setViewportSize({ width: 1024, height: 900 });
+    expect(await heights()).toEqual([32, 32, 32]);
   });
 });
 

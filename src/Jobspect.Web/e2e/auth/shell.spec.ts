@@ -126,14 +126,16 @@ test("an overlay appears at once for whoever asked for less motion", async ({ pa
   expect(await duration()).toBe("0.001s");
 });
 
-test("the header gives no room to the input nobody can see", async ({ page }) => {
+test("a select gives no room to the input behind it that nobody can see", async ({ page }) => {
   // The library hides it with a style attribute, which the policy refuses.
   await registerThroughTheForm(page, anEmail());
-  await page.goto("/board");
+  await page.goto("/applications/new");
 
-  const hidden = page.getByRole("banner").locator('input[aria-hidden="true"]');
-  await expect(hidden).toHaveCount(1);
-  expect((await hidden.boundingBox())?.width).toBeLessThanOrEqual(1);
+  const hidden = page.getByRole("main").locator('input[aria-hidden="true"]');
+  await expect(hidden.first()).toBeAttached();
+  for (const input of await hidden.all()) {
+    expect((await input.boundingBox())?.width).toBeLessThanOrEqual(1);
+  }
 });
 
 for (const width of [390, 1280, 1440]) {

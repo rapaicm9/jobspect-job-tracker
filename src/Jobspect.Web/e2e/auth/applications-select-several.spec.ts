@@ -231,6 +231,23 @@ test("closes the rest when one has gone, and says which it was", async ({ page, 
   await expect(row(page, "Engineer")).toContainText("Ghosted");
 });
 
+test("a refusal can be read on the smallest phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const email = await signIn(page);
+  await selectButton(page).click();
+  await box(page, "Analyst").click();
+  await box(page, "Designer").click();
+  await failCalls(email, ["transition-unavailable"]);
+  await closeOutAs(page, "Rejected");
+
+  // Three lines of it and not eight, over its buttons and not beside them.
+  const said = (await page.getByRole("alert").filter({ hasText: "not closed out" }).boundingBox())!;
+  const again = (await page.getByRole("button", { name: "Try again" }).boundingBox())!;
+  expect(said.width).toBeGreaterThan(200);
+  expect(again.y).toBeGreaterThanOrEqual(said.y + said.height);
+  expect(again.y + again.height).toBeLessThanOrEqual((await bar(page).boundingBox())!.y);
+});
+
 test("keeps what was picked through an outage, and asks again with the same key", async ({
   page,
 }) => {
