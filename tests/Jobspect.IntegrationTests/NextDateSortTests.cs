@@ -64,7 +64,7 @@ public sealed class NextDateSortTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task A_date_that_has_gone_is_not_next_unless_an_answer_is_still_owed()
+    public async Task A_date_that_has_gone_is_not_next_unless_something_is_still_owed()
     {
         var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
         await AddAsync(tokens, "Closed", closesIn: -5, appliedDate: "2026-07-01");
@@ -73,7 +73,86 @@ public sealed class NextDateSortTests(ApiFixture fixture)
         await WithDecisionAsync(tokens, "Decision overdue", -2);
 
         (await RolesAsync(tokens, "asc"))
-            .ShouldBe(["Decision overdue", "Closes in 3", "Interviewed", "Closed"]);
+            .ShouldBe(["Interviewed", "Decision overdue", "Closes in 3", "Closed"]);
+        (await RolesAsync(tokens, "desc"))
+            .ShouldBe(["Closes in 3", "Decision overdue", "Interviewed", "Closed"]);
+    }
+
+    [Fact]
+    public async Task An_interview_keeps_its_place_for_a_week_and_stays_on_the_row_after_it()
+    {
+        var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
+        await WithInterviewAsync(tokens, "Long ago", DaysAhead(-9), appliedDate: "2026-07-01");
+        await WithInterviewAsync(tokens, "Lately", DaysAhead(-6), appliedDate: "2026-07-02");
+        await WithInterviewAsync(tokens, "Soon", DaysAhead(2));
+        await AddAsync(tokens, "Undated", appliedDate: "2026-07-03");
+
+        (await RolesAsync(tokens, "asc")).ShouldBe(["Lately", "Soon", "Undated", "Long ago"]);
+
+        var last = (await RowsAsync(tokens)).ToDictionary(row => row.Role, row => row.LastInterview?.ScheduledAt);
+        last["Lately"].ShouldBe(DaysAhead(-6));
+        last["Long ago"].ShouldBe(DaysAhead(-9));
+        last["Soon"].ShouldBeNull();
+        last["Undated"].ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("recorded")]
+    [InlineData("moved on")]
+    [InlineData("closed")]
+    [InlineData("another ahead")]
+    [InlineData("a later one recorded")]
+    public async Task An_interview_that_has_been_is_settled_by(string what)
+    {
+        var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
+        var id = await WithInterviewAsync(tokens, "Settled", DaysAhead(-4), appliedDate: "2026-07-01");
+        var round = (await (await _client.ListInterviewsAsync(tokens.AccessToken, id)).ReadInterviewListAsync()).Single();
+
+        (await RowsAsync(tokens)).Single().LastInterview.ShouldNotBeNull();
+
+        switch (what)
+        {
+            case "recorded":
+                await RecordAsync(tokens, id, round.Id, DaysAhead(-4), "passed");
+                break;
+            case "moved on":
+                await MoveAsync(tokens, id, "Offer");
+                break;
+            case "closed":
+                await MoveAsync(tokens, id, "Rejected");
+                break;
+            case "another ahead":
+                await InterviewAsync(tokens, id, DaysAhead(6), "onsite");
+                break;
+            default:
+                var later = await InterviewAsync(tokens, id, DaysAhead(-2), "onsite");
+                await RecordAsync(tokens, id, later.Id, DaysAhead(-2), "passed");
+                break;
+        }
+
+        (await RowsAsync(tokens)).Single().LastInterview.ShouldBeNull();
+
+        // And in the order, where only the round still ahead has a date to give.
+        await AddAsync(tokens, "Closes in 3", closesIn: 3);
+        (await RolesAsync(tokens, "asc")).ShouldBe(["Closes in 3", "Settled"]);
+    }
+
+    [Fact]
+    public async Task A_cancelled_round_and_a_move_taken_back_settle_nothing()
+    {
+        var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
+        var id = await WithInterviewAsync(tokens, "Interviewed", DaysAhead(-4), appliedDate: "2026-07-01");
+        var cancelled = await InterviewAsync(tokens, id, DaysAhead(-2), "onsite");
+        await RecordAsync(tokens, id, cancelled.Id, DaysAhead(-2), "cancelled");
+        await MoveAsync(tokens, id, "Rejected");
+        await MoveAsync(tokens, id, "Applied");
+        await AddAsync(tokens, "Closes in 3", closesIn: 3);
+
+        (await RolesAsync(tokens, "asc")).ShouldBe(["Interviewed", "Closes in 3"]);
+        var last = (await RowsAsync(tokens)).Single(row => row.Role == "Interviewed").LastInterview;
+        last.ShouldNotBeNull();
+        last.ScheduledAt.ShouldBe(DaysAhead(-4));
+        last.Type.ShouldBe("Technical");
     }
 
     [Fact]
@@ -273,6 +352,11 @@ public sealed class NextDateSortTests(ApiFixture fixture)
     private async Task<InterviewView> InterviewAsync(AuthTokens tokens, Guid id, DateTimeOffset at, string type) =>
         await (await _client.CreateInterviewAsync(
             tokens.AccessToken, id, new { scheduledAt = at, type, format = "remote" })).ReadInterviewAsync();
+
+    private async Task RecordAsync(AuthTokens tokens, Guid id, Guid interviewId, DateTimeOffset at, string outcome) =>
+        (await _client.UpdateInterviewAsync(
+            tokens.AccessToken, id, interviewId, new { scheduledAt = at, type = "technical", format = "remote", outcome }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
 
     private async Task<Guid> WithDecisionAsync(
         AuthTokens tokens, string role, int decideIn, string? appliedDate = null)

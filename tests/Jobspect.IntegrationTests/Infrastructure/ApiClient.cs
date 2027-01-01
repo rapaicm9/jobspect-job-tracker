@@ -257,12 +257,13 @@ internal sealed record ApplicationSummaryView(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
-    NextInterviewView? NextInterview,
+    InterviewDateView? NextInterview,
+    InterviewDateView? LastInterview,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
-/// <summary>When a list row's next interview is, and what kind.</summary>
-internal sealed record NextInterviewView(DateTimeOffset ScheduledAt, string Type);
+/// <summary>When an interview on a list row is or was, and what kind.</summary>
+internal sealed record InterviewDateView(DateTimeOffset ScheduledAt, string Type);
 
 /// <summary>
 /// An application as a client sees it - declared here, not shared with the module,

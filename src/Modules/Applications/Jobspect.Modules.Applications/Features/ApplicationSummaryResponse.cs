@@ -29,6 +29,13 @@ namespace Jobspect.Modules.Applications.Features;
 /// <see cref="NextInterview"/> is the soonest round still pending and still ahead,
 /// and null on a closed application whatever was left in its diary.
 /// </para>
+/// <para>
+/// <see cref="LastInterview"/> is the round that has been and has no result on
+/// record: the latest one not cancelled, while it is still pending and the
+/// application is where it was at the time. Recording the result, moving the
+/// application on or arranging another round each settles it. It is sent however
+/// long ago the round was.
+/// </para>
 /// </summary>
 internal sealed record ApplicationSummaryResponse(
     Guid Id,
@@ -45,12 +52,16 @@ internal sealed record ApplicationSummaryResponse(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
-    NextInterviewResponse? NextInterview,
+    InterviewDateResponse? NextInterview,
+    InterviewDateResponse? LastInterview,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
-/// <summary>When a list row's next interview is, and what kind.</summary>
-internal sealed record NextInterviewResponse(DateTimeOffset ScheduledAt, InterviewType Type);
+/// <summary>When an interview on a list row is or was, and what kind.</summary>
+internal sealed record InterviewDateResponse(DateTimeOffset ScheduledAt, InterviewType Type);
+
+/// <summary>The two rounds a list row names, either of which may not be there.</summary>
+internal sealed record RowInterviews(InterviewDateResponse? Next, InterviewDateResponse? Last);
 
 internal static class ApplicationSummaryMapping
 {
@@ -63,7 +74,7 @@ internal static class ApplicationSummaryMapping
         this Application application,
         string? companyName,
         Stage? pipelineStage,
-        NextInterviewResponse? nextInterview) => new(
+        RowInterviews? interviews) => new(
         application.Id,
         application.CampaignId,
         application.CompanyId,
@@ -78,7 +89,8 @@ internal static class ApplicationSummaryMapping
         application.AppliedDate,
         application.ApplicationDeadline,
         application.OfferDecisionDeadline,
-        nextInterview,
+        interviews?.Next,
+        interviews?.Last,
         application.CreatedAt,
         application.UpdatedAt);
 }

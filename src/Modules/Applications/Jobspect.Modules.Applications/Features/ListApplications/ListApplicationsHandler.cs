@@ -515,8 +515,8 @@ internal sealed class ListApplicationsHandler(
 
     /// <summary>
     /// One page from rows a path has already read, with what a row shows and does not
-    /// hold itself: its company's name, how far a closed one got, and its next
-    /// interview.
+    /// hold itself: its company's name, how far a closed one got, and its interviews
+    /// either side of now.
     /// <para>
     /// Rows map after materialization on every path: the stored stage and work mode
     /// are converted enums, so the string projection can't happen in SQL, and the rest
@@ -537,7 +537,7 @@ internal sealed class ListApplicationsHandler(
     {
         var names = await CompanyNamesAsync(ownerId, rows, cancellationToken);
         var closedFrom = await ClosedFromAsync(ownerId, rows, cancellationToken);
-        var interviews = await NextInterviewsAsync(ownerId, rows, asOf, cancellationToken);
+        var interviews = await InterviewsAsync(ownerId, rows, asOf, cancellationToken);
 
         return PageBuilder.FromRows(
             rows,
@@ -608,30 +608,84 @@ internal sealed class ListApplicationsHandler(
         return closedFrom;
     }
 
-    /// <summary>The soonest pending round still ahead, for each open application on this page.</summary>
-    private async Task<Dictionary<Guid, NextInterviewResponse>> NextInterviewsAsync(
+    /// <summary>
+    /// For each open application on this page, the soonest pending round still ahead
+    /// and the last one that has been with no result on record. What settles the last
+    /// one is the rule <see cref="NextDates"/> orders by, which leaves it out of the
+    /// order after a while and not off the row.
+    /// </summary>
+    private async Task<Dictionary<Guid, RowInterviews>> InterviewsAsync(
         UserId ownerId, List<Application> rows, DateTimeOffset asOf, CancellationToken cancellationToken)
     {
-        var ids = rows.Where(a => a.Stage.IsActive()).Select(a => a.Id).ToArray();
-        if (ids.Length == 0)
+        var stages = rows.Where(a => a.Stage.IsActive()).ToDictionary(a => a.Id, a => a.Stage);
+        if (stages.Count == 0)
         {
             return [];
         }
 
-        var ahead = await dbContext.Interviews
+        var ids = stages.Keys.ToArray();
+        var rounds = await dbContext.Interviews
             .AsNoTracking()
             .Where(i => i.OwnerId == ownerId
                 && ids.Contains(i.ApplicationId)
-                && i.Outcome == InterviewOutcome.Pending
-                && i.ScheduledAt >= asOf)
+                && i.Outcome != InterviewOutcome.Cancelled)
             .OrderBy(i => i.ScheduledAt)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.ApplicationId, i.ScheduledAt, i.Type })
+            .Select(i => new { i.ApplicationId, i.ScheduledAt, i.Type, i.Outcome })
             .ToListAsync(cancellationToken);
 
-        return ahead
+        var next = rounds
+            .Where(i => i.Outcome is InterviewOutcome.Pending && i.ScheduledAt >= asOf)
             .DistinctBy(i => i.ApplicationId)
-            .ToDictionary(i => i.ApplicationId, i => new NextInterviewResponse(i.ScheduledAt, i.Type));
+            .ToDictionary(i => i.ApplicationId, i => new InterviewDateResponse(i.ScheduledAt, i.Type));
+
+        var unrecorded = rounds
+            .GroupBy(i => i.ApplicationId, (_, diary) => diary.Last())
+            .Where(i => i.Outcome is InterviewOutcome.Pending && i.ScheduledAt < asOf)
+            .ToList();
+
+        var stageAt = await StagesAtAsync(
+            ownerId,
+            unrecorded.ToDictionary(i => i.ApplicationId, i => i.ScheduledAt),
+            cancellationToken);
+
+        var last = unrecorded
+            .Where(i => stageAt.GetValueOrDefault(i.ApplicationId, stages[i.ApplicationId]) == stages[i.ApplicationId])
+            .ToDictionary(i => i.ApplicationId, i => new InterviewDateResponse(i.ScheduledAt, i.Type));
+
+        return next.Keys.Union(last.Keys).ToDictionary(
+            id => id,
+            id => new RowInterviews(next.GetValueOrDefault(id), last.GetValueOrDefault(id)));
+    }
+
+    /// <summary>
+    /// The stage each application was in at an instant, for those that have moved
+    /// since: where the first move after it started from. Compared rather than counted
+    /// as a move, so that one taken back again leaves things as they were.
+    /// </summary>
+    private async Task<Dictionary<Guid, Stage>> StagesAtAsync(
+        UserId ownerId, Dictionary<Guid, DateTimeOffset> instants, CancellationToken cancellationToken)
+    {
+        if (instants.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = instants.Keys.ToArray();
+        var moves = await dbContext.ActivityLog
+            .AsNoTracking()
+            .Where(e => e.OwnerId == ownerId
+                && ids.Contains(e.ApplicationId)
+                && e.Kind == ActivityKind.StageChanged)
+            .OrderBy(e => e.CreatedAt)
+            .ThenBy(e => e.Id)
+            .Select(e => new { e.ApplicationId, e.CreatedAt, e.FromStage })
+            .ToListAsync(cancellationToken);
+
+        return moves
+            .Where(move => move.CreatedAt > instants[move.ApplicationId])
+            .DistinctBy(move => move.ApplicationId)
+            .ToDictionary(move => move.ApplicationId, move => move.FromStage!.Value);
     }
 
     /// <summary>

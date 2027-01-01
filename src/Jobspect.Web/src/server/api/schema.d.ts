@@ -592,7 +592,8 @@ export interface components {
             applicationDeadline: null | string;
             /** Format: date */
             offerDecisionDeadline: null | string;
-            nextInterview: null | components["schemas"]["NextInterviewResponse"];
+            nextInterview: null | components["schemas"]["InterviewDateResponse"];
+            lastInterview: null | components["schemas"]["InterviewDateResponse"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -743,6 +744,11 @@ export interface components {
             /** Format: int32 */
             reachedOffer: number;
         };
+        InterviewDateResponse: {
+            /** Format: date-time */
+            scheduledAt: string;
+            type: components["schemas"]["InterviewType"];
+        };
         /** @enum {unknown} */
         InterviewFormat: "Remote" | "Onsite" | "Phone";
         /** @enum {unknown} */
@@ -782,11 +788,6 @@ export interface components {
             /** Format: double */
             amount: number;
             currency: string;
-        };
-        NextInterviewResponse: {
-            /** Format: date-time */
-            scheduledAt: string;
-            type: components["schemas"]["InterviewType"];
         };
         NumberSummary: {
             /** Format: int32 */

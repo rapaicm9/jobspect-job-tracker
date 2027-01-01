@@ -2588,6 +2588,7 @@ components:
         - applicationDeadline
         - offerDecisionDeadline
         - nextInterview
+        - lastInterview
         - createdAt
         - updatedAt
       type: object
@@ -2647,7 +2648,11 @@ components:
         nextInterview:
           oneOf:
             - type: 'null'
-            - $ref: '#/components/schemas/NextInterviewResponse'
+            - $ref: '#/components/schemas/InterviewDateResponse'
+        lastInterview:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/InterviewDateResponse'
         createdAt:
           type: string
           format: date-time
@@ -3094,6 +3099,17 @@ components:
         reachedOffer:
           type: integer
           format: int32
+    InterviewDateResponse:
+      required:
+        - scheduledAt
+        - type
+      type: object
+      properties:
+        scheduledAt:
+          type: string
+          format: date-time
+        type:
+          $ref: '#/components/schemas/InterviewType'
     InterviewFormat:
       enum:
         - Remote
@@ -3204,17 +3220,6 @@ components:
           format: double
         currency:
           type: string
-    NextInterviewResponse:
-      required:
-        - scheduledAt
-        - type
-      type: object
-      properties:
-        scheduledAt:
-          type: string
-          format: date-time
-        type:
-          $ref: '#/components/schemas/InterviewType'
     NumberSummary:
       required:
         - answered
