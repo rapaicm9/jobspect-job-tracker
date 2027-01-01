@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jobspect.Modules.Applications.Domain;
 
 namespace Jobspect.Modules.Applications.Features;
@@ -5,8 +6,8 @@ namespace Jobspect.Modules.Applications.Features;
 /// <summary>
 /// An application as a list row - what a board or table shows at a glance, not the
 /// full record. Narrower than <see cref="ApplicationResponse"/> on purpose: no
-/// posting url, no document labels and no custom-field answers, all of which
-/// belong to the one application a reader has opened.
+/// posting url and no document labels, which belong to the one application a reader
+/// has opened.
 /// <para>
 /// What it does carry is every column a table shows, because the alternative is a
 /// screen that reads the detail of each row it renders. <see cref="CompanyName"/>
@@ -36,6 +37,11 @@ namespace Jobspect.Modules.Applications.Features;
 /// application on or arranging another round each settles it. It is sent however
 /// long ago the round was.
 /// </para>
+/// <para>
+/// <see cref="CustomFields"/> holds the answers to the fields the request named and
+/// to no others, so it is empty unless asked for. An account may hold fifty fields
+/// of free text, and a page of rows that carried them all would be mostly those.
+/// </para>
 /// </summary>
 internal sealed record ApplicationSummaryResponse(
     Guid Id,
@@ -54,6 +60,7 @@ internal sealed record ApplicationSummaryResponse(
     DateOnly? OfferDecisionDeadline,
     InterviewDateResponse? NextInterview,
     InterviewDateResponse? LastInterview,
+    IReadOnlyDictionary<Guid, JsonElement> CustomFields,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
@@ -74,7 +81,8 @@ internal static class ApplicationSummaryMapping
         this Application application,
         string? companyName,
         Stage? pipelineStage,
-        RowInterviews? interviews) => new(
+        RowInterviews? interviews,
+        IReadOnlyCollection<Guid> shownFields) => new(
         application.Id,
         application.CampaignId,
         application.CompanyId,
@@ -91,6 +99,7 @@ internal static class ApplicationSummaryMapping
         application.OfferDecisionDeadline,
         interviews?.Next,
         interviews?.Last,
+        application.CustomFieldValues.To(shownFields),
         application.CreatedAt,
         application.UpdatedAt);
 }

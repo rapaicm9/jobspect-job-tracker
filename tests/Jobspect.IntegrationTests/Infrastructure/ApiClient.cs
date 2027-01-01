@@ -259,6 +259,7 @@ internal sealed record ApplicationSummaryView(
     DateOnly? OfferDecisionDeadline,
     InterviewDateView? NextInterview,
     InterviewDateView? LastInterview,
+    Dictionary<Guid, JsonElement> CustomFields,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
@@ -374,9 +375,11 @@ internal static class ApiClient
         IEnumerable<Guid>? ids = null,
         string? matching = null,
         IEnumerable<string>? pipelineStages = null,
+        IEnumerable<Guid>? shownFields = null,
         params string[] stages)
     {
         var query = new List<string>();
+        query.AddRange((shownFields ?? []).Select(id => $"showCustomFieldId={id}"));
         query.AddRange((ids ?? []).Select(id => $"ids={id}"));
 
         if (matching is not null)

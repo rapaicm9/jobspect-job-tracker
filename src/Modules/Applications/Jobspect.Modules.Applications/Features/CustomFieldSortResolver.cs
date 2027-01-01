@@ -25,20 +25,35 @@ internal sealed record CustomFieldSort(Guid FieldId, bool Descending)
 /// </summary>
 /// <param name="Numeric">
 /// Whether answers compare as numbers. Only the number type does. Everything else
-/// compares as the text <c>-&gt;&gt;</c> yields, which is the right order for each
-/// of them: ISO dates sort chronologically as they sort lexically, booleans give
-/// false before true, and text is text.
+/// but a choice compares as the text <c>-&gt;&gt;</c> yields, which is the right
+/// order for each of them: ISO dates sort chronologically as they sort lexically,
+/// booleans give false before true, and text is text.
 /// </param>
-internal sealed record CustomFieldSortPlan(Guid FieldId, bool Descending, bool Numeric)
+/// <param name="Options">
+/// The choices in the order the account keeps them, for a choice field, and null for
+/// any other. Somebody who wrote Low, Medium, High meant that order, and the
+/// alphabet does not know it. An answer whose option has since been withdrawn comes
+/// after the ones that are left.
+/// </param>
+internal sealed record CustomFieldSortPlan(Guid FieldId, bool Descending, bool Numeric, string[]? Options)
 {
     /// <summary>
-    /// The ordering expression, over a parameter for the field id so nothing a
-    /// client sent is ever concatenated into SQL.
+    /// The ordering expression, over parameters for the field id and the options so
+    /// nothing an account wrote is ever concatenated into SQL.
     /// </summary>
-    public string OrderExpression(string fieldIdParameter) =>
-        Numeric
-            ? $"(a.custom_field_values -> {fieldIdParameter})::numeric"
-            : $"a.custom_field_values ->> {fieldIdParameter}";
+    public string OrderExpression(string fieldIdParameter, string optionsParameter)
+    {
+        var answer = $"a.custom_field_values ->> {fieldIdParameter}";
+
+        return this switch
+        {
+            { Numeric: true } => $"(a.custom_field_values -> {fieldIdParameter})::numeric",
+            { Options: not null } =>
+                $"(CASE WHEN {answer} IS NOT NULL THEN COALESCE("
+                + $"array_position({optionsParameter}, {answer}), cardinality({optionsParameter}) + 1) END)",
+            _ => answer,
+        };
+    }
 
     /// <summary>
     /// One answer as the cursor records it and the keyset compares it - the same
@@ -65,15 +80,24 @@ internal sealed record CustomFieldSortPlan(Guid FieldId, bool Descending, bool N
 
     /// <summary>
     /// A rendered answer back as the parameter the comparison needs - a decimal
-    /// where the column is cast to numeric, text otherwise. A cursor that cannot
-    /// be read as the sort's own type positions nowhere.
+    /// where the column is cast to numeric, the option's place where it is a choice,
+    /// text otherwise. A cursor that cannot be read as the sort's own type positions
+    /// nowhere.
     /// </summary>
-    public object? ToParameter(string answer) =>
-        Numeric
-            ? decimal.TryParse(answer, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
+    public object? ToParameter(string answer)
+    {
+        if (Numeric)
+        {
+            return decimal.TryParse(answer, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
                 ? number
-                : null
-            : answer;
+                : null;
+        }
+
+        // Counted from one, as array_position counts.
+        return Options is null
+            ? answer
+            : Array.IndexOf(Options, answer) is var place and >= 0 ? place + 1 : Options.Length + 1;
+    }
 }
 
 /// <summary>
@@ -105,6 +129,9 @@ internal sealed class CustomFieldSortResolver(ApplicationsDbContext dbContext)
         }
 
         return new CustomFieldSortPlan(
-            sort.FieldId, sort.Descending, definition.Type is CustomFieldType.Number);
+            sort.FieldId,
+            sort.Descending,
+            definition.Type is CustomFieldType.Number,
+            definition.Type is CustomFieldType.SingleSelect ? definition.Options : null);
     }
 }

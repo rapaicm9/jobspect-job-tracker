@@ -594,6 +594,9 @@ export interface components {
             offerDecisionDeadline: null | string;
             nextInterview: null | components["schemas"]["InterviewDateResponse"];
             lastInterview: null | components["schemas"]["InterviewDateResponse"];
+            customFields: {
+                [key: string]: unknown;
+            };
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1713,6 +1716,7 @@ export interface operations {
                 sortBy?: string;
                 sortCustomFieldId?: string;
                 sortDirection?: string;
+                showCustomFieldId?: string[];
                 limit?: number;
                 cursor?: string;
             };

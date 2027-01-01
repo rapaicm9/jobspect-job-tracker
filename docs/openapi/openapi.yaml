@@ -503,6 +503,13 @@ paths:
           in: query
           schema:
             type: string
+        - name: showCustomFieldId
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              format: uuid
         - name: limit
           in: query
           schema:
@@ -2589,6 +2596,7 @@ components:
         - offerDecisionDeadline
         - nextInterview
         - lastInterview
+        - customFields
         - createdAt
         - updatedAt
       type: object
@@ -2653,6 +2661,9 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/InterviewDateResponse'
+        customFields:
+          type: object
+          additionalProperties: { }
         createdAt:
           type: string
           format: date-time

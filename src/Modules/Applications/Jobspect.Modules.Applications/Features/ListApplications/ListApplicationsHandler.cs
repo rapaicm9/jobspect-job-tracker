@@ -27,7 +27,8 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// route because both tiers read their applications - it is those parameters that
 /// are out of reach, not the call. Narrowing to a campaign or a stage is not gated:
 /// a Free account has one campaign, and a downgraded account still has to be able
-/// to look inside what it holds.
+/// to look inside what it holds. Nor is showing an answer with its row, because
+/// reading back what was recorded never is.
 /// </para>
 /// </summary>
 internal sealed class ListApplicationsHandler(
@@ -48,11 +49,13 @@ internal sealed class ListApplicationsHandler(
         CustomFieldFilter? filter,
         CustomFieldSort? sort,
         BuiltInSort builtInSort,
+        IReadOnlyCollection<Guid> shownFields,
         PageRequest page,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(narrowing);
         ArgumentNullException.ThrowIfNull(builtInSort);
+        ArgumentNullException.ThrowIfNull(shownFields);
         ArgumentNullException.ThrowIfNull(page);
 
         if ((filter is not null || sort is not null)
@@ -84,15 +87,17 @@ internal sealed class ListApplicationsHandler(
         if (sort is null)
         {
             return builtInSort.Key is BuiltInSortKey.NextDate
-                ? await ByNextDateAsync(ownerId, narrowing, probe, builtInSort, page, cancellationToken)
-                : await ByColumnAsync(ownerId, narrowing, probe, builtInSort, page, cancellationToken);
+                ? await ByNextDateAsync(
+                    ownerId, narrowing, probe, builtInSort, shownFields, page, cancellationToken)
+                : await ByColumnAsync(
+                    ownerId, narrowing, probe, builtInSort, shownFields, page, cancellationToken);
         }
 
         var plan = await sortResolver.ResolveAsync(ownerId, sort, cancellationToken);
         return plan.IsFailure
             ? plan.Error
             : await ByAnswerAsync(
-                ownerId, narrowing, probe, plan.Value, sort.Tag, page, cancellationToken);
+                ownerId, narrowing, probe, plan.Value, sort.Tag, shownFields, page, cancellationToken);
     }
 
     /// <summary>
@@ -110,6 +115,7 @@ internal sealed class ListApplicationsHandler(
         ApplicationNarrowing narrowing,
         string? probe,
         BuiltInSort sort,
+        IReadOnlyCollection<Guid> shownFields,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -138,7 +144,7 @@ internal sealed class ListApplicationsHandler(
         var rows = await ordered.Take(page.Limit + 1).ToListAsync(cancellationToken);
 
         return await PageAsync(
-            ownerId, rows, page.Limit, sort.KeyFor, timeProvider.GetUtcNow(), cancellationToken);
+            ownerId, rows, page.Limit, shownFields, sort.KeyFor, timeProvider.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>
@@ -157,6 +163,7 @@ internal sealed class ListApplicationsHandler(
         ApplicationNarrowing narrowing,
         string? probe,
         BuiltInSort sort,
+        IReadOnlyCollection<Guid> shownFields,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -224,6 +231,7 @@ internal sealed class ListApplicationsHandler(
             ownerId,
             [.. rows.Select(row => row.Application)],
             page.Limit,
+            shownFields,
             a => SortKeys.Tagged(sort.Tag, SortKeys.ForNextDate(asOf, nextAt[a.Id], a.AppliedDate)),
             asOf,
             cancellationToken);
@@ -373,7 +381,7 @@ internal sealed class ListApplicationsHandler(
     /// Everything a client sent travels as a parameter, the field id included: it
     /// is the right-hand side of an operator, not a fragment of SQL. The only
     /// pieces built into the text are chosen from the plan - a direction keyword
-    /// and whether the column is cast to numeric.
+    /// and what an answer is compared as.
     /// </para>
     /// <para>
     /// Unanswered applications sort last whichever way the answers run, so the
@@ -388,11 +396,12 @@ internal sealed class ListApplicationsHandler(
         string? probe,
         CustomFieldSortPlan plan,
         string tag,
+        IReadOnlyCollection<Guid> shownFields,
         PageRequest page,
         CancellationToken cancellationToken)
     {
         var (ids, terms, campaignId, stages, pipelineStages) = narrowing;
-        var order = plan.OrderExpression("@fieldId");
+        var order = plan.OrderExpression("@fieldId", "@options");
         var direction = plan.Descending ? "DESC" : "ASC";
         var past = plan.Descending ? "<" : ">";
 
@@ -405,6 +414,11 @@ internal sealed class ListApplicationsHandler(
             // follows without counting what follows.
             new("limit", page.Limit + 1),
         };
+
+        if (plan.Options is { } options)
+        {
+            parameters.Add(new NpgsqlParameter("options", options));
+        }
 
         var where = new StringBuilder("a.owner_id = @owner");
 
@@ -508,6 +522,7 @@ internal sealed class ListApplicationsHandler(
             ownerId,
             rows,
             page.Limit,
+            shownFields,
             a => SortKeys.Tagged(tag, SortKeys.ForAnswer(plan.Render(a.CustomFieldValues))),
             timeProvider.GetUtcNow(),
             cancellationToken);
@@ -531,6 +546,7 @@ internal sealed class ListApplicationsHandler(
         UserId ownerId,
         List<Application> rows,
         int limit,
+        IReadOnlyCollection<Guid> shownFields,
         Func<Application, string> sortKey,
         DateTimeOffset asOf,
         CancellationToken cancellationToken)
@@ -545,7 +561,8 @@ internal sealed class ListApplicationsHandler(
             a => a.ToSummary(
                 Name(names, a.CompanyId),
                 a.Stage.IsActive() ? a.Stage : closedFrom.GetValueOrDefault(a.Id),
-                interviews.GetValueOrDefault(a.Id)),
+                interviews.GetValueOrDefault(a.Id),
+                shownFields),
             a => new Cursor(a.Id, sortKey(a)));
     }
 
