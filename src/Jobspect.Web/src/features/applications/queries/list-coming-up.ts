@@ -3,14 +3,13 @@ import "server-only";
 import { ACTIVE_STAGES } from "@/lib/enums";
 
 import { DEFAULT_FILTERS } from "../filters";
-import { ownDatesOf, type OwnDate, type Reading } from "../next-date";
+import type { PanelRead } from "../panel-read";
+import type { ApplicationRow } from "../to-application-row";
 
 import { listApplications, MAX_PAGE_SIZE } from "./list-applications";
 
-export type ComingUp = { kind: "loaded"; dates: OwnDate[] } | { kind: "failed" };
-
 /**
- * What is owed and what is next, over the open applications.
+ * The open applications with something owed or something next on them, for the strip.
  *
  * A read of its own rather than a look at the first page of the list, which may be
  * filtered, sorted another way or searched. One page is enough of it: the order puts
@@ -20,12 +19,11 @@ export type ComingUp = { kind: "loaded"; dates: OwnDate[] } | { kind: "failed" }
  * A failure is returned rather than thrown, so that it costs the strip and not the
  * list under it.
  */
-export async function listComingUp(campaignId: string | null, reading: Reading): Promise<ComingUp> {
+export async function listComingUp(campaignId: string | null): Promise<PanelRead<ApplicationRow>> {
   const page = await listApplications({
     filters: { ...DEFAULT_FILTERS, stage: [...ACTIVE_STAGES], campaignId },
     limit: MAX_PAGE_SIZE,
   });
-  if (page.kind !== "page") return { kind: "failed" };
 
-  return { kind: "loaded", dates: ownDatesOf(page.rows, reading) };
+  return page.kind === "page" ? { kind: "loaded", items: page.rows } : { kind: "failed" };
 }

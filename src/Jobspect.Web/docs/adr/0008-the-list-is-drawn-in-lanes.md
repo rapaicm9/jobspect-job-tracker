@@ -31,8 +31,8 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 - **It opens with what is due soonest.** The next date is an interview, the closing date of a posting
   nobody has replied to, or an offer's decision date, in the board's own wording. Before those come the
   dates that have gone and are still owed something: an offer nobody has answered, and for a week an
-  interview with no result. Rows with nothing ahead follow, newest applied first. What counts is the
-  API's rule, repeated in the client because the row carries the dates and not which of them won.
+  interview with no result. Rows with nothing ahead follow, the open ones before the closed and each
+  newest applied first. What counts is the API's rule, repeated in the client because the row carries the dates and not which of them won.
 - **Only a date that asks something of the user stands out in the list.** An interview or a decision
   within three days is a chip, and an answer that is late is at full strength. A closing date is quiet
   however near, because the application is already in.
@@ -70,6 +70,10 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   were there. Any other way reads the list again, as far as that row.
 - **A row is a link from edge to edge with a menu on top of it**, as a card on the board is, and the
   menu holds the board's moves with Delete under them.
+- **The list is one stop for Tab**, a row and its menu, and the arrow keys go between rows as they do
+  between cards. Two stops a row were fifty to a page. A link at the start of the page skips to it.
+- **An application is fetched ahead once somebody looks like opening it**, and not because it is on the
+  screen. Its page reads it to name the browser's tab, so a list of links read every application in view.
 - **A row that has been moved stays where it is**, even when it no longer belongs under the filter or in
   that place in the order. One that left as it was changed could not be checked or put back. The action
   returns the row as it now stands (ADR 0005), because a reopened application has an interview again and
@@ -104,6 +108,8 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
   at every width.
+- **2027-01-01 — the keyboard, and what opening the list costs.** Two thirds of the API calls it made
+  were for applications nobody had opened, and the rest waited for each other in three rounds.
 - **2027-01-01 — small and short screens.** On the smallest phones, and on a laptop zoomed to 200%, what
   stood over the list filled the first screen and no application was on it.
 - **2027-01-01 — filters that say what they are, and the way back.** A filter picked in a panel left only

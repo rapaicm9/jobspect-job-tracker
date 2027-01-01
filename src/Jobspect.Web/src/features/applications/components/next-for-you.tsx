@@ -10,7 +10,7 @@ import { Corners } from "@/ui/corners";
 import { PanelNote } from "@/ui/panel";
 import { RefreshButton } from "@/ui/refresh-button";
 
-import type { ComingUp } from "../queries/list-coming-up";
+import type { ComingUp } from "../next-date";
 
 import { ApplicationLink } from "./application-link";
 import {

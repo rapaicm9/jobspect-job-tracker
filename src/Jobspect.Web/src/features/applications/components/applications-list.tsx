@@ -5,7 +5,15 @@
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { unstable_rethrow } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 import { useScopedHref } from "@/features/campaigns";
 import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
@@ -30,6 +38,7 @@ import { applicationsQueryKey, NOT_NARROWED, toSearch, type ApplicationFilters }
 import type { Reading } from "../next-date";
 import type { FirstPage, FirstPageProblem } from "../queries/list-applications";
 import type { RowMoveResult } from "../row-after-move";
+import { rowLink, rowMenu } from "../row-keyboard";
 import { legalMoves } from "../stage-moves";
 import { describeRow, type ApplicationRow } from "../to-application-row";
 import { fieldsToShow, type ViewPreferences } from "../view-preferences";
@@ -40,7 +49,7 @@ import { DeleteApplicationDialog } from "./delete-application-dialog";
 import { LanesExplained } from "./lanes-explained";
 import { searchControl } from "./list-tools";
 import { RowMenu } from "./row-menu";
-import type { ListFilters } from "./use-list-filters";
+import type { ListFilters, SetFilters } from "./use-list-filters";
 
 interface Page {
   rows: ApplicationRow[];
@@ -117,13 +126,6 @@ function write(applicationId: string, to: Stage, idempotencyKey: string): Promis
     isTerminalStage(to)
       ? closeRow({ applicationId, outcome: to, idempotencyKey })
       : advanceRow({ applicationId, targetStage: to, idempotencyKey }),
-  );
-}
-
-/** The link that opens a row, by its id, or the first there is. */
-function rowLink(rowId?: string): HTMLElement | null {
-  return document.querySelector(
-    rowId === undefined ? "[data-row-link]" : `[data-row-link="${rowId}"]`,
   );
 }
 
@@ -217,6 +219,29 @@ export function ApplicationsList({
   // Said when the list becomes another one, and not when it first arrives.
   const [told, setTold] = useState({ walk, hasChanged: false });
   if (told.walk !== walk) setTold({ walk, hasChanged: true });
+
+  const frame = useRef<HTMLDivElement>(null);
+  const [isHeld, setIsHeld] = useState(false);
+
+  /**
+   * For the headings alone, which stay at the top of the screen while the rows go by.
+   *
+   * Fewer rows than that make the page too short to be scrolled so far, and the heading
+   * that was pressed would go off down the screen. The list keeps a screen's height for
+   * as long as it takes, and the new rows start right under the headings.
+   */
+  const setFromHeading: SetFilters = (changes, options) => {
+    setIsHeld((frame.current?.getBoundingClientRect().top ?? 0) < 0);
+
+    return controls.setFilters(changes, options);
+  };
+
+  const toFirstRow = useEffectEvent(() => {
+    if (isHeld) frame.current?.scrollIntoView({ block: "start" });
+  });
+  useLayoutEffect(() => {
+    toFirstRow();
+  }, [walk]);
 
   /** The button that asked for more, until they are here. */
   const asked = useRef<{ button: HTMLElement; byKeyboard: boolean } | null>(null);
@@ -321,9 +346,7 @@ export function ApplicationsList({
     if (returnTo.current === null) return null;
 
     const { rowId, removed } = returnTo.current;
-    return removed
-      ? rowLink(rowId)
-      : document.querySelector<HTMLElement>(`[data-row-menu="${rowId}"]`);
+    return removed ? rowLink(rowId) : rowMenu(rowId);
   };
 
   /** What the last move or delete did, and what can be done about it. */
@@ -430,7 +453,7 @@ export function ApplicationsList({
   const hasOtherFilters = filterNames(filters, definitions).length > 0;
 
   return (
-    <div>
+    <div ref={frame} className={isHeld ? "min-h-dvh" : undefined}>
       {/* Live as well as a status, so that an open dialog does not hide it. New each time,
           so that the same answer to another question is said again. */}
       <p id="list-status" role="status" aria-live="polite" className="sr-only">
@@ -441,6 +464,7 @@ export function ApplicationsList({
 
       <ApplicationsTable
         {...controls}
+        setFilters={setFromHeading}
         rows={rows}
         density={preferences.density}
         details={preferences.shown}

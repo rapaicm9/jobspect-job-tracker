@@ -252,3 +252,6 @@ export function ownDatesOf(rows: readonly ApplicationRow[], reading: Reading): O
       brief,
     }));
 }
+
+/** What the strip over the list has to say, when it could be read. */
+export type ComingUp = { kind: "loaded"; dates: OwnDate[] } | { kind: "failed" };

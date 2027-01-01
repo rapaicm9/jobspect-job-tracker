@@ -3,6 +3,7 @@
 // Client-owned because its headings write the URL and its rows come from a client cache.
 
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { useId, useState } from "react";
 
 import { formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
 import { ACTIVE_STAGES, isActiveStage } from "@/lib/enums";
@@ -14,7 +15,8 @@ import { StageMark } from "@/ui/stage-mark";
 import { answersInBrief, type CustomFieldDefinition } from "../custom-field-answers";
 import { NATURAL_DIRECTION, toggled, type SortKey } from "../filters";
 import { nextDateOf, type Reading } from "../next-date";
-import type { ApplicationRow } from "../to-application-row";
+import { ROW_LINK, rowBeside } from "../row-keyboard";
+import { describeRow, type ApplicationRow } from "../to-application-row";
 import type { Density, Detail } from "../view-preferences";
 
 import { ApplicationLink } from "./application-link";
@@ -25,6 +27,8 @@ import type { ListFilters } from "./use-list-filters";
 
 const HEADING =
   "-mx-1.5 inline-flex h-8 min-h-(--target-min) items-center gap-1 rounded-lg px-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus-ring";
+
+const KEYS = "Arrow keys go from row to row, and Right to its menu.";
 
 /** Held to the word before it, so that no line of them starts with a dot. */
 const BETWEEN = "\u00a0· ";
@@ -80,6 +84,11 @@ export function ApplicationsTable({
 }: ApplicationsTableProps) {
   const sortedBy = filters.sortCustomFieldId === null ? filters.sortBy : null;
 
+  const keysId = useId();
+  /** The row the keyboard was last on, or the first once that one is not here. */
+  const [lastOn, setLastOn] = useState<string | null>(null);
+  const stop = rows.some(({ id }) => id === lastOn) ? lastOn : rows[0]?.id;
+
   /** Beside its column where there is one, and read out where the cells have no heading. */
   const sortHeading = (key: SortKey, label: string, withoutColumn: "sr-only" | "hidden") => {
     const isOn = sortedBy === key;
@@ -126,8 +135,10 @@ export function ApplicationsTable({
 
   return (
     <table
+      id="applications-list"
       role="table"
       aria-label="Applications"
+      aria-describedby={keysId}
       aria-busy={isPending}
       className={cn("block w-full text-sm", LANE_INSET, isPending && "opacity-60")}
     >
@@ -139,6 +150,18 @@ export function ApplicationsTable({
             className="text-left font-medium text-muted-foreground max-lg:sr-only"
           >
             Role
+            {/* Nothing else says that the arrows work here, and it is only of use to
+                whoever has the keyboard on a row. On one line, or the headings move. */}
+            <span id={keysId} hidden>
+              {KEYS}
+            </span>
+            <span
+              aria-hidden="true"
+              className="ml-3 hidden text-xs font-normal whitespace-nowrap [main:has([data-row-link]:focus-visible)_&]:inline"
+            >
+              <span className="max-[90rem]:hidden">{KEYS}</span>
+              <span className="min-[90rem]:hidden">Up, Down, or Right for its menu</span>
+            </span>
           </th>
 
           <th
@@ -194,7 +217,19 @@ export function ApplicationsTable({
         </tr>
       </thead>
 
-      <tbody role="rowgroup" className="block">
+      <tbody
+        role="rowgroup"
+        className="block"
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+          const next = rowBeside(event.currentTarget, event.target, event.key);
+          if (next === null) return;
+
+          event.preventDefault();
+          next.focus();
+        }}
+      >
         {rows.map((row) => (
           <Row
             key={row.id}
@@ -206,6 +241,10 @@ export function ApplicationsTable({
             reading={reading}
             menu={menu}
             isMoving={movingId === row.id}
+            isStop={stop === row.id}
+            onFocus={() => {
+              setLastOn(row.id);
+            }}
             onOpen={onOpen}
           />
         ))}
@@ -223,13 +262,16 @@ interface RowProps {
   reading: Reading;
   menu: RowMenuHandle;
   isMoving: boolean;
+  /** Whether Tab stops here. The arrow keys reach the others. */
+  isStop: boolean;
+  onFocus: () => void;
   onOpen: (rowId: string) => void;
 }
 
 /**
  * One application: a link from edge to edge with a menu on top of it, as a card on the
- * board is. The link is the role and only the role, so what a screen reader hears is the
- * name of the thing it opens.
+ * board is. It reads as the role and is named for the role and the company, which is what
+ * tells it from the next one.
  */
 function Row({
   row,
@@ -240,6 +282,8 @@ function Row({
   reading,
   menu,
   isMoving,
+  isStop,
+  onFocus,
   onOpen,
 }: RowProps) {
   const isOpen = isActiveStage(row.stage) || row.stage === "Unknown";
@@ -261,6 +305,7 @@ function Row({
     <tr
       role="row"
       aria-busy={isMoving}
+      onFocus={onFocus}
       className={cn(
         LIST_ROW,
         // Lighter than the page in light and not darker, or the quiet half of the row falls
@@ -282,7 +327,10 @@ function Row({
       >
         <ApplicationLink
           id={row.id}
-          data-row-link={row.id}
+          {...{ [ROW_LINK]: row.id }}
+          tabIndex={isStop ? 0 : -1}
+          // With the company, because a list of links has one role in it many times over.
+          aria-label={describeRow(row)}
           onClick={() => {
             onOpen(row.id);
           }}
@@ -350,7 +398,7 @@ function Row({
         role="cell"
         className="flex justify-end max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-my-3 max-lg:pointer-coarse:-mr-3.5 max-lg:pointer-coarse:-ml-1.5"
       >
-        <RowMenuButton row={row} menu={menu} />
+        <RowMenuButton row={row} menu={menu} isStop={isStop} />
       </td>
     </tr>
   );

@@ -1064,6 +1064,10 @@ function compareByNextDate(
     return descending ? right - left : left - right;
   }
 
+  // Open before closed, which is only ever a question where neither has a date.
+  const closed = Number(!PIPELINE.includes(a.stage)) - Number(!PIPELINE.includes(b.stage));
+  if (closed !== 0) return closed;
+
   if (a.appliedDate !== b.appliedDate) return a.appliedDate < b.appliedDate ? 1 : -1;
   return a.id < b.id ? 1 : -1;
 }

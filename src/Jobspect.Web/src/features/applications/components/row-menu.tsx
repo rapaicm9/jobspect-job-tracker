@@ -15,6 +15,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { MoveMenuItems } from "@/ui/move-menu";
 
+import { ROW_MENU } from "../row-keyboard";
 import { legalMoves } from "../stage-moves";
 import { describeRow, type ApplicationRow } from "../to-application-row";
 
@@ -24,15 +25,18 @@ export type RowMenuHandle = Menu.Handle<ApplicationRow>;
 export interface RowMenuButtonProps {
   row: ApplicationRow;
   menu: RowMenuHandle;
+  /** Whether its row is the one Tab stops at. */
+  isStop: boolean;
 }
 
 /** Over the row's link, which covers the rest of it. */
-export function RowMenuButton({ row, menu }: RowMenuButtonProps) {
+export function RowMenuButton({ row, menu, isStop }: RowMenuButtonProps) {
   return (
     <DropdownMenuTrigger
       handle={menu}
       payload={row}
-      data-row-menu={row.id}
+      {...{ [ROW_MENU]: row.id }}
+      tabIndex={isStop ? 0 : -1}
       // Which application, because a column of identical buttons is not what a screen
       // reader should hear.
       aria-label={`Move or delete ${describeRow(row)}`}

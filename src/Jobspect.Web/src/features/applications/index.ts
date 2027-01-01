@@ -17,6 +17,7 @@ export { EditableFacts } from "./components/editable-facts";
 export { InterviewsPanel } from "./components/interviews-panel";
 export { TransitionMenu } from "./components/transition-menu";
 export { NextForYou } from "./components/next-for-you";
+export { SkipToList } from "./components/skip-to-list";
 export {
   PAGE as LIST_PAGE,
   PAGE_ACTION as LIST_PAGE_ACTION,
@@ -45,7 +46,8 @@ export {
   type ApplicationPage,
 } from "./queries/list-applications";
 export { listApplicationContacts } from "./queries/list-contacts";
-export { listComingUp, type ComingUp } from "./queries/list-coming-up";
+export { ownDatesOf, type ComingUp } from "./next-date";
+export { listComingUp } from "./queries/list-coming-up";
 export { listUsedSources } from "./queries/list-sources";
 export { listCustomFieldDefinitions } from "./queries/list-custom-fields";
 export { listApplicationInterviews } from "./queries/list-interviews";
