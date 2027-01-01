@@ -337,7 +337,7 @@ EF exceptions never leave the host.
 | Identity | `POST /identity/register`, `/login`, `/refresh`, `/logout`, `/logout-all` |
 | Account | `GET`/`PUT`/`DELETE /account`, `GET /account/export` |
 | Billing | `GET /billing/plan`, `POST /billing/purchase` |
-| Applications | `GET`/`POST /applications`, `GET`/`PUT`/`DELETE /applications/{id}`, `POST /applications/{id}/transition` |
+| Applications | `GET`/`POST /applications`, `GET`/`PUT`/`DELETE /applications/{id}`, `POST /applications/{id}/transition`, `POST /applications/transitions` |
 | Companies | `GET /companies` (type-ahead) |
 | Contacts | `GET`/`POST /contacts`, `GET`/`PUT /contacts/{id}` |
 | Interviews | `GET`/`POST /applications/{applicationId}/interviews`, `GET`/`PUT /…/interviews/{interviewId}` |
@@ -641,6 +641,7 @@ reused, so gaps are expected.
 | [0016](docs/adr/0016-analytics-read-model.md) | Analytics read model |
 | [0017](docs/adr/0017-custom-field-charts-across-the-boundary.md) | Custom-field charts across the module boundary |
 | [0018](docs/adr/0018-the-committed-api-contract.md) | The committed API contract and client generation |
+| [0019](docs/adr/0019-moving-several-applications-at-once.md) | Moving several applications in one request |
 
 ### Web client
 

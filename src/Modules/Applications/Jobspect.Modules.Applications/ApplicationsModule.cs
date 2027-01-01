@@ -28,6 +28,7 @@ using Jobspect.Modules.Applications.Features.ListInterviews;
 using Jobspect.Modules.Applications.Features.ProvisionCampaign;
 using Jobspect.Modules.Applications.Features.SearchCompanies;
 using Jobspect.Modules.Applications.Features.TransitionApplication;
+using Jobspect.Modules.Applications.Features.TransitionApplications;
 using Jobspect.Modules.Applications.Features.UpdateApplication;
 using Jobspect.Modules.Applications.Features.UpdateCampaign;
 using Jobspect.Modules.Applications.Features.UpdateContact;
@@ -107,7 +108,9 @@ public static class ApplicationsModule
         builder.Services.AddScoped<ListApplicationsHandler>();
         builder.Services.AddScoped<NextDates>();
         builder.Services.AddScoped<UpdateApplicationHandler>();
+        builder.Services.AddScoped<StageMoves>();
         builder.Services.AddScoped<TransitionApplicationHandler>();
+        builder.Services.AddScoped<TransitionApplicationsHandler>();
         builder.Services.AddScoped<DeleteApplicationHandler>();
 
         builder.Services.AddScoped<ContactLinkGuard>();
@@ -176,6 +179,7 @@ public static class ApplicationsModule
         GetApplicationEndpoint.Map(applications);
         UpdateApplicationEndpoint.Map(applications);
         TransitionApplicationEndpoint.Map(applications);
+        TransitionApplicationsEndpoint.Map(applications);
         DeleteApplicationEndpoint.Map(applications);
 
         var contacts = api.MapGroup("/contacts");

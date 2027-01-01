@@ -689,6 +689,18 @@ internal static class ApiClient
         return client.SendAsync(request);
     }
 
+    /// <summary>Several moves in one request, each to a stage of its own.</summary>
+    public static Task<HttpResponseMessage> TransitionApplicationsAsync(
+        this HttpClient client, string? accessToken, params (Guid Id, string Stage)[] moves)
+    {
+        var request = Authorized(HttpMethod.Post, "/api/v1/applications/transitions", accessToken);
+        request.Content = JsonContent.Create(new
+        {
+            moves = moves.Select(move => new { applicationId = move.Id, targetStage = move.Stage }),
+        });
+        return client.SendAsync(request);
+    }
+
     /// <summary>
     /// A request with an <c>Idempotency-Key</c>, for the tests whose subject is
     /// the header rather than any one route. The route is written out at the call
