@@ -70,26 +70,32 @@ internal static class SortKeys
         _ => null,
     };
 
+    /// <summary>A closed application, which has no date either and comes after the open ones that have none.</summary>
+    private const string ClosedMarker = "c:";
+
     private const char PartSeparator = '|';
 
     /// <summary>
     /// The position in a sort by next date: where the row's own date falls, if it has
-    /// one, and the applied date that orders the rows level with it.
+    /// one, whether it is closed if it has none, and the applied date that orders the
+    /// rows level with it.
     /// <para>
     /// The instant the walk began goes with it. What is next depends on when it is
     /// asked, so a walk that read the clock again on every page would lose a row
     /// whose interview started between two of them.
     /// </para>
     /// </summary>
-    public static string ForNextDate(DateTimeOffset asOf, DateTimeOffset? nextAt, DateOnly appliedDate) =>
+    public static string ForNextDate(
+        DateTimeOffset asOf, DateTimeOffset? nextAt, bool closed, DateOnly appliedDate) =>
         string.Join(
             PartSeparator,
             From(asOf),
-            nextAt is { } at ? DatedPrefix + From(at) : Absent,
+            nextAt is { } at ? DatedPrefix + From(at) : closed ? ClosedMarker : Absent,
             From(appliedDate));
 
     /// <summary>Reads that position back, or null when the key was not written by a sort of this kind.</summary>
-    public static (DateTimeOffset AsOf, DateTimeOffset? NextAt, DateOnly AppliedDate)? ToNextDate(string value)
+    public static (DateTimeOffset AsOf, DateTimeOffset? NextAt, bool Closed, DateOnly AppliedDate)? ToNextDate(
+        string value)
     {
         if (value.Split(PartSeparator) is not [var asOfPart, var nextPart, var appliedPart]
             || ToInstant(asOfPart) is not { } asOf
@@ -98,14 +104,14 @@ internal static class SortKeys
             return null;
         }
 
-        if (nextPart == Absent)
+        if (nextPart is Absent or ClosedMarker)
         {
-            return (asOf, null, appliedDate);
+            return (asOf, null, nextPart is ClosedMarker, appliedDate);
         }
 
         return nextPart.StartsWith(DatedPrefix, StringComparison.Ordinal)
             && ToInstant(nextPart[DatedPrefix.Length..]) is { } nextAt
-                ? (asOf, nextAt, appliedDate)
+                ? (asOf, nextAt, false, appliedDate)
                 : null;
     }
 

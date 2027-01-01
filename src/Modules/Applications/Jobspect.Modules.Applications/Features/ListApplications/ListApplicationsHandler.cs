@@ -149,9 +149,10 @@ internal sealed class ListApplicationsHandler(
 
     /// <summary>
     /// Ordered by what is due next, which no column holds: see <see cref="NextDates"/>
-    /// for what counts. Rows level with each other, and the rows with nothing ahead of
-    /// them that follow whichever way the dates run, are newest applied first - so the
-    /// tail reads the way the list does by default.
+    /// for what counts. The rows with nothing ahead of them follow whichever way the
+    /// dates run, the open ones first: something may still come of those, and nothing
+    /// will of the closed. Rows level with each other are newest applied first, in the
+    /// dates and in both halves of the tail.
     /// <para>
     /// Every page is read as things stood when the first one was. The order depends on
     /// the clock, and one that moved between pages would drop a row from the dated part
@@ -168,7 +169,7 @@ internal sealed class ListApplicationsHandler(
         CancellationToken cancellationToken)
     {
         var asOf = timeProvider.GetUtcNow();
-        (DateTimeOffset? NextAt, DateOnly AppliedDate)? resume = null;
+        (DateTimeOffset? NextAt, bool Closed, DateOnly AppliedDate)? resume = null;
 
         if (page.Position is { } position)
         {
@@ -179,14 +180,19 @@ internal sealed class ListApplicationsHandler(
             }
 
             asOf = key.AsOf;
-            resume = (key.NextAt, key.AppliedDate);
+            resume = (key.NextAt, key.Closed, key.AppliedDate);
         }
 
         var query =
             from application in Narrow(ownerId, narrowing, probe)
             join next in await nextDates.ForAsync(ownerId, asOf, cancellationToken)
                 on application.Id equals next.Id
-            select new { Application = application, next.NextAt };
+            select new
+            {
+                Application = application,
+                next.NextAt,
+                Closed = OutcomeStages.Contains(application.Stage),
+            };
 
         if (resume is { } last && page.Position is { Id: var lastId })
         {
@@ -194,9 +200,14 @@ internal sealed class ListApplicationsHandler(
 
             if (last.NextAt is not { } at)
             {
+                var closed = last.Closed;
+
+                // Past the open half, or further along whichever half this stopped in.
                 query = query.Where(row => row.NextAt == null
-                    && (row.Application.AppliedDate < appliedDate
-                        || (row.Application.AppliedDate == appliedDate && row.Application.Id < lastId)));
+                    && ((!closed && row.Closed)
+                        || (row.Closed == closed
+                            && (row.Application.AppliedDate < appliedDate
+                                || (row.Application.AppliedDate == appliedDate && row.Application.Id < lastId)))));
             }
             else
             {
@@ -219,7 +230,9 @@ internal sealed class ListApplicationsHandler(
             ? undatedLast.ThenByDescending(row => row.NextAt)
             : undatedLast.ThenBy(row => row.NextAt);
 
+        // Only ever a question in the tail, since a closed application has no next date.
         var rows = await ordered
+            .ThenBy(row => row.Closed)
             .ThenByDescending(row => row.Application.AppliedDate)
             .ThenByDescending(row => row.Application.Id)
             .Take(page.Limit + 1)
@@ -232,7 +245,8 @@ internal sealed class ListApplicationsHandler(
             [.. rows.Select(row => row.Application)],
             page.Limit,
             shownFields,
-            a => SortKeys.Tagged(sort.Tag, SortKeys.ForNextDate(asOf, nextAt[a.Id], a.AppliedDate)),
+            a => SortKeys.Tagged(
+                sort.Tag, SortKeys.ForNextDate(asOf, nextAt[a.Id], a.Stage.IsTerminal(), a.AppliedDate)),
             asOf,
             cancellationToken);
     }

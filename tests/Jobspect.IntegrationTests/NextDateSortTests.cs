@@ -182,6 +182,24 @@ public sealed class NextDateSortTests(ApiFixture fixture)
     [Theory]
     [InlineData("asc")]
     [InlineData("desc")]
+    public async Task Open_rows_with_nothing_ahead_come_before_closed_ones(string direction)
+    {
+        var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
+        await AddAsync(tokens, "Open, older", appliedDate: "2026-07-10");
+        await AddAsync(tokens, "Open, newer", appliedDate: "2026-07-14");
+        foreach (var (role, applied) in new[] { ("Closed, older", "2026-07-12"), ("Closed, newer", "2026-07-20") })
+        {
+            await MoveAsync(tokens, (await AddAsync(tokens, role, appliedDate: applied)).Id, "Rejected");
+        }
+
+        string[] expected = ["Open, newer", "Open, older", "Closed, newer", "Closed, older"];
+        (await RolesAsync(tokens, direction)).ShouldBe(expected);
+        (await WalkAsync(tokens, direction)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("asc")]
+    [InlineData("desc")]
     public async Task Every_page_boundary_repeats_nothing_and_drops_nothing(string direction)
     {
         var tokens = await fixture.RegisterWithDefaultCampaignAsync(_client, Ct);
@@ -201,19 +219,7 @@ public sealed class NextDateSortTests(ApiFixture fixture)
             ? ["C", "B", "A", "D", "G", "F", "E"]
             : ["D", "C", "B", "A", "G", "F", "E"]);
 
-        var walked = new List<string>();
-        string? cursor = null;
-        do
-        {
-            var page = await (await _client.ListApplicationsAsync(
-                    tokens.AccessToken, limit: 1, cursor: cursor, sortBy: "nextDate", sortDirection: direction))
-                .ReadPageAsync<ApplicationSummaryView>();
-            walked.AddRange(page.Items.Select(row => row.Role));
-            cursor = page.NextCursor;
-        }
-        while (cursor is not null);
-
-        walked.ShouldBe(whole);
+        (await WalkAsync(tokens, direction)).ShouldBe(whole);
     }
 
     [Fact]
@@ -382,6 +388,24 @@ public sealed class NextDateSortTests(ApiFixture fixture)
         (await (await _client.ListApplicationsAsync(
             tokens.AccessToken, limit: 1, sortBy: sortBy, sortDirection: direction))
             .ReadPageAsync<ApplicationSummaryView>()).NextCursor.ShouldNotBeNull();
+
+    /// <summary>The same list a row at a time, so that every row is a page boundary.</summary>
+    private async Task<IReadOnlyList<string>> WalkAsync(AuthTokens tokens, string direction)
+    {
+        var walked = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var page = await (await _client.ListApplicationsAsync(
+                    tokens.AccessToken, limit: 1, cursor: cursor, sortBy: "nextDate", sortDirection: direction))
+                .ReadPageAsync<ApplicationSummaryView>();
+            walked.AddRange(page.Items.Select(row => row.Role));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return walked;
+    }
 
     private async Task<IReadOnlyList<ApplicationSummaryView>> RowsAsync(AuthTokens tokens) =>
         await (await _client.ListApplicationsAsync(tokens.AccessToken)).ReadApplicationListAsync();
