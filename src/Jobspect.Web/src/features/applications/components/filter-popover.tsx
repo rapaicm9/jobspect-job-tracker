@@ -3,8 +3,10 @@
 // Client-owned because a popover is open or it is not.
 
 import { ListFilter } from "lucide-react";
+import { useRef } from "react";
 
 import { TERMINAL_STAGES } from "@/lib/enums";
+import { handFocusOn } from "@/lib/hand-focus-on";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/ui/popover";
@@ -28,6 +30,7 @@ export function FilterPopover({
   definitions,
   canUseCustomFields,
 }: FilterPopoverProps) {
+  const outcomeControls = useRef<HTMLFieldSetElement>(null);
   const outcomes = outcomesOf(filters);
   const isOn = outcomes.length > 0 || (canUseCustomFields && filters.customFieldId !== null);
 
@@ -50,7 +53,7 @@ export function FilterPopover({
       <PopoverContent align="end" className="flex w-88 flex-col gap-4">
         <PopoverTitle className="sr-only">Filter</PopoverTitle>
 
-        <fieldset>
+        <fieldset ref={outcomeControls}>
           <legend className="font-medium">Outcome</legend>
           <div className="mt-2 flex flex-wrap gap-1">
             {TERMINAL_STAGES.map((outcome) => {
@@ -86,6 +89,8 @@ export function FilterPopover({
 
         {isNarrowed(filters) && (
           <Button
+            // It goes as soon as it has been pressed, there being nothing left to clear.
+            ref={handFocusOn(() => outcomeControls.current?.querySelector("button"))}
             type="button"
             variant="outline"
             className="self-start"

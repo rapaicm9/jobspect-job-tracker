@@ -24,6 +24,9 @@ function PopoverContent({
   Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
   return (
     <PopoverPrimitive.Portal>
+      {/* Unseen, and there to be pressed. Without it the press that closes the popover
+          also reaches whatever is under the pointer, and opens that. */}
+      <PopoverPrimitive.Backdrop className="fixed inset-0 z-50" />
       <PopoverPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}

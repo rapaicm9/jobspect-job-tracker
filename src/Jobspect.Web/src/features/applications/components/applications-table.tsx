@@ -243,14 +243,16 @@ function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }:
           // underneath is ever what the pointer is over.
           title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
           className={cn(
-            "scroll-mt-14 scroll-mb-24 underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
+            "scroll-mt-14 scroll-mb-24 wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
             isOpen ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
           {row.role}
         </ApplicationLink>
         {about.length > 0 && (
-          <p className="text-xs text-pretty text-muted-foreground">{about.join(" · ")}</p>
+          <p className="text-xs text-pretty wrap-anywhere text-muted-foreground">
+            {about.join(" · ")}
+          </p>
         )}
       </th>
 

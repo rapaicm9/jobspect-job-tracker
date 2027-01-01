@@ -4,6 +4,7 @@
 
 import { useState, useTransition } from "react";
 
+import { tooManyRequests } from "@/lib/rate-limit";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
 import {
@@ -82,11 +83,7 @@ export function DeleteApplicationDialog(props: DeleteApplicationDialogProps) {
         case "rate-limited":
           // The opposite advice from the others: trying again immediately is
           // what keeps the budget spent.
-          setProblem(
-            result.retryAfterSeconds === null
-              ? "Too many requests just now. Wait a moment and try again."
-              : `Too many requests just now. Try again in ${result.retryAfterSeconds}s.`,
-          );
+          setProblem(tooManyRequests(result.retryAfterSeconds));
           return;
 
         case "unavailable":
@@ -114,7 +111,7 @@ export function DeleteApplicationDialog(props: DeleteApplicationDialogProps) {
         finalFocus={"trigger" in props ? undefined : props.returnFocus}
       >
         <DialogHeader>
-          <DialogTitle className="leading-snug">Delete {subject}?</DialogTitle>
+          <DialogTitle className="leading-snug wrap-anywhere">Delete {subject}?</DialogTitle>
           <DialogDescription>
             Its interviews, contacts and history go with it. This cannot be undone.
           </DialogDescription>
@@ -141,8 +138,17 @@ export function DeleteApplicationDialog(props: DeleteApplicationDialogProps) {
               that does the thing, and the tint cannot clear 4.5:1 on a raised
               surface in dark. Not the default focus either - the destructive
               choice should be chosen rather than arrived at by pressing Enter
-              on a dialog that has just opened. */}
-          <Button type="button" variant="destructiveSolid" disabled={isDeleting} onClick={confirm}>
+              on a dialog that has just opened.
+
+              It keeps focus while it is busy. A disabled button lets go of it, and a
+              refusal would then leave a keyboard outside the dialog it is about. */}
+          <Button
+            type="button"
+            variant="destructiveSolid"
+            disabled={isDeleting}
+            focusableWhenDisabled
+            onClick={confirm}
+          >
             {isDeleting ? "Deleting…" : "Delete"}
           </Button>
         </DialogFooter>

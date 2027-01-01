@@ -1,4 +1,5 @@
 import { isTerminalStage, type Stage } from "@/lib/enums";
+import { seconds } from "@/lib/rate-limit";
 
 /**
  * What moving an application can answer, on the board and in the list.
@@ -100,7 +101,7 @@ export function problemFor(result: MoveOutcome, subject: string, to: Stage): str
       // long instead whenever the API named a figure.
       return result.retryAfterSeconds === null
         ? `${stayed} Too many changes at once. Wait a moment before moving anything else.`
-        : `${stayed} Too many changes at once. Try again in ${String(result.retryAfterSeconds)} seconds.`;
+        : `${stayed} Too many changes at once. Try again in ${seconds(result.retryAfterSeconds)}.`;
 
     case "failed":
       return `${stayed} Something went wrong while saving it.`;

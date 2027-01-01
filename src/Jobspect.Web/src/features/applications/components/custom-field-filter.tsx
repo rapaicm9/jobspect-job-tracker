@@ -1,9 +1,10 @@
 "use client";
 
 import { useQueryStates } from "nuqs";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { UpgradePrompt } from "@/features/billing";
+import { handFocusOn } from "@/lib/hand-focus-on";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
@@ -37,6 +38,7 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
   );
   // Chosen, but with no value to match yet, which is not a filter.
   const [picked, setPicked] = useState<string | null>(null);
+  const fieldControl = useRef<HTMLSelectElement>(null);
 
   const fields = (definitions ?? []).filter(({ type }) => type !== null);
   // Nothing to filter by, and Settings is where that changes. Said there rather
@@ -63,6 +65,7 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <NativeSelect
+          ref={fieldControl}
           aria-label="Field"
           value={field?.id ?? ""}
           onChange={(event) => {
@@ -80,8 +83,9 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
 
         {entitled && field !== undefined && (
           <ValueControl
-            // A new field, or a filter changed by a link, starts from its own value.
-            key={`${field.id}:${field.id === active ? (filters.customFieldValue ?? "") : ""}`}
+            // By the field alone. Applying a value would otherwise replace the control it
+            // was just given to, and take focus away with it.
+            key={field.id}
             field={field}
             value={field.id === active ? (filters.customFieldValue ?? "") : ""}
             onApply={apply}
@@ -89,7 +93,13 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
         )}
 
         {active !== null && (
-          <Button type="button" size="sm" variant="ghost" onClick={clear}>
+          <Button
+            ref={handFocusOn(() => fieldControl.current)}
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={clear}
+          >
             Clear<span className="sr-only"> your fields filter</span>
           </Button>
         )}
@@ -113,6 +123,13 @@ interface ValueControlProps {
 /** Choices apply as they are made. Anything typed waits to be finished. */
 function ValueControl({ field, value, onApply }: ValueControlProps) {
   const [typed, setTyped] = useState(value);
+
+  // What is applied has changed, here or by a link, and that is what this now says.
+  const [applied, setApplied] = useState(value);
+  if (applied !== value) {
+    setApplied(value);
+    setTyped(value);
+  }
 
   const choices =
     field.type === "Checkbox"

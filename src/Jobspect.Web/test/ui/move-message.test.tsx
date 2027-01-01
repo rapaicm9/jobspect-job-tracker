@@ -8,7 +8,7 @@ import { MoveMessage, type Message } from "@/ui/move-message";
 const SENTENCE = "Frontend Engineer at Acme moved to Interview.";
 
 function moved(run = vi.fn()): Message {
-  return { kind: "moved", text: SENTENCE, action: { kind: "undo", run }, answering: false };
+  return { kind: "done", text: SENTENCE, action: { kind: "undo", run }, answering: false };
 }
 
 const REFUSED: Message = {
@@ -78,6 +78,40 @@ describe("how long a message stays", () => {
     expect(onDismiss).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("once its button has been answered from the keyboard", () => {
+  async function answer(onDismiss: () => void, returnFocus?: () => HTMLElement | null) {
+    const shared = { onDismiss, returnFocus };
+    const { rerender } = render(<MoveMessage message={moved()} {...shared} />);
+    act(() => {
+      screen.getByRole("button", { name: "Undo" }).focus();
+    });
+
+    rerender(<MoveMessage message={{ ...moved(), action: null }} {...shared} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it("gives focus to what it was about", async () => {
+    const row = document.createElement("button");
+    document.body.append(row);
+
+    await answer(vi.fn(), () => row);
+
+    expect(document.activeElement).toBe(row);
+    row.remove();
+  });
+
+  it("does not go on waiting for somebody who has left", async () => {
+    const onDismiss = vi.fn();
+    await answer(onDismiss);
+
+    wait(10_500);
+
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 });

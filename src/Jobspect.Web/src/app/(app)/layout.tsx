@@ -3,7 +3,7 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { listCampaigns } from "@/features/campaigns/server";
 import { AppHeader } from "@/features/shell";
-import { getAccount, UpstreamError, type Account } from "@/server/dal";
+import { getAccount, orUpstreamError, UpstreamError } from "@/server/dal";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -13,13 +13,10 @@ export const metadata: Metadata = { robots: { index: false } };
  * Caught here because an error in a layout passes over the boundary beside it
  * and takes the whole screen, navigation included - over one line of text.
  */
-async function readAccount(): Promise<Account | null> {
-  try {
-    return await getAccount();
-  } catch (cause) {
-    if (cause instanceof UpstreamError) return null;
-    throw cause;
-  }
+async function readEmail(): Promise<string | null> {
+  const account = await orUpstreamError(getAccount());
+
+  return account === null || account instanceof UpstreamError ? null : account.email;
 }
 
 /**
@@ -38,7 +35,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   // Both memoised for the render pass, and both read here because the header
   // needs them on every screen. The campaigns call is the one ongoing cost of a
   // global switcher: one small request per authenticated navigation.
-  const [account, campaigns] = await Promise.all([readAccount(), listCampaigns()]);
+  const [email, campaigns] = await Promise.all([readEmail(), listCampaigns()]);
 
   return (
     // Above the header rather than around the list, which is where it started.
@@ -57,7 +54,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         Skip to content
       </a>
 
-      <AppHeader email={account?.email ?? null} campaigns={campaigns} />
+      <AppHeader email={email} campaigns={campaigns} />
 
       {/* tabIndex -1 so the skip link actually moves focus. A fragment link to a
           non-focusable element scrolls the page and leaves focus in the header,

@@ -16,6 +16,10 @@ const ROWS = 12;
 export function ApplicationsSkeleton() {
   return (
     <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+      <p role="status" className="sr-only">
+        Loading applications…
+      </p>
+
       <div className="flex items-center justify-between gap-4">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-7 min-h-(--target-min) w-32 max-[23.25rem]:w-16" />

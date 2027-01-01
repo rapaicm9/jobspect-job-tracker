@@ -7,10 +7,13 @@ import { RouteError, type RouteErrorBoundaryProps } from "@/ui/route-error";
 
 export default function ApplicationsError(props: RouteErrorBoundaryProps) {
   return (
-    <RouteError
-      {...props}
-      title="We could not load your applications"
-      description="Nothing has changed - this is a problem reading them, not a problem with them. Trying again usually works."
-    />
+    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
+      <RouteError
+        {...props}
+        title="We could not load your applications"
+        description="Nothing you recorded has changed. Trying again usually works."
+      />
+    </div>
   );
 }

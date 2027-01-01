@@ -2,6 +2,7 @@ import "server-only";
 
 import { api } from "@/server/api/client";
 import { ACTIVE_STAGES, STAGES } from "@/lib/enums";
+import { tooManyRequests } from "@/lib/rate-limit";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
 
@@ -34,6 +35,8 @@ export type ApplicationPage =
   | { kind: "reset" }
   /** A custom-field filter the API would not take, and its sentence saying why. */
   | { kind: "refused"; detail: string }
+  /** The budget is spent. Retrying now is what keeps it spent. */
+  | { kind: "rate-limited"; retryAfterSeconds: number | null }
   | { kind: "failed" };
 
 /**
@@ -116,6 +119,8 @@ export async function listApplications({
           kind: "refused",
           detail: result.failure.problem.detail ?? "That filter could not be used.",
         };
+      case "rate-limited":
+        return { kind: "rate-limited", retryAfterSeconds: result.failure.retryAfterSeconds };
       default:
         return { kind: "failed" };
     }
@@ -128,25 +133,49 @@ export async function listApplications({
   };
 }
 
+/** Why there is no first page, and what to say about it. */
+export type FirstPageProblem =
+  /** The filter is at fault, and the reader can change it. */
+  | { kind: "refused"; text: string }
+  /** Nothing they did, and asking again may well work. */
+  | { kind: "unread"; text: string };
+
+export interface FirstPage {
+  rows: ApplicationRow[];
+  nextCursor: string | null;
+  /** No rows because of this, and not because there are none. */
+  problem: FirstPageProblem | null;
+}
+
+/** A first page that could not be read, saying how long to wait when the API did. */
+export function unreadPage(failure: {
+  kind: string;
+  retryAfterSeconds?: number | null;
+}): FirstPage {
+  const text =
+    failure.kind === "rate-limited"
+      ? tooManyRequests(failure.retryAfterSeconds ?? null)
+      : "Nothing you recorded has changed. Trying again usually works.";
+
+  return { rows: [], nextCursor: null, problem: { kind: "unread", text } };
+}
+
 /**
  * The first page, for the Server Component that renders it.
  *
- * Throws where the paged read returns, because the two failures mean different
- * things at this point: the route's error boundary is the right answer for a
- * first page nobody can read, and there is no earlier page to fall back to.
+ * A failure is returned here too. It costs the rows, and the title, the strip and the
+ * filters that would undo it all stand without them - which the route's error boundary
+ * would take away.
  */
-export async function listFirstPage(
-  filters: ApplicationFilters,
-): Promise<{ rows: ApplicationRow[]; nextCursor: string | null; refused: string | null }> {
+export async function listFirstPage(filters: ApplicationFilters): Promise<FirstPage> {
   const page = await listApplications({ filters });
 
-  // A refused filter is the reader's to change, and the bar that changes it is
-  // on this page rather than behind its error boundary.
-  if (page.kind === "refused") return { rows: [], nextCursor: null, refused: page.detail };
-
-  if (page.kind !== "page") {
-    throw new Error(`The applications list could not be read: ${page.kind}.`);
+  switch (page.kind) {
+    case "page":
+      return { rows: page.rows, nextCursor: page.nextCursor, problem: null };
+    case "refused":
+      return { rows: [], nextCursor: null, problem: { kind: "refused", text: page.detail } };
+    default:
+      return unreadPage(page);
   }
-
-  return { rows: page.rows, nextCursor: page.nextCursor, refused: null };
 }

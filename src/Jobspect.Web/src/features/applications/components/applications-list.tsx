@@ -4,15 +4,19 @@
 // the render that produced page 1, and a keyset walk has to accumulate.
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { unstable_rethrow } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { campaignNamesInView } from "@/features/campaigns";
 import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
+import { handFocusOn } from "@/lib/hand-focus-on";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
 import { isWorthRetrying, problemFor, successFor, undoneFor } from "@/lib/move-outcome";
+import { tooManyRequests } from "@/lib/rate-limit";
 import { Button } from "@/ui/button";
 import { createDropdownMenuHandle } from "@/ui/dropdown-menu";
 import { MoveMessage, type Message } from "@/ui/move-message";
+import { RefreshButton } from "@/ui/refresh-button";
 
 import { advanceRow } from "../actions/advance-row";
 import { closeRow } from "../actions/close-row";
@@ -21,6 +25,7 @@ import { fetchApplicationsPage } from "../actions/fetch-applications-page";
 import { CursorResetError } from "../cursor-reset";
 import { applicationsQueryKey, NOT_NARROWED, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
+import type { FirstPage, FirstPageProblem } from "../queries/list-applications";
 import type { RowMoveResult } from "../row-after-move";
 import { legalMoves } from "../stage-moves";
 import { describeRow, type ApplicationRow } from "../to-application-row";
@@ -46,14 +51,61 @@ export interface ApplicationsListProps {
   campaigns: { id: string; name: string }[];
   reading: Reading;
   /** Page one, rendered by the server. Seeds the cache rather than refetching. */
-  initialPage: Page;
+  initialPage: FirstPage;
+}
+
+/**
+ * A first page that was not read is not the list, so it is not kept as the list. Seeded
+ * under the same key it would still be there, empty, once the real one had been read.
+ */
+function keyFor(filters: ApplicationFilters, problem: FirstPageProblem | null): readonly unknown[] {
+  const key = applicationsQueryKey(filters);
+
+  return problem === null ? key : [...key, problem.kind];
+}
+
+/** What a page that did not arrive says for itself, when it could say anything. */
+class NextPageError extends Error {
+  constructor(readonly wait: string | null) {
+    super("The next page could not be read.");
+    this.name = "NextPageError";
+  }
+}
+
+/**
+ * An action's answer, or that there was none.
+ *
+ * Without a connection an action rejects instead of answering, and left alone that
+ * takes the whole page with it.
+ */
+async function answerTo<T>(asked: Promise<T>): Promise<T | { kind: "unavailable" }> {
+  try {
+    return await asked;
+  } catch (cause) {
+    // A session that has ended sends the browser to log in by the same way out.
+    unstable_rethrow(cause);
+    return { kind: "unavailable" };
+  }
 }
 
 /** Each action is bounded to its own kind of stage, so the destination picks between them. */
 function write(applicationId: string, to: Stage, idempotencyKey: string): Promise<RowMoveResult> {
-  return isTerminalStage(to)
-    ? closeRow({ applicationId, outcome: to, idempotencyKey })
-    : advanceRow({ applicationId, targetStage: to, idempotencyKey });
+  return answerTo(
+    isTerminalStage(to)
+      ? closeRow({ applicationId, outcome: to, idempotencyKey })
+      : advanceRow({ applicationId, targetStage: to, idempotencyKey }),
+  );
+}
+
+/** The link that opens a row, by its id, or the first there is. */
+function rowLink(rowId?: string): HTMLElement | null {
+  return document.querySelector(
+    rowId === undefined ? "[data-row-link]" : `[data-row-link="${rowId}"]`,
+  );
+}
+
+function searchField(): HTMLElement | null {
+  return document.querySelector("[data-list-search]");
 }
 
 /** The row as the move leaves it, for when it could not be read again. */
@@ -72,10 +124,21 @@ export function ApplicationsList({
   initialPage,
 }: ApplicationsListProps) {
   const queryClient = useQueryClient();
-  const queryKey = applicationsQueryKey(filters);
+  const { problem } = initialPage;
+  const queryKey = keyFor(filters, problem);
+  const walk = JSON.stringify(queryKey);
 
-  const { data, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const {
+    data,
+    error,
+    errorUpdateCount,
+    fetchNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
     queryKey,
+    enabled: problem === null,
     queryFn: async ({ pageParam }) => {
       const result = await fetchApplicationsPage({ filters, cursor: pageParam });
 
@@ -83,7 +146,10 @@ export function ApplicationsList({
       // fetch and the effect below can recognise it. On the server it was a
       // value, because a class does not survive an action.
       if (result.kind === "reset") throw new CursorResetError();
-      if (result.kind !== "page") throw new Error("The next page could not be read.");
+      if (result.kind === "rate-limited") {
+        throw new NextPageError(tooManyRequests(result.retryAfterSeconds));
+      }
+      if (result.kind !== "page") throw new NextPageError(null);
 
       return { rows: result.rows, nextCursor: result.nextCursor };
     },
@@ -110,6 +176,28 @@ export function ApplicationsList({
   }, [error, queryClient, queryKey]);
 
   const rows = data.pages.flatMap((page) => page.rows);
+
+  // Said when the list becomes another one, and not when it first arrives.
+  const [told, setTold] = useState({ walk, hasChanged: false });
+  if (told.walk !== walk) setTold({ walk, hasChanged: true });
+
+  /** The button that asked for more, until they are here. */
+  const asked = useRef<{ button: HTMLElement; byKeyboard: boolean } | null>(null);
+  const pageCount = data.pages.length;
+  const newest = data.pages.at(-1)?.rows[0]?.id;
+
+  useEffect(() => {
+    const from = asked.current;
+    asked.current = null;
+    // One page again is a walk that started over, and its rows are not what was asked for.
+    if (from === null || newest === undefined || pageCount === 1) return;
+
+    // Anybody who has gone somewhere else since is left there.
+    const { activeElement } = document;
+    if (activeElement !== from.button && activeElement !== document.body) return;
+
+    rowLink(newest)?.focus({ preventScroll: !from.byKeyboard });
+  }, [pageCount, newest]);
 
   /**
    * Changes rows of the walk where they are.
@@ -139,7 +227,23 @@ export function ApplicationsList({
   /** The one menu every row's button opens. */
   const [menu] = useState(() => createDropdownMenuHandle<ApplicationRow>());
 
-  /** What the last move did, and what can be done about it. */
+  /**
+   * Where focus belongs once the dialog has closed or the message has been answered: the
+   * button of the row it was about, or the row that took its place. Looked up at the
+   * time, because that row may be gone.
+   */
+  const returnTo = useRef<{ rowId: string; removed: boolean } | null>(null);
+
+  const returnFocus = (): HTMLElement | null => {
+    if (returnTo.current === null) return null;
+
+    const { rowId, removed } = returnTo.current;
+    return removed
+      ? rowLink(rowId)
+      : document.querySelector<HTMLElement>(`[data-row-menu="${rowId}"]`);
+  };
+
+  /** What the last move or delete did, and what can be done about it. */
   const [message, setMessage] = useState<Message | null>(null);
   const dismiss = useCallback(() => {
     setMessage(null);
@@ -163,6 +267,8 @@ export function ApplicationsList({
     const from = row.stage;
     // The menu offers no move out of a stage this build does not know.
     if (from === UNKNOWN_STAGE) return;
+
+    returnTo.current = { rowId: row.id, removed: false };
 
     const subject = describeRow(row);
 
@@ -208,7 +314,7 @@ export function ApplicationsList({
       const canUndo = !undoing && [...advanceTo, ...closeAs].includes(from);
 
       setMessage({
-        kind: "moved",
+        kind: "done",
         answering: false,
         text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
         action: canUndo ? { kind: "undo", run: answer(moved, from, { undoing: true }) } : null,
@@ -219,21 +325,6 @@ export function ApplicationsList({
   const [deleting, setDeleting] = useState<ApplicationRow | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  /**
-   * Where focus belongs once the dialog has closed: the row's own button, or the row that
-   * took its place. Looked up at the time, because the row it was opened from may be gone.
-   */
-  const returnTo = useRef<{ rowId: string; removed: boolean } | null>(null);
-
-  const returnFocus = (): HTMLElement | null => {
-    if (returnTo.current === null) return null;
-
-    const { rowId, removed } = returnTo.current;
-    return document.querySelector<HTMLElement>(
-      removed ? `[data-row-link="${rowId}"]` : `[data-row-menu="${rowId}"]`,
-    );
-  };
-
   const campaignNames = campaignNamesInView(
     rows.map((row) => row.campaignId),
     campaigns,
@@ -241,6 +332,14 @@ export function ApplicationsList({
 
   return (
     <div>
+      {/* Live as well as a status, so that an open dialog does not hide it. New each time,
+          so that the same answer to another question is said again. */}
+      <p id="list-status" role="status" aria-live="polite" className="sr-only">
+        {told.hasChanged && problem === null && (
+          <span key={walk}>{rows.length === 0 ? "No applications match." : "List updated."}</span>
+        )}
+      </p>
+
       <ApplicationsTable
         {...controls}
         rows={rows}
@@ -252,13 +351,31 @@ export function ApplicationsList({
         movingId={movingId}
       />
 
-      {rows.length === 0 && (
+      {problem?.kind === "unread" && (
+        // In place of the rows and of nothing else. The headings above are filters, and
+        // pressing one again may be the way back.
+        <div
+          role="alert"
+          className="mt-4 rounded-lg border border-border px-6 py-12 text-center text-sm"
+        >
+          <p className="font-medium text-foreground">We could not load your applications</p>
+          <p className="mx-auto mt-1 mb-4 max-w-prose text-balance text-muted-foreground">
+            {problem.text}
+          </p>
+          <RefreshButton ref={handFocusOn(() => rowLink() ?? searchField())} />
+        </div>
+      )}
+
+      {rows.length === 0 && problem === null && (
         // Distinct from the empty account, which the page renders instead of this whole
         // component. Nothing is wrong here - the filters just do not match anything - and
         // what is above stays on screen so that it can be undone.
         <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-dashed border-border px-6 py-12 text-center">
           <p className="text-sm text-muted-foreground">No applications match these filters.</p>
           <Button
+            // Not under a finger, where a field that takes focus brings up a keyboard
+            // over the list that has just come back.
+            ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
             type="button"
             variant="outline"
             onClick={() => {
@@ -274,10 +391,16 @@ export function ApplicationsList({
         // Remounted when the filters change, which is what gives a new walk its
         // own automatic first step. Holding that in state and clearing it from
         // an effect would be the same thing with a render in between.
-        key={JSON.stringify(queryKey)}
+        key={walk}
         hasNextPage={hasNextPage}
         isFetching={isFetchingNextPage}
-        onLoadMore={() => void fetchNextPage()}
+        hasFailed={isFetchNextPageError && !(error instanceof CursorResetError)}
+        failures={errorUpdateCount}
+        wait={error instanceof NextPageError ? error.wait : null}
+        onLoadMore={(button) => {
+          asked.current = button && { button, byKeyboard: button.matches(":focus-visible") };
+          void fetchNextPage();
+        }}
       />
 
       <RowMenu
@@ -301,7 +424,7 @@ export function ApplicationsList({
           onOpenChange={setIsDeleteOpen}
           returnFocus={returnFocus}
           onConfirm={async () => {
-            const result = await deleteApplication({ applicationId: deleting.id });
+            const result = await answerTo(deleteApplication({ applicationId: deleting.id }));
 
             if (result.kind === "deleted") {
               const at = rows.findIndex((row) => row.id === deleting.id);
@@ -309,6 +432,12 @@ export function ApplicationsList({
 
               returnTo.current = beside === undefined ? null : { rowId: beside.id, removed: true };
               changeRows((current) => current.filter((row) => row.id !== deleting.id));
+              setMessage({
+                kind: "done",
+                answering: false,
+                text: `${describeRow(deleting)} was deleted.`,
+                action: null,
+              });
             }
 
             return result;
@@ -316,7 +445,7 @@ export function ApplicationsList({
         />
       )}
 
-      <MoveMessage message={message} onDismiss={dismiss} />
+      <MoveMessage message={message} onDismiss={dismiss} returnFocus={returnFocus} />
     </div>
   );
 }
@@ -324,7 +453,13 @@ export function ApplicationsList({
 interface LoadMoreProps {
   hasNextPage: boolean;
   isFetching: boolean;
-  onLoadMore: () => void;
+  hasFailed: boolean;
+  /** How many times so far, so that failing again is said again. */
+  failures: number;
+  /** What the API said about trying again, if it said anything. */
+  wait: string | null;
+  /** With the button that was pressed, or without one when nobody asked. */
+  onLoadMore: (button: HTMLElement | null) => void;
 }
 
 /**
@@ -348,7 +483,14 @@ interface LoadMoreProps {
  * only number available is how many rows happen to be loaded, and that reads as
  * a total.
  */
-function LoadMore({ hasNextPage, isFetching, onLoadMore }: LoadMoreProps) {
+function LoadMore({
+  hasNextPage,
+  isFetching,
+  hasFailed,
+  failures,
+  wait,
+  onLoadMore,
+}: LoadMoreProps) {
   const sentinel = useRef<HTMLDivElement>(null);
   const [autoLoadSpent, setAutoLoadSpent] = useState(false);
 
@@ -362,7 +504,7 @@ function LoadMore({ hasNextPage, isFetching, onLoadMore }: LoadMoreProps) {
       if (!entries.some((entry) => entry.isIntersecting)) return;
 
       setAutoLoadSpent(true);
-      onLoadMore();
+      onLoadMore(null);
     });
 
     observer.observe(target);
@@ -374,10 +516,23 @@ function LoadMore({ hasNextPage, isFetching, onLoadMore }: LoadMoreProps) {
   if (!hasNextPage) return null;
 
   return (
-    <div ref={sentinel} className="flex justify-center py-4">
+    <div ref={sentinel} className="flex flex-col items-center gap-3 py-4">
+      {hasFailed && (
+        <p key={failures} role="alert" className="text-center text-sm text-muted-foreground">
+          The next applications could not be loaded.{wait !== null && ` ${wait}`}
+        </p>
+      )}
       {autoLoadSpent && (
-        <Button type="button" variant="outline" onClick={onLoadMore} disabled={isFetching}>
-          {isFetching ? "Loading…" : "Load more"}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isFetching}
+          focusableWhenDisabled
+          onClick={(event) => {
+            onLoadMore(event.currentTarget);
+          }}
+        >
+          {isFetching ? "Loading…" : hasFailed ? "Try again" : "Load more"}
         </Button>
       )}
     </div>

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { tooManyRequests } from "@/lib/rate-limit";
+
 import type { ApiFailure } from "./errors";
 
 /**
@@ -13,9 +15,7 @@ import type { ApiFailure } from "./errors";
 export function passingProblem(failure: ApiFailure): string | null {
   switch (failure.kind) {
     case "rate-limited":
-      return failure.retryAfterSeconds === null
-        ? "Too many requests just now. Wait a moment and try again."
-        : `Too many requests just now. Try again in ${String(failure.retryAfterSeconds)} seconds.`;
+      return tooManyRequests(failure.retryAfterSeconds);
 
     case "unavailable":
       return "This could not be saved safely just now. Try again in a moment.";

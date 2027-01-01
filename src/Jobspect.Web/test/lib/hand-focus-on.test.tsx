@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { handFocusOn } from "@/lib/hand-focus-on";
+
+interface ScreenProps {
+  there: boolean;
+  next: () => HTMLElement | null;
+}
+
+function Screen({ there, next }: ScreenProps) {
+  return (
+    <>
+      <button type="button">Elsewhere</button>
+      {there ? (
+        <button type="button" ref={handFocusOn(next)}>
+          Clear
+        </button>
+      ) : (
+        <input aria-label="Search" />
+      )}
+    </>
+  );
+}
+
+const search = () => screen.queryByLabelText("Search");
+
+afterEach(cleanup);
+
+describe("a control that goes while it has focus", () => {
+  it("hands it to what is there once it has gone", async () => {
+    const { rerender } = render(<Screen there next={search} />);
+    screen.getByText("Clear").focus();
+
+    rerender(<Screen there={false} next={search} />);
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(search());
+  });
+
+  it("keeps it for as long as the control is there", async () => {
+    const next = vi.fn(search);
+    const { rerender } = render(<Screen there next={next} />);
+    screen.getByText("Clear").focus();
+
+    rerender(<Screen there next={next} />);
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(screen.getByText("Clear"));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("leaves it alone when it was somewhere else", async () => {
+    const next = vi.fn(search);
+    const { rerender } = render(<Screen there next={next} />);
+    screen.getByText("Elsewhere").focus();
+
+    rerender(<Screen there={false} next={next} />);
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(screen.getByText("Elsewhere"));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("leaves it alone when it was put somewhere on purpose in the meantime", async () => {
+    const next = vi.fn(search);
+    const { rerender } = render(<Screen there next={next} />);
+    screen.getByText("Clear").focus();
+
+    rerender(<Screen there={false} next={next} />);
+    screen.getByText("Elsewhere").focus();
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(screen.getByText("Elsewhere"));
+    expect(next).not.toHaveBeenCalled();
+  });
+});

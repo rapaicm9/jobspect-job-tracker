@@ -61,7 +61,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={cn(geistSans.variable, themeClass(theme), "h-full antialiased")}>
       <body className="min-h-full flex flex-col">
         <WebVitals />
-        {children}
+        {/* A stacking context for the page, so that whatever opens over it is over all of
+            it. What covers the page behind an open menu has no z-index of its own, and
+            without this a row, a heading or a bar that has one is still there to press. */}
+        <div className="isolate flex flex-1 flex-col">{children}</div>
       </body>
     </html>
   );

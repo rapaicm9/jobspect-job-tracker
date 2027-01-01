@@ -226,7 +226,7 @@ export function BoardDrag({ board, campaignId, nonce }: BoardDragProps) {
       setMessage(
         problem === null
           ? {
-              kind: "moved",
+              kind: "done",
               answering: false,
               text: undoing ? undoneFor(subject, from, to) : successFor(subject, to),
               // Not offered on an undo, which would be a button for changing one's

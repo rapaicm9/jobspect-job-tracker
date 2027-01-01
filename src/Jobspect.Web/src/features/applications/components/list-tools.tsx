@@ -53,6 +53,7 @@ export function ListTools({
         />
         <Input
           type="search"
+          data-list-search
           aria-label="Search by role or company"
           placeholder="Role or company"
           autoComplete="off"

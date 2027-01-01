@@ -34,10 +34,11 @@ export {
   listFirstPage,
   MAX_PAGE_SIZE,
   PAGE_SIZE,
+  unreadPage,
   type ApplicationPage,
 } from "./queries/list-applications";
 export { listApplicationContacts } from "./queries/list-contacts";
-export { listComingUp } from "./queries/list-coming-up";
+export { listComingUp, type ComingUp } from "./queries/list-coming-up";
 export { listUsedSources } from "./queries/list-sources";
 export { listCustomFieldDefinitions } from "./queries/list-custom-fields";
 export { listApplicationInterviews } from "./queries/list-interviews";

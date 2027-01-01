@@ -48,6 +48,13 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   that place in the order. One that left as it was changed could not be checked or put back. The action
   returns the row as it now stands (ADR 0005), because a reopened application has an interview again and
   a closed row does not say so.
+- **A read that fails costs the rows and nothing else.** The title, the strip and the filters stay,
+  because a filter is often what was just pressed and pressing it again is the way back. The notice says
+  how long to wait when the API did. Without the account's time zone the rows are not read at all: every
+  date on them would be a guess, and a day out about an interview is worse than nothing.
+- **What changes the list is said as well as shown.** A filter, a search or a sort is announced to a
+  screen reader once its rows are there, as a list that was updated or one with nothing in it, and never
+  with a number, because the API returns no total. A delete is announced in the message a move uses.
 
 ## Consequences
 
@@ -65,3 +72,11 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 - **Bars on a calendar.** The age of everything at a glance, and a phone has no room for it.
 - **A lane showing only what is there now.** One fewer parameter, at the cost of a heading that empties
   part of its own column.
+
+## Revision history
+
+- **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
+  at every width.
+- **2027-01-01 — a failed read, and what is announced.** The original left a first page that could not be
+  read to the route's error boundary, which took away the filters that would have undone it. It also said
+  nothing to a screen reader about a list that had changed.

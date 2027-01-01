@@ -11,7 +11,7 @@ import { FormError } from "@/ui/fields/form-actions";
 import type { CustomFieldDefinition } from "../custom-field-answers";
 import { withoutCustomFields, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
-import type { ApplicationRow } from "../to-application-row";
+import type { FirstPage } from "../queries/list-applications";
 import type { ViewPreferences } from "../view-preferences";
 
 import { ApplicationsList } from "./applications-list";
@@ -26,7 +26,7 @@ export interface ApplicationsBrowserProps {
   canUseCustomFields: boolean;
   campaigns: { id: string; name: string }[];
   reading: Reading;
-  initialPage: { rows: ApplicationRow[]; nextCursor: string | null; refused: string | null };
+  initialPage: FirstPage;
 }
 
 /**
@@ -58,6 +58,10 @@ export function ApplicationsBrowser({
             // would ask the API for what is already on the screen.
             staleTime: 30_000,
             refetchOnWindowFocus: false,
+            // Asked for even when the browser believes there is no connection. It would
+            // otherwise wait for one, and a button that waits looks like one that does
+            // nothing.
+            networkMode: "always",
           },
         },
       }),
@@ -79,7 +83,9 @@ export function ApplicationsBrowser({
           definitions={definitions}
           canUseCustomFields={canUseCustomFields}
         />
-        <FormError message={initialPage.refused} />
+        <FormError
+          message={initialPage.problem?.kind === "refused" ? initialPage.problem.text : null}
+        />
         <ApplicationsList
           filters={filters}
           controls={controls}

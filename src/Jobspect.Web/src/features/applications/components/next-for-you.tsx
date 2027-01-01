@@ -52,7 +52,7 @@ export function NextForYou({ comingUp }: { comingUp: ComingUp }) {
               <ApplicationLink
                 id={applicationId}
                 className={cn(
-                  "text-sm text-pretty underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring",
+                  "text-sm text-pretty wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring",
                   isFirst ? "text-foreground" : "text-muted-foreground",
                 )}
               >
