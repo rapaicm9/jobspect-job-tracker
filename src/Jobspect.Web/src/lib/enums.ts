@@ -73,6 +73,9 @@ export const TRANSITION_KINDS = [
   "Reclassify",
 ] as const;
 
+/** What became of one move among several. The contract calls it `MoveOutcome`. */
+export const MOVE_ANSWERS = ["Moved", "Illegal", "NotFound"] as const;
+
 // The one union with no counterpart in the contract: entitlements are never
 // serialised as a typed member, so the agreement test cannot check this and the
 // only source is the backend's Billing contracts. Changing it is a manual step.
@@ -97,6 +100,7 @@ export type InterviewOutcome = (typeof INTERVIEW_OUTCOMES)[number];
 export type PlanTier = (typeof PLAN_TIERS)[number];
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 export type TransitionKind = (typeof TRANSITION_KINDS)[number];
+export type MoveAnswer = (typeof MOVE_ANSWERS)[number];
 export type Entitlement = (typeof ENTITLEMENTS)[number];
 
 /** A stage the server sent that this build does not recognise. */
@@ -139,6 +143,7 @@ export const toInterviewOutcome = guard("InterviewOutcome", INTERVIEW_OUTCOMES);
 export const toPlanTier = guard("PlanTier", PLAN_TIERS);
 export const toReminderKind = guard("ReminderKind", REMINDER_KINDS);
 export const toTransitionKind = guard("TransitionKind", TRANSITION_KINDS);
+export const toMoveAnswer = guard("MoveOutcome", MOVE_ANSWERS);
 export const toEntitlement = guard("Entitlement", ENTITLEMENTS);
 
 const toKnownStage = guard("Stage", STAGES);

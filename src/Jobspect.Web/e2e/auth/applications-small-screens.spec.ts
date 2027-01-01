@@ -151,11 +151,11 @@ test.describe("on a phone", () => {
   });
 
   test("the tools are one line, and wide enough to be read", async ({ page }) => {
-    for (const width of [360, 390, 430]) {
+    for (const width of [360, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       if (width === 360) await signIn(page);
       const tops = await Promise.all(
-        ["Search this list", "Show: All", "Filter", "View"].map(
+        ["Search this list", "Show: All", "Select", "Filter", "View"].map(
           async (name) =>
             (await page.getByRole("main").getByRole("button", { name, exact: true }).boundingBox())!
               .y,

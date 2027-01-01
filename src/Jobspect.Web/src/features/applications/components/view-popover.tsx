@@ -102,11 +102,11 @@ export function ViewPopover({
           <Button
             type="button"
             variant={isOn ? "secondary" : "ghost"}
-            className={cn("max-[22.5rem]:px-3", !isOn && "text-muted-foreground")}
+            className={cn("max-[24.375rem]:px-3", !isOn && "text-muted-foreground")}
           >
             <SlidersHorizontal aria-hidden="true" />
             {/* No column has an arrow for one of these, so the order is said here. */}
-            <span className="max-w-60 truncate max-[22.5rem]:sr-only">
+            <span className="max-w-60 truncate max-[24.375rem]:sr-only">
               View
               {sortField !== undefined && (
                 <span className="max-sm:sr-only"> · by {sortField.label}</span>

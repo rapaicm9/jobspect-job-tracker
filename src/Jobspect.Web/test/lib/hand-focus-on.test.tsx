@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
+import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { handFocusOn } from "@/lib/hand-focus-on";
@@ -75,5 +77,49 @@ describe("a control that goes while it has focus", () => {
 
     expect(document.activeElement).toBe(screen.getByText("Elsewhere"));
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it("hands it on from any of a group that goes together", async () => {
+    const Group = ({ there }: { there: boolean }) =>
+      there ? (
+        <div ref={handFocusOn(search)}>
+          <button type="button">Close out</button>
+        </div>
+      ) : (
+        <input aria-label="Search" />
+      );
+    const { rerender } = render(<Group there />);
+    screen.getByText("Close out").focus();
+
+    rerender(<Group there={false} />);
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(search());
+  });
+
+  it("hands it on from a menu of the group's that is drawn elsewhere", async () => {
+    const Group = ({ there }: { there: boolean }) => {
+      const menu = useRef<HTMLDivElement>(null);
+
+      return there ? (
+        <div ref={handFocusOn(search, menu)}>
+          {createPortal(
+            <div ref={menu}>
+              <button type="button">Ghosted</button>
+            </div>,
+            document.body,
+          )}
+        </div>
+      ) : (
+        <input aria-label="Search" />
+      );
+    };
+    const { rerender } = render(<Group there />);
+    screen.getByText("Ghosted").focus();
+
+    rerender(<Group there={false} />);
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(search());
   });
 });

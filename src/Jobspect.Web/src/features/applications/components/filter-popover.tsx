@@ -41,11 +41,11 @@ export function FilterPopover({
             type="button"
             variant={isOn ? "secondary" : "ghost"}
             data-filter-trigger
-            className={cn("max-[22.5rem]:px-3", !isOn && "text-muted-foreground")}
+            className={cn("max-[24.375rem]:px-3", !isOn && "text-muted-foreground")}
           >
             <ListFilter aria-hidden="true" />
             {/* Two icons in a row look alike, so they lose the words last. */}
-            <span className="max-[22.5rem]:sr-only">Filter</span>
+            <span className="max-[24.375rem]:sr-only">Filter</span>
             {isOn && <span className="sr-only"> (on)</span>}
           </Button>
         }

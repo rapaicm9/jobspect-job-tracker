@@ -36,6 +36,8 @@ export interface MoveMessageProps {
   onDismiss: () => void;
   /** Where focus goes when the button that had it has been answered or sent away. */
   returnFocus?: () => HTMLElement | null;
+  /** Over something else that is fixed where this would be. */
+  isRaised?: boolean;
 }
 
 const LABELS = {
@@ -54,7 +56,12 @@ const LABELS = {
  * that they are live as well as having the role, because that is what keeps an open
  * dialog from hiding them along with the page behind it.
  */
-export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProps) {
+export function MoveMessage({
+  message,
+  onDismiss,
+  returnFocus,
+  isRaised = false,
+}: MoveMessageProps) {
   // Either is somebody on it, and it waits for them.
   const [isOver, setIsOver] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
@@ -102,7 +109,13 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
   });
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-6 max-sm:bottom-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+0.75rem)]">
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-6 max-sm:bottom-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+0.75rem)]",
+        isRaised &&
+          "bottom-22 max-sm:bottom-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+5rem)] max-[23.25rem]:bottom-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+8.5rem)]",
+      )}
+    >
       <div
         className={cn(
           message !== null &&

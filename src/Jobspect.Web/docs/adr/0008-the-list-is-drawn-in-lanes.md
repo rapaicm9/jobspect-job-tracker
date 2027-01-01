@@ -32,7 +32,8 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   nobody has replied to, or an offer's decision date, in the board's own wording. Before those come the
   dates that have gone and are still owed something: an offer nobody has answered, and for a week an
   interview with no result. Rows with nothing ahead follow, the open ones before the closed and each
-  newest applied first. What counts is the API's rule, repeated in the client because the row carries the dates and not which of them won.
+  newest applied first. What counts is the API's rule, repeated in the client because the row carries
+  the dates and not which of them won.
 - **Only a date that asks something of the user stands out in the list.** An interview or a decision
   within three days is a chip, and an answer that is late is at full strength. A closing date is quiet
   however near, because the application is already in.
@@ -70,6 +71,15 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   were there. Any other way reads the list again, as far as that row.
 - **A row is a link from edge to edge with a menu on top of it**, as a card on the board is, and the
   menu holds the board's moves with Delete under them.
+- **Several can be closed out at once**, which is what a search leaves most of. Select, in the tools,
+  turns every open row into a box to tick from edge to edge, and a bar fixed to the bottom of the screen
+  closes them out as Rejected, Withdrawn or Ghosted in one request (backend ADR 0019). One Undo puts each
+  back in the stage it was in. A closed row cannot be picked, and is not a link for as long as this
+  lasts, because opening it would lose what had been. A filter, a search or a sort empties the
+  selection: nobody should close out an application they cannot see. The ones that could not be closed
+  are named, and the rest are closed all the same.
+- **The bar counts what is ticked**, where nothing else here gives a number. The list cannot know its own
+  total, and it does know what somebody has picked out of it.
 - **The list is one stop for Tab**, a row and its menu, and the arrow keys go between rows as they do
   between cards. Two stops a row were fifty to a page. A link at the start of the page skips to it.
 - **An application is fetched ahead once somebody looks like opening it**, and not because it is on the
@@ -100,6 +110,10 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **Sections by what each application is waiting for** — coming up, waiting to hear, closed. It answers
   what to do next and not where the search stalls, and a sort and a filter mean little across sections.
+- **A box on every row all the time.** One press fewer for something done once a month, and a column of
+  boxes to look past on every other visit.
+- **Moving or deleting several.** Moving several along the pipeline together is rare, and a deletion
+  cannot be undone.
 - **Bars on a calendar.** The age of everything at a glance, and a phone has no room for it.
 - **A lane showing only what is there now.** One fewer parameter, at the cost of a heading that empties
   part of its own column.
@@ -108,6 +122,7 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
   at every width.
+- **2027-01-01 — closing out several.** Ten applications nobody had answered took ten menus.
 - **2027-01-01 — the keyboard, and what opening the list costs.** Two thirds of the API calls it made
   were for applications nobody had opened, and the rest waited for each other in three rounds.
 - **2027-01-01 — small and short screens.** On the smallest phones, and on a laptop zoomed to 200%, what

@@ -16,11 +16,12 @@ import {
 } from "react";
 
 import { useScopedHref } from "@/features/campaigns";
-import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
+import { isActiveStage, isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
 import { handFocusOn } from "@/lib/hand-focus-on";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
 import { isWorthRetrying, problemFor, successFor, undoneFor } from "@/lib/move-outcome";
 import { tooManyRequests } from "@/lib/rate-limit";
+import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { createDropdownMenuHandle } from "@/ui/dropdown-menu";
 import { MoveMessage, type Message } from "@/ui/move-message";
@@ -28,17 +29,35 @@ import { RefreshButton } from "@/ui/refresh-button";
 
 import { advanceRow } from "../actions/advance-row";
 import { closeRow } from "../actions/close-row";
+import { closeRows } from "../actions/close-rows";
 import { deleteApplication } from "../actions/delete-application";
 import { fetchApplicationsPage } from "../actions/fetch-applications-page";
+import { reopenRows } from "../actions/reopen-rows";
 import { addingHref, type Adding } from "../adding";
 import { CursorResetError } from "../cursor-reset";
 import type { CustomFieldDefinition } from "../custom-field-answers";
 import { filterNames, nothingFound } from "../describe-filters";
-import { applicationsQueryKey, NOT_NARROWED, toSearch, type ApplicationFilters } from "../filters";
+import { closedOutAs, nameRows, putBack } from "../describe-moves";
+import {
+  applicationsQueryKey,
+  EVERY_LIST,
+  NOT_NARROWED,
+  toSearch,
+  type ApplicationFilters,
+} from "../filters";
 import type { Reading } from "../next-date";
 import type { FirstPage, FirstPageProblem } from "../queries/list-applications";
+import type { RowMovesResult } from "../request-transitions";
 import type { RowMoveResult } from "../row-after-move";
 import { rowLink, rowMenu } from "../row-keyboard";
+import {
+  canSelect,
+  nothingSelected,
+  withEvery,
+  withPressed,
+  type Selection,
+  type SeveralOutcome,
+} from "../selection";
 import { legalMoves } from "../stage-moves";
 import { describeRow, type ApplicationRow } from "../to-application-row";
 import { fieldsToShow, type ViewPreferences } from "../view-preferences";
@@ -47,8 +66,9 @@ import { rememberList, rememberOpened, takeReturning } from "../way-back";
 import { ApplicationsTable } from "./applications-table";
 import { DeleteApplicationDialog } from "./delete-application-dialog";
 import { LanesExplained } from "./lanes-explained";
-import { searchControl } from "./list-tools";
+import { searchControl, selectToggle } from "./list-tools";
 import { RowMenu } from "./row-menu";
+import { SelectionBar } from "./selection-bar";
 import type { ListFilters, SetFilters } from "./use-list-filters";
 
 interface Page {
@@ -68,6 +88,7 @@ type Pages = InfiniteData<Page, string | null>;
 const walked = new WeakMap<FirstPage, Pages>();
 
 const EVERY_CAMPAIGN_THE_SAME: ReadonlyMap<string, string> = new Map();
+const NONE_MOVING: ReadonlySet<string> = new Set();
 
 export interface ApplicationsListProps {
   /** What the first page was fetched for, which the controls may already be ahead of. */
@@ -81,6 +102,9 @@ export interface ApplicationsListProps {
   accountId: string | null;
   /** Page one, rendered by the server. Seeds the cache rather than refetching. */
   initialPage: FirstPage;
+  /** Null unless rows are being picked. */
+  selection: Selection | null;
+  onSelection: (selection: Selection | null) => void;
 }
 
 /**
@@ -160,6 +184,8 @@ export function ApplicationsList({
   reading,
   accountId,
   initialPage,
+  selection,
+  onSelection,
 }: ApplicationsListProps) {
   const queryClient = useQueryClient();
   const scoped = useScopedHref();
@@ -320,15 +346,36 @@ export function ApplicationsList({
    * loaded and scroll them back to the top, which is a heavy answer to one row
    * changing - and the cursors stay valid, because a keyset walk is positioned by
    * the last row it returned rather than by an offset that a delete would shift.
+   *
+   * Whichever list is on the screen by now, which need not be the one the move was made
+   * in: a message outlasts a change of filter, and so does its Undo. The ones that are
+   * not are dropped. They hold the row as it was, and the server has them afresh.
    */
   const changeRows = (change: (rows: ApplicationRow[]) => ApplicationRow[]) => {
-    queryClient.setQueryData<Pages>(queryKey, (current) =>
+    queryClient.removeQueries({
+      queryKey: EVERY_LIST,
+      predicate: (query) => query.getObserversCount() === 0,
+    });
+    queryClient.setQueriesData<Pages>({ queryKey: EVERY_LIST }, (current) =>
       current === undefined
         ? current
         : {
             ...current,
             pages: current.pages.map((page) => ({ ...page, rows: change(page.rows) })),
           },
+    );
+  };
+
+  /** Puts rows that were read again in place of the ones listed. */
+  const replaceRows = (now: readonly ApplicationRow[]) => {
+    const byId = new Map(now.map((row) => [row.id, row]));
+
+    changeRows((current) =>
+      current.map((each) => {
+        const fresh = byId.get(each.id);
+        // Read again without the answers to the account's own fields, which no move changes.
+        return fresh === undefined ? each : { ...fresh, customFields: each.customFields };
+      }),
     );
   };
 
@@ -355,7 +402,7 @@ export function ApplicationsList({
     setMessage(null);
   }, [setMessage]);
 
-  const [movingId, setMovingId] = useState<string | null>(null);
+  const [movingIds, setMovingIds] = useState(NONE_MOVING);
   const [, startMoving] = useTransition();
 
   // The key belongs to the destination, so asking for the same move twice is one intent
@@ -381,23 +428,17 @@ export function ApplicationsList({
     intent.current = keyForIntent(intent.current, `${row.id}:${to}`);
     const { key } = intent.current;
 
-    setMovingId(row.id);
+    setMovingIds(new Set([row.id]));
 
     startMoving(async () => {
       const result = await write(row.id, to, key);
-      const moved =
-        result.kind !== "moved"
-          ? row
-          : result.row === null
-            ? movedTo(row, to)
-            : // Read again without them, and a move changes none of them.
-              { ...result.row, customFields: row.customFields };
+      const moved = result.kind === "moved" ? (result.row ?? movedTo(row, to)) : row;
 
-      setMovingId(null);
+      setMovingIds(NONE_MOVING);
 
       if (result.kind === "moved") {
         intent.current = null;
-        changeRows((current) => current.map((each) => (each.id === row.id ? moved : each)));
+        replaceRows([moved]);
       }
 
       const answer =
@@ -439,6 +480,172 @@ export function ApplicationsList({
     });
   };
 
+  const selectable = rows.filter(canSelect);
+  const selectableIds = selectable.map(({ id }) => id);
+  // By what is listed, so that one which has left the list is not closed out unseen.
+  const selected = selection === null ? [] : selectable.filter(({ id }) => selection.ids.has(id));
+
+  const selectEvery = (isOn: boolean) => {
+    if (selection === null) return;
+
+    onSelection(isOn ? withEvery(selection, selectableIds) : nothingSelected(selection.of));
+  };
+
+  const cancelSelecting = () => {
+    returnTo.current = null;
+    onSelection(null);
+  };
+
+  const onEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (selection === null || event.key !== "Escape" || movingIds.size > 0) return;
+    // It closes whatever is open over the page first, and it clears a search.
+    if (document.querySelector("[role=dialog], [role=menu]") !== null) return;
+    if (event.target instanceof Element && event.target.closest("[type=search], select") !== null) {
+      return;
+    }
+
+    cancelSelecting();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onEscape(event);
+    };
+    // On its way down, while what it is about to close is still there to be found.
+    window.addEventListener("keydown", listener, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", listener, { capture: true });
+    };
+  }, []);
+
+  /**
+   * Several moves as one, whether they close rows out or put them back.
+   *
+   * @param moves Each row as it is, and where it goes.
+   * @param send The request, by the key that makes asking again the same request.
+   * @param done What there is to say and to do once each of them has been answered.
+   */
+  const moveSeveral = (
+    moves: readonly { row: ApplicationRow; to: Stage }[],
+    send: (idempotencyKey: string) => Promise<RowMovesResult>,
+    done: (answer: {
+      moved: ApplicationRow[];
+      already: ApplicationRow[];
+      gone: ApplicationRow[];
+    }) => Pick<Message, "text" | "action">,
+  ) => {
+    const [first] = moves;
+    if (first === undefined) return;
+
+    intent.current = keyForIntent(
+      intent.current,
+      moves.map(({ row, to }) => `${row.id}:${to}`).join(),
+    );
+    const { key } = intent.current;
+
+    setMovingIds(new Set(moves.map(({ row }) => row.id)));
+
+    startMoving(async () => {
+      const result = await answerTo(send(key));
+
+      setMovingIds(NONE_MOVING);
+
+      if (result.kind !== "answered") {
+        const subject = nameRows(moves.map(({ row }) => row));
+
+        setMessage({
+          kind: "refused",
+          answering: false,
+          text:
+            problemFor(result, subject, first.to, { isSeveral: moves.length > 1 }) ??
+            "Something went wrong.",
+          action: isWorthRetrying(result)
+            ? {
+                kind: "retry",
+                run: answering(() => {
+                  moveSeveral(moves, send, done);
+                }),
+              }
+            : null,
+        });
+        return;
+      }
+
+      intent.current = null;
+
+      const reread = new Map(result.rows.map((row) => [row.id, row]));
+      replaceRows(moves.map(({ row, to }) => reread.get(row.id) ?? movedTo(row, to)));
+
+      const gone = new Set(result.gone);
+      if (gone.size > 0) changeRows((current) => current.filter(({ id }) => !gone.has(id)));
+
+      const among = (ids: readonly string[]) =>
+        moves.filter(({ row }) => ids.includes(row.id)).map(({ row }) => row);
+      const [back] = among([...result.moved, ...result.already]);
+      returnTo.current = back === undefined ? null : { rowId: back.id, removed: true };
+
+      setMessage({
+        kind: "done",
+        answering: false,
+        ...done({
+          moved: among(result.moved),
+          already: among(result.already),
+          gone: among(result.gone),
+        }),
+      });
+    });
+  };
+
+  /** For a button in the message, which says that it is being answered until it has been. */
+  const answering = (run: () => void) => () => {
+    setMessage((current) => (current === null ? null : { ...current, answering: true }));
+    run();
+  };
+
+  const closeOut = (picked: readonly ApplicationRow[], outcome: SeveralOutcome) => {
+    setMessage(null);
+    moveSeveral(
+      picked.map((row) => ({ row, to: outcome })),
+      (idempotencyKey) =>
+        closeRows({ applicationIds: picked.map(({ id }) => id), outcome, idempotencyKey }),
+      (answer) => {
+        onSelection(null);
+
+        return {
+          text: closedOutAs(answer, outcome),
+          action:
+            answer.moved.length === 0
+              ? null
+              : {
+                  kind: "undo",
+                  run: answering(() => {
+                    reopen(answer.moved, outcome);
+                  }),
+                },
+        };
+      },
+    );
+  };
+
+  /** Each where it was, which is where it still is in the rows that were closed out. */
+  const reopen = (closed: readonly ApplicationRow[], outcome: SeveralOutcome) => {
+    const moves = closed.flatMap((row) =>
+      isActiveStage(row.stage) ? [{ row, to: row.stage }] : [],
+    );
+
+    moveSeveral(
+      moves,
+      (idempotencyKey) =>
+        reopenRows({
+          moves: moves.map(({ row, to }) => ({ applicationId: row.id, targetStage: to })),
+          idempotencyKey,
+        }),
+      ({ moved, already, gone }) => ({
+        text: putBack({ back: [...moved, ...already], gone }, outcome),
+        action: null,
+      }),
+    );
+  };
+
   const [deleting, setDeleting] = useState<ApplicationRow | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
@@ -453,7 +660,11 @@ export function ApplicationsList({
   const hasOtherFilters = filterNames(filters, definitions).length > 0;
 
   return (
-    <div ref={frame} className={isHeld ? "min-h-dvh" : undefined}>
+    <div
+      ref={frame}
+      // The bar is over the end of the list, which has to be able to come out from under it.
+      className={cn(isHeld && "min-h-dvh", selection !== null && "pb-16")}
+    >
       {/* Live as well as a status, so that an open dialog does not hide it. New each time,
           so that the same answer to another question is said again. */}
       <p id="list-status" role="status" aria-live="polite" className="sr-only">
@@ -472,7 +683,16 @@ export function ApplicationsList({
         campaignNames={campaignNames}
         reading={reading}
         menu={menu}
-        movingId={movingId}
+        movingIds={movingIds}
+        selecting={
+          selection && {
+            ids: new Set(selected.map(({ id }) => id)),
+            onSelect: (pressed) => {
+              onSelection(withPressed(selection, selectableIds, pressed));
+            },
+            onSelectEvery: selectEvery,
+          }
+        }
         onOpen={(rowId) => {
           if (accountId !== null) {
             rememberOpened(accountId, toSearch(controls.filters), rowId, pageCount);
@@ -601,7 +821,26 @@ export function ApplicationsList({
         />
       )}
 
-      <MoveMessage message={message} onDismiss={dismiss} returnFocus={returnFocus} />
+      {selection !== null && (
+        <SelectionBar
+          selected={selected.length}
+          selectable={selectable.length}
+          onSelectEvery={selectEvery}
+          isClosing={movingIds.size > 0}
+          onCloseOut={(outcome) => {
+            closeOut(selected, outcome);
+          }}
+          onCancel={cancelSelecting}
+          returnFocus={() => returnFocus() ?? selectToggle()}
+        />
+      )}
+
+      <MoveMessage
+        message={message}
+        onDismiss={dismiss}
+        returnFocus={returnFocus}
+        isRaised={selection !== null}
+      />
     </div>
   );
 }

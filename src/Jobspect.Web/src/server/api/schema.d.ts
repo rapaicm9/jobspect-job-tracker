@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transitionApplications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts": {
         parameters: {
             query?: never;
@@ -540,6 +556,17 @@ export interface components {
             totalApplied: number;
             pipeline: components["schemas"]["PipelineStageCount"][];
         };
+        ApplicationMoveRequest: {
+            /** Format: uuid */
+            applicationId: null | string;
+            targetStage: null | string;
+        };
+        ApplicationMoveResponse: {
+            /** Format: uuid */
+            applicationId: string;
+            outcome: components["schemas"]["MoveOutcome"];
+            detail: null | string;
+        };
         ApplicationResponse: {
             /** Format: uuid */
             id: string;
@@ -792,6 +819,8 @@ export interface components {
             amount: number;
             currency: string;
         };
+        /** @enum {unknown} */
+        MoveOutcome: "Moved" | "Illegal" | "NotFound";
         NumberSummary: {
             /** Format: int32 */
             answered: number;
@@ -941,6 +970,12 @@ export interface components {
         };
         TransitionApplicationRequest: {
             targetStage: null | string;
+        };
+        TransitionApplicationsRequest: {
+            moves: null | components["schemas"]["ApplicationMoveRequest"][];
+        };
+        TransitionApplicationsResponse: {
+            results: components["schemas"]["ApplicationMoveResponse"][];
         };
         /** @enum {unknown} */
         TransitionKind: "Advance" | "StepBack" | "Terminal" | "Reopen" | "Reclassify";
@@ -2071,6 +2106,84 @@ export interface operations {
             };
             /** @description No such resource for this account. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description An earlier request carrying the same Idempotency-Key is still running. Wait Retry-After and re-issue the same key. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The request was understood and refused. Field-keyed messages under errors, or a single problem carrying a code - never both, so read whichever member is present. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description The caller's request budget is spent. Retry-After says for how long. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong. No detail is disclosed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The replay cache could not be reached, so the request was refused rather than run without its once-only guarantee. Retry with the same key. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    transitionApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionApplicationsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransitionApplicationsResponse"];
+                };
+            };
+            /** @description No usable access token. The challenge itself sends no body; a token that is valid but carries no subject is refused with one. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,7 +2,7 @@
 
 // Client-owned because everything in it writes the URL.
 
-import { ChevronDown, Search, X } from "lucide-react";
+import { ChevronDown, Search, SquareCheck, X } from "lucide-react";
 import { debounce } from "nuqs";
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -38,6 +38,7 @@ import {
 import type { ViewPreferences } from "../view-preferences";
 
 import { FilterPopover } from "./filter-popover";
+import { SEARCH_WIDTH } from "./list-layout";
 import type { ListFilters } from "./use-list-filters";
 import { ViewPopover } from "./view-popover";
 
@@ -53,6 +54,8 @@ export interface ListToolsProps extends Omit<ListFilters, "isPending"> {
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
+  isSelecting: boolean;
+  onSelecting: (isSelecting: boolean) => void;
 }
 
 /**
@@ -69,6 +72,8 @@ export function ListTools({
   preferences,
   definitions,
   canUseCustomFields,
+  isSelecting,
+  onSelecting,
 }: ListToolsProps) {
   const search = useRef<HTMLInputElement>(null);
   /** Whether the search being typed has had its own step for the browser's Back. */
@@ -139,7 +144,7 @@ export function ListTools({
     <div className="flex flex-wrap items-center gap-2">
       <div
         id={searchId}
-        className={cn("relative w-full sm:w-70 sm:shrink", !isSearchShown && "max-sm:hidden")}
+        className={cn("relative sm:shrink", SEARCH_WIDTH, !isSearchShown && "max-sm:hidden")}
       >
         <Search
           aria-hidden="true"
@@ -176,7 +181,7 @@ export function ListTools({
         {filters.query === null && hint !== "" && (
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 bg-background pl-1 font-sans text-xs text-muted-foreground dark:bg-transparent pointer-coarse:hidden"
+            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 bg-background pl-1 font-sans text-xs text-muted-foreground max-md:hidden dark:bg-transparent pointer-coarse:hidden"
           >
             {hint}
           </kbd>
@@ -251,6 +256,19 @@ export function ListTools({
       )}
 
       <div className="ml-auto flex gap-1">
+        <Button
+          type="button"
+          variant={isSelecting ? "secondary" : "ghost"}
+          data-select-toggle
+          aria-pressed={isSelecting}
+          className={cn("max-md:px-3", !isSelecting && "text-muted-foreground")}
+          onClick={() => {
+            onSelecting(!isSelecting);
+          }}
+        >
+          <SquareCheck aria-hidden="true" />
+          <span className="max-md:sr-only">Select</span>
+        </Button>
         <FilterPopover
           filters={filters}
           setFilters={setFilters}
@@ -268,6 +286,11 @@ export function ListTools({
       </div>
     </div>
   );
+}
+
+/** What starts picking rows, and ends it. */
+export function selectToggle(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-select-toggle]");
 }
 
 /** The search, or what opens it where it is put away. */

@@ -13,6 +13,7 @@ import {
   PAGE_BESIDE_TITLE,
   PAGE_HEADER,
   PAGE_TITLE,
+  SEARCH_WIDTH,
 } from "./list-layout";
 
 /** Enough to fill the screen, so that nothing under them moves up. */
@@ -49,7 +50,7 @@ export function ApplicationsSkeleton() {
 
       <div>
         <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-8 min-h-(--target-min) w-full sm:w-70" />
+          <Skeleton className={cn("h-8 min-h-(--target-min)", SEARCH_WIDTH)} />
           <Skeleton className="h-8 min-h-(--target-min) w-44 max-sm:hidden" />
         </div>
 

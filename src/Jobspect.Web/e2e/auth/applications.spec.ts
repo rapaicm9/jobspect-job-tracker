@@ -370,7 +370,8 @@ test.describe("the menu on a row", () => {
     ]);
     await chooseShow(page, "Active");
     await expect(page).toHaveURL(/stage=/);
-    await expect(comingUp(page)).toBeVisible();
+    // Or this would be closed out of the list before, and never have been in this one.
+    await expect(page.locator("#list-status")).toHaveText("List updated.");
 
     await openRowMenu(page, "Frontend Engineer at Acme");
     await page.getByRole("menuitem", { name: /Rejected/ }).click();

@@ -24,6 +24,9 @@ type AccountResponse = components["schemas"]["AccountResponse"];
 type UpdateAccountRequest = components["schemas"]["UpdateAccountRequest"];
 type ApplicationResponse = components["schemas"]["ApplicationResponse"];
 type ApplicationSummaryResponse = components["schemas"]["ApplicationSummaryResponse"];
+type ApplicationMoveResponse = components["schemas"]["ApplicationMoveResponse"];
+type TransitionApplicationsRequest = components["schemas"]["TransitionApplicationsRequest"];
+type TransitionApplicationsResponse = components["schemas"]["TransitionApplicationsResponse"];
 type CampaignResponse = components["schemas"]["CampaignResponse"];
 type ContactResponse = components["schemas"]["ContactResponse"];
 type CustomFieldResponse = components["schemas"]["CustomFieldResponse"];
@@ -770,6 +773,34 @@ function pipelineStageOf(userId: string, { id, stage }: ApplicationResponse): St
   );
 
   return closing?.entry.fromStage ?? (stage === "Accepted" ? "Offer" : "Applied");
+}
+
+/**
+ * The move, and its own line of history, which is what the detail screen has to refetch to
+ * stay truthful.
+ */
+function applyMove(
+  userId: string,
+  application: ApplicationResponse,
+  stage: StageName,
+  kind: TransitionKind,
+): void {
+  const from = application.stage;
+  application.stage = stage;
+  application.updatedAt = new Date().toISOString();
+
+  activity.set(userId, [
+    ...(activity.get(userId) ?? []),
+    {
+      applicationId: application.id,
+      entry: anActivityEntry({
+        kind: "StageChanged",
+        fromStage: from,
+        toStage: stage,
+        transitionKind: kind,
+      }),
+    },
+  ]);
 }
 
 /** The soonest round still pending and still ahead, on an application that is open. */
@@ -1950,6 +1981,55 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return;
   }
 
+  if (method === "POST" && path === "/api/v1/applications/transitions") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const key = request.headers["idempotency-key"];
+    if (typeof key === "string") {
+      idempotencyKeys.set(userId, [...(idempotencyKeys.get(userId) ?? []), key]);
+    }
+
+    if (isFailing(userId, "transition-unavailable")) {
+      sendProblem(response, 503, "idempotency.unavailable", "The idempotency store is down.");
+      return;
+    }
+
+    const body = await readJson<TransitionApplicationsRequest>(request);
+    const moves = body?.moves ?? [];
+    const stages = moves.map((move) => toStageName(move.targetStage ?? ""));
+    const ids = new Set(moves.map((move) => move.applicationId));
+    if (moves.length === 0 || moves.length > 100 || ids.size < moves.length) {
+      sendProblem(response, 422, "validation", "That is not a list of moves.");
+      return;
+    }
+
+    const results = moves.map((move, index): ApplicationMoveResponse => {
+      const applicationId = move.applicationId ?? "";
+      const stage = stages[index];
+      const application = (applications.get(userId) ?? []).find(({ id }) => id === applicationId);
+      if (application === undefined || stage === undefined) {
+        const detail = `No application with id ${applicationId} exists.`;
+        return { applicationId, outcome: "NotFound", detail };
+      }
+
+      const kind = transitionKindOf(application.stage, stage);
+      if (kind === null) {
+        const detail = `An application cannot move from ${application.stage} to ${stage}.`;
+        return { applicationId, outcome: "Illegal", detail };
+      }
+
+      applyMove(userId, application, stage, kind);
+      return { applicationId, outcome: "Moved", detail: null };
+    });
+
+    send(response, 200, { results } satisfies TransitionApplicationsResponse);
+    return;
+  }
+
   const transitionMatch = TRANSITION_PATH.exec(path);
   if (method === "POST" && transitionMatch !== null) {
     const userId = callerId(request);
@@ -2022,24 +2102,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    const from = application.stage;
-    application.stage = stage;
-    application.updatedAt = new Date().toISOString();
-
-    // The move writes its own line of history, which is what the detail screen
-    // has to refetch to stay truthful.
-    activity.set(userId, [
-      ...(activity.get(userId) ?? []),
-      {
-        applicationId: application.id,
-        entry: anActivityEntry({
-          kind: "StageChanged",
-          fromStage: from,
-          toStage: stage,
-          transitionKind: kind,
-        }),
-      },
-    ]);
+    applyMove(userId, application, stage, kind);
 
     send(response, 200, application satisfies ApplicationResponse);
     return;

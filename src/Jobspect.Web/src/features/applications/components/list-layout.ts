@@ -15,6 +15,9 @@
 export const LIST_ROW =
   "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 lg:grid-cols-[minmax(0,1fr)_25rem_9rem_6.5rem_1.75rem] lg:gap-x-4 xl:grid-cols-[minmax(0,1fr)_30rem_10rem_6.5rem_5.5rem_1.75rem] min-[90rem]:grid-cols-[minmax(0,1fr)_35rem_11rem_6.5rem_5.5rem_1.75rem] min-[90rem]:gap-x-5";
 
+/** The search, as wide as leaves the rest of the tools on its line. */
+export const SEARCH_WIDTH = "w-full sm:w-54 md:w-64 lg:w-70";
+
 /** How far into a lane its name, its chip and the start of a line all sit. */
 export const LANE_INSET = "[--lane-inset:0.25rem] lg:[--lane-inset:0.625rem]";
 

@@ -8,20 +8,24 @@ import { useId, useState } from "react";
 import { formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
 import { ACTIVE_STAGES, isActiveStage } from "@/lib/enums";
 import { formatMoney } from "@/lib/money";
+import { handFocusOn } from "@/lib/hand-focus-on";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/ui/checkbox";
 import { DateNote } from "@/ui/date-note";
 import { StageMark } from "@/ui/stage-mark";
 
 import { answersInBrief, type CustomFieldDefinition } from "../custom-field-answers";
 import { NATURAL_DIRECTION, toggled, type SortKey } from "../filters";
 import { nextDateOf, type Reading } from "../next-date";
-import { ROW_LINK, rowBeside } from "../row-keyboard";
+import { ROW_LINK, rowBeside, rowLink } from "../row-keyboard";
+import { canSelect } from "../selection";
 import { describeRow, type ApplicationRow } from "../to-application-row";
 import type { Density, Detail } from "../view-preferences";
 
 import { ApplicationLink } from "./application-link";
 import { HEADING_ROW, LANE_INSET, LIST_ROW } from "./list-layout";
 import { RowMenuButton, type RowMenuHandle } from "./row-menu";
+import { SelectEvery } from "./selection-bar";
 import { StageLanes } from "./stage-lanes";
 import type { ListFilters } from "./use-list-filters";
 
@@ -29,6 +33,7 @@ const HEADING =
   "-mx-1.5 inline-flex h-8 min-h-(--target-min) items-center gap-1 rounded-lg px-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus-ring";
 
 const KEYS = "Arrow keys go from row to row, and Right to its menu.";
+const SELECTING_KEYS = "Arrow keys go from row to row, and Space selects one.";
 
 /** Held to the word before it, so that no line of them starts with a dot. */
 const BETWEEN = "\u00a0· ";
@@ -43,6 +48,13 @@ function Absent({ className }: { className?: string }) {
   );
 }
 
+/** What picking rows needs of them, while that is going on. */
+export interface Selecting {
+  ids: ReadonlySet<string>;
+  onSelect: (pressed: { id: string; isOn: boolean; isRange: boolean }) => void;
+  onSelectEvery: (isOn: boolean) => void;
+}
+
 export interface ApplicationsTableProps extends ListFilters {
   rows: ApplicationRow[];
   density: Density;
@@ -54,8 +66,10 @@ export interface ApplicationsTableProps extends ListFilters {
   campaignNames: ReadonlyMap<string, string>;
   reading: Reading;
   menu: RowMenuHandle;
-  /** The row a move is still being saved for. */
-  movingId: string | null;
+  /** The rows a move is still being saved for. */
+  movingIds: ReadonlySet<string>;
+  /** Null when a row is something to open and not something to pick. */
+  selecting: Selecting | null;
   /** As one is opened, which is when the list is about to be left. */
   onOpen: (rowId: string) => void;
 }
@@ -76,7 +90,8 @@ export function ApplicationsTable({
   campaignNames,
   reading,
   menu,
-  movingId,
+  movingIds,
+  selecting,
   onOpen,
   filters,
   setFilters,
@@ -87,7 +102,8 @@ export function ApplicationsTable({
   const keysId = useId();
   /** The row the keyboard was last on, or the first once that one is not here. */
   const [lastOn, setLastOn] = useState<string | null>(null);
-  const stop = rows.some(({ id }) => id === lastOn) ? lastOn : rows[0]?.id;
+  const stops = selecting === null ? rows : rows.filter(canSelect);
+  const stop = stops.some(({ id }) => id === lastOn) ? lastOn : stops[0]?.id;
 
   /** Beside its column where there is one, and read out where the cells have no heading. */
   const sortHeading = (key: SortKey, label: string, withoutColumn: "sr-only" | "hidden") => {
@@ -149,18 +165,32 @@ export function ApplicationsTable({
             scope="col"
             className="text-left font-medium text-muted-foreground max-lg:sr-only"
           >
+            {selecting !== null && (
+              <SelectEvery
+                selected={selecting.ids.size}
+                selectable={stops.length}
+                onSelectEvery={selecting.onSelectEvery}
+                className="mr-3 inline-flex align-[-0.1875rem] max-lg:hidden"
+              />
+            )}
             Role
             {/* Nothing else says that the arrows work here, and it is only of use to
                 whoever has the keyboard on a row. On one line, or the headings move. */}
             <span id={keysId} hidden>
-              {KEYS}
+              {selecting === null ? KEYS : SELECTING_KEYS}
             </span>
             <span
               aria-hidden="true"
               className="ml-3 hidden text-xs font-normal whitespace-nowrap [main:has([data-row-link]:focus-visible)_&]:inline"
             >
-              <span className="max-[90rem]:hidden">{KEYS}</span>
-              <span className="min-[90rem]:hidden">Up, Down, or Right for its menu</span>
+              {selecting === null ? (
+                <>
+                  <span className="max-[90rem]:hidden">{KEYS}</span>
+                  <span className="min-[90rem]:hidden">Up, Down, or Right for its menu</span>
+                </>
+              ) : (
+                "Up, Down, or Space to select"
+              )}
             </span>
           </th>
 
@@ -219,7 +249,8 @@ export function ApplicationsTable({
 
       <tbody
         role="rowgroup"
-        className="block"
+        // Shift picks a range here, and would pick out the words of it as well.
+        className={cn("block", selecting !== null && "select-none")}
         onKeyDown={(event) => {
           if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
 
@@ -240,7 +271,8 @@ export function ApplicationsTable({
             campaignName={campaignNames.get(row.campaignId) ?? null}
             reading={reading}
             menu={menu}
-            isMoving={movingId === row.id}
+            isMoving={movingIds.has(row.id)}
+            selecting={selecting}
             isStop={stop === row.id}
             onFocus={() => {
               setLastOn(row.id);
@@ -262,6 +294,7 @@ interface RowProps {
   reading: Reading;
   menu: RowMenuHandle;
   isMoving: boolean;
+  selecting: Selecting | null;
   /** Whether Tab stops here. The arrow keys reach the others. */
   isStop: boolean;
   onFocus: () => void;
@@ -272,6 +305,9 @@ interface RowProps {
  * One application: a link from edge to edge with a menu on top of it, as a card on the
  * board is. It reads as the role and is named for the role and the company, which is what
  * tells it from the next one.
+ *
+ * While rows are being picked it is a box to tick from edge to edge instead, and one that
+ * is closed is neither: opening it would lose what had been picked.
  */
 function Row({
   row,
@@ -282,6 +318,7 @@ function Row({
   reading,
   menu,
   isMoving,
+  selecting,
   isStop,
   onFocus,
   onOpen,
@@ -300,6 +337,7 @@ function Row({
     ...answersInBrief(row.customFields, definitions),
   ].filter((each) => each !== null);
   const paySaid = details.includes("pay") ? pay : null;
+  const isSelected = selecting?.ids.has(row.id) ?? false;
 
   return (
     <tr
@@ -311,6 +349,7 @@ function Row({
         // Lighter than the page in light and not darker, or the quiet half of the row falls
         // short of 4.5:1 under the pointer.
         "relative border-b border-border transition-colors hover:bg-card dark:hover:bg-muted/45",
+        isSelected && "bg-card dark:bg-muted/45",
         isCompact
           ? "min-h-(--row-height-compact) max-lg:gap-y-0.5 max-lg:py-1.5"
           : "min-h-(--row-height-comfortable) max-lg:gap-y-1.5 max-lg:py-2.5",
@@ -320,42 +359,76 @@ function Row({
       <th
         role="rowheader"
         scope="row"
-        className={cn(
-          "min-w-0 text-left font-normal",
-          isCompact ? "flex flex-wrap items-baseline gap-x-2 lg:py-1.5" : "lg:py-1",
-        )}
+        className={cn("flex min-w-0 text-left font-normal", isCompact ? "lg:py-1.5" : "lg:py-1")}
       >
-        <ApplicationLink
-          id={row.id}
-          {...{ [ROW_LINK]: row.id }}
-          tabIndex={isStop ? 0 : -1}
-          // With the company, because a list of links has one role in it many times over.
-          aria-label={describeRow(row)}
-          onClick={() => {
-            onOpen(row.id);
-          }}
-          // Here rather than on the date it explains. This covers the row, so nothing
-          // underneath is ever what the pointer is over.
-          title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
-          className={cn(
-            "scroll-mt-14 scroll-mb-24 wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
-            isOpen ? "font-medium text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {row.role}
-        </ApplicationLink>
-        {(about.length > 0 || paySaid !== null) && (
-          <p className="text-xs text-pretty wrap-anywhere text-muted-foreground">
-            {about.join(BETWEEN)}
-            {/* Where it has a column, that is where it is. */}
-            {paySaid !== null && (
-              <span className="tabular-nums xl:hidden">
-                {about.length > 0 && BETWEEN}
-                {paySaid}
-              </span>
+        {selecting !== null && (
+          <span className="flex w-6 shrink-0 pt-0.5 lg:w-7">
+            {canSelect(row) && (
+              <Checkbox
+                // Back to being a link as soon as the picking is over.
+                ref={handFocusOn(() => rowLink(row.id))}
+                {...{ [ROW_LINK]: row.id }}
+                tabIndex={isStop ? 0 : -1}
+                aria-label={describeRow(row)}
+                checked={isSelected}
+                disabled={isMoving}
+                onCheckedChange={(isOn, { event }) => {
+                  selecting.onSelect({
+                    id: row.id,
+                    isOn,
+                    isRange: event instanceof MouseEvent && event.shiftKey,
+                  });
+                }}
+                // Over the whole row, as the link is, and no longer placed by the box.
+                className="static scroll-mt-14 scroll-mb-24 cursor-pointer after:inset-0 after:z-1 after:rounded-lg focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset pointer-coarse:after:inset-0"
+              />
             )}
-          </p>
+          </span>
         )}
+        <div className={cn("min-w-0 flex-1", isCompact && "flex flex-wrap items-baseline gap-x-2")}>
+          {selecting !== null ? (
+            <span
+              className={cn(
+                "wrap-anywhere",
+                isOpen ? "font-medium text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {row.role}
+            </span>
+          ) : (
+            <ApplicationLink
+              id={row.id}
+              {...{ [ROW_LINK]: row.id }}
+              tabIndex={isStop ? 0 : -1}
+              // With the company, because a list of links has one role in it many times over.
+              aria-label={describeRow(row)}
+              onClick={() => {
+                onOpen(row.id);
+              }}
+              // Here rather than on the date it explains. This covers the row, so nothing
+              // underneath is ever what the pointer is over.
+              title={appliedOn === null ? undefined : `Applied ${appliedOn}`}
+              className={cn(
+                "scroll-mt-14 scroll-mb-24 wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 after:z-1 after:rounded-lg hover:underline focus-visible:after:ring-3 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset",
+                isOpen ? "font-medium text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {row.role}
+            </ApplicationLink>
+          )}
+          {(about.length > 0 || paySaid !== null) && (
+            <p className="text-xs text-pretty wrap-anywhere text-muted-foreground">
+              {about.join(BETWEEN)}
+              {/* Where it has a column, that is where it is. */}
+              {paySaid !== null && (
+                <span className="tabular-nums xl:hidden">
+                  {about.length > 0 && BETWEEN}
+                  {paySaid}
+                </span>
+              )}
+            </p>
+          )}
+        </div>
       </th>
 
       <td role="cell" className="self-stretch max-lg:order-last max-lg:col-span-full max-lg:h-6">
@@ -396,9 +469,14 @@ function Row({
           than either under a finger, so it is let out over the padding. */}
       <td
         role="cell"
-        className="flex justify-end max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-my-3 max-lg:pointer-coarse:-mr-3.5 max-lg:pointer-coarse:-ml-1.5"
+        className={cn(
+          "flex justify-end",
+          selecting === null &&
+            "max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-my-3 max-lg:pointer-coarse:-mr-3.5 max-lg:pointer-coarse:-ml-1.5",
+        )}
       >
-        <RowMenuButton row={row} menu={menu} isStop={isStop} />
+        {/* On a phone the box takes the room this had, so that no role needs another line. */}
+        {selecting === null && <RowMenuButton row={row} menu={menu} isStop={isStop} />}
       </td>
     </tr>
   );

@@ -184,6 +184,9 @@ export const NOT_NARROWED = {
   customFieldValue: null,
 } as const;
 
+/** What the key of every list begins with, whatever it is of. */
+export const EVERY_LIST = ["applications"] as const;
+
 /**
  * The cache key, and it has to carry every filter.
  *
@@ -194,7 +197,7 @@ export const NOT_NARROWED = {
  */
 export function applicationsQueryKey(filters: ApplicationFilters): readonly unknown[] {
   return [
-    "applications",
+    ...EVERY_LIST,
     // First, because it is the coarsest: two campaigns are two lists, not one
     // list read two ways. Leaving it out would hand a new campaign the previous
     // one's cached rows and its cursor.

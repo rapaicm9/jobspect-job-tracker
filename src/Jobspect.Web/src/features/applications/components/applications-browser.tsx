@@ -10,9 +10,10 @@ import { UpgradePrompt } from "@/features/billing";
 import { FormError } from "@/ui/fields/form-actions";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { withoutCustomFields, type ApplicationFilters } from "../filters";
+import { toSearch, withoutCustomFields, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
 import type { FirstPage } from "../queries/list-applications";
+import { nothingSelected, type Selection } from "../selection";
 import type { ViewPreferences } from "../view-preferences";
 
 import { ApplicationsList } from "./applications-list";
@@ -81,6 +82,13 @@ export function ApplicationsBrowser({
   // Without the paid half when the account may not use it, as the page asked for them.
   const controls = { ...rest, filters: canUseCustomFields ? asked : withoutCustomFields(asked) };
 
+  /** Null unless rows are being picked. The tools begin it and the list does the rest. */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const listed = toSearch(filters);
+  // Another list, and some of what was picked may not be in it. Nobody should close out
+  // an application they cannot see.
+  if (selection !== null && selection.of !== listed) setSelection(nothingSelected(listed));
+
   return (
     <QueryClientProvider client={queryClient}>
       <div className="flex flex-col gap-2">
@@ -91,6 +99,10 @@ export function ApplicationsBrowser({
           preferences={preferences}
           definitions={definitions}
           canUseCustomFields={canUseCustomFields}
+          isSelecting={selection !== null}
+          onSelecting={(isSelecting) => {
+            setSelection(isSelecting ? nothingSelected(listed) : null);
+          }}
         />
         {withheld !== null && (
           <UpgradePrompt entitlement="CustomFields">
@@ -111,6 +123,8 @@ export function ApplicationsBrowser({
           reading={reading}
           accountId={accountId}
           initialPage={initialPage}
+          selection={selection}
+          onSelection={setSelection}
         />
       </div>
     </QueryClientProvider>
