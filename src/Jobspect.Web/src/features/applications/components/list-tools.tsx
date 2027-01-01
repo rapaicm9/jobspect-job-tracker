@@ -2,25 +2,42 @@
 
 // Client-owned because everything in it writes the URL.
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { debounce } from "nuqs";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
-import { cn } from "@/lib/utils";
+import { TERMINAL_STAGES } from "@/lib/enums";
+import { handFocusOn } from "@/lib/hand-focus-on";
+import { shortcutHint } from "@/lib/shortcut";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
+import { RadioChips } from "@/ui/radio-chips";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { MAX_QUERY_LENGTH, showOf, SHOWS, STAGES_SHOWN, type Show } from "../filters";
+import { fieldFilterName, SHOW_LABEL } from "../describe-filters";
+import {
+  isNarrowed,
+  MAX_QUERY_LENGTH,
+  NOT_NARROWED,
+  outcomesOf,
+  showOf,
+  SHOWS,
+  STAGES_SHOWN,
+  toggled,
+  type Show,
+} from "../filters";
 import type { ViewPreferences } from "../view-preferences";
 
 import { FilterPopover } from "./filter-popover";
 import type { ListFilters } from "./use-list-filters";
 import { ViewPopover } from "./view-popover";
 
-const SHOW_LABEL: Record<Show, string> = { all: "All", active: "Active", closed: "Closed" };
+const SHOW_OPTIONS = SHOWS.map((show) => ({ value: show, label: SHOW_LABEL[show] }));
 
 /** Long enough not to ask for every letter, and short enough to seem immediate. */
 const TYPING_MS = 300;
+
+const subscribeToNothing = () => () => undefined;
 
 export interface ListToolsProps extends Omit<ListFilters, "isPending"> {
   preferences: ViewPreferences;
@@ -31,7 +48,8 @@ export interface ListToolsProps extends Omit<ListFilters, "isPending"> {
 
 /**
  * One line of controls, quieter than the list under it. What is on is told from what is
- * off by the text as well as by the fill.
+ * off by the text as well as by the fill, and what a panel hides is named here while it
+ * is on.
  *
  * On a phone it is two, and the last two controls lose their words.
  */
@@ -42,7 +60,52 @@ export function ListTools({
   definitions,
   canUseCustomFields,
 }: ListToolsProps) {
+  const search = useRef<HTMLInputElement>(null);
+  /** Whether the search being typed has had its own step for the browser's Back. */
+  const hasStep = useRef(false);
   const shown = showOf(filters);
+  const outcomes = outcomesOf(filters);
+  const field = fieldFilterName(filters, definitions ?? []);
+
+  /** What was on show before an outcome was picked from it, for when the last is taken out. */
+  const showBefore = useRef<Show>("all");
+
+  const toggleOutcome = (outcome: string) => {
+    if (outcomes.length === 0 && shown !== null) showBefore.current = shown;
+    const next = toggled(outcomes, outcome);
+
+    void setFilters({
+      stage: next.length === 0 ? [...STAGES_SHOWN[showBefore.current]] : next,
+      lane: filters.lane,
+    });
+  };
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key !== "/") return;
+    // Whatever is open over the page has the keyboard until it is closed.
+    if (document.querySelector("[role=dialog], [role=menu]") !== null) return;
+
+    event.preventDefault();
+    search.current?.focus();
+    search.current?.select();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onKeyDown(event);
+    };
+    window.addEventListener("keydown", listener);
+    return () => {
+      window.removeEventListener("keydown", listener);
+    };
+  }, []);
+
+  // With a modifier, like the other shortcuts here. A bare key goes off under anybody
+  // who is dictating, or whose hand slips.
+  const hint = useSyncExternalStore(
+    subscribeToNothing,
+    () => shortcutHint("/"),
+    () => "",
+  );
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -52,45 +115,99 @@ export function ListTools({
           className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
+          ref={search}
           type="search"
           data-list-search
           aria-label="Search by role or company"
-          placeholder="Role or company"
+          placeholder="Search role or company"
           autoComplete="off"
           maxLength={MAX_QUERY_LENGTH}
           className="pl-8"
           value={filters.query ?? ""}
           onChange={(event) => {
+            const query = event.target.value || null;
+            if (filters.query === null) hasStep.current = false;
+
+            // One step back for a whole search and not for every letter of it. Only the
+            // last of several letters is acted on, so each asks for the step until one
+            // has been.
             void setFilters(
-              { query: event.target.value || null },
-              { limitUrlUpdates: debounce(TYPING_MS) },
-            );
+              { query },
+              {
+                history: hasStep.current ? "replace" : "push",
+                limitUrlUpdates: debounce(TYPING_MS),
+              },
+            ).then(() => {
+              hasStep.current = true;
+            });
           }}
         />
+        {filters.query === null && hint !== "" && (
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 bg-background pl-1 font-sans text-xs text-muted-foreground dark:bg-transparent pointer-coarse:hidden"
+          >
+            {hint}
+          </kbd>
+        )}
       </div>
 
-      <div role="group" aria-label="Show" className="flex gap-1">
-        {SHOWS.map((show) => (
+      <RadioChips
+        label="Show"
+        name="show"
+        options={SHOW_OPTIONS}
+        value={shown}
+        // Tighter on the narrowest phones, so that the line has room for all five.
+        optionClassName="max-[23.25rem]:px-1.5"
+        onChange={(show) => {
+          void setFilters({ stage: [...STAGES_SHOWN[show]], lane: filters.lane });
+        }}
+      />
+
+      {isNarrowed(filters) && (
+        <div
+          role="group"
+          aria-label="Filters that are on"
+          // Beside the rest where there is room, and under it everywhere else.
+          className="flex min-w-0 flex-wrap items-center gap-1 max-xl:order-last max-xl:basis-full xl:flex-1"
+        >
+          {TERMINAL_STAGES.filter((outcome) => outcomes.includes(outcome)).map((outcome) => (
+            <FilterChip
+              key={outcome}
+              label={outcome}
+              onRemove={() => {
+                toggleOutcome(outcome);
+              }}
+            />
+          ))}
+          {field !== null && (
+            <FilterChip
+              label={field}
+              onRemove={() => {
+                void setFilters({ customFieldId: null, customFieldValue: null });
+              }}
+            />
+          )}
           <Button
-            key={show}
+            ref={handFocusOn((byKeyboard) => (byKeyboard ? search.current : null))}
             type="button"
-            variant={shown === show ? "secondary" : "ghost"}
-            // Tighter on the narrowest phones, so that the line has room for all five.
-            className={cn("max-[23.25rem]:px-1.5", shown !== show && "text-muted-foreground")}
-            aria-pressed={shown === show}
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
             onClick={() => {
-              void setFilters({ stage: [...STAGES_SHOWN[show]], lane: filters.lane });
+              void setFilters(NOT_NARROWED);
             }}
           >
-            {SHOW_LABEL[show]}
+            Clear all
           </Button>
-        ))}
-      </div>
+        </div>
+      )}
 
       <div className="ml-auto flex gap-1">
         <FilterPopover
           filters={filters}
           setFilters={setFilters}
+          onToggleOutcome={toggleOutcome}
           definitions={definitions}
           canUseCustomFields={canUseCustomFields}
         />
@@ -98,9 +215,42 @@ export function ListTools({
           filters={filters}
           setFilters={setFilters}
           preferences={preferences}
-          definitions={canUseCustomFields ? (definitions ?? []) : []}
+          definitions={definitions ?? []}
+          canSortByFields={canUseCustomFields}
         />
       </div>
     </div>
+  );
+}
+
+/** To what is left of the filters, and failing that to where they are picked. */
+function afterRemoval(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>("[data-filter-chip]") ??
+    document.querySelector<HTMLElement>("[data-filter-trigger]")
+  );
+}
+
+interface FilterChipProps {
+  label: string;
+  onRemove: () => void;
+}
+
+/** A filter out of one of the panels, by name, and the way to take it out again. */
+function FilterChip({ label, onRemove }: FilterChipProps) {
+  return (
+    <Button
+      ref={handFocusOn(afterRemoval)}
+      type="button"
+      variant="secondary"
+      size="sm"
+      data-filter-chip
+      aria-label={`Remove ${label}`}
+      className="max-w-full min-w-0 gap-1.5 pr-1.5"
+      onClick={onRemove}
+    >
+      <span className="truncate">{label}</span>
+      <X aria-hidden="true" />
+    </Button>
   );
 }

@@ -6,6 +6,8 @@ import { ACTIVE_STAGES, STAGES } from "@/lib/enums";
 
 import { MAX_QUERY_LENGTH, SORT_DIRECTIONS, SORT_KEYS } from "../filters";
 import { listApplications, type ApplicationPage } from "../queries/list-applications";
+import { readViewPreferences } from "../queries/read-view-preferences";
+import { fieldsToShow } from "../view-preferences";
 
 /**
  * Every `'use server'` export is a public endpoint: the identifier is a hash of
@@ -53,5 +55,13 @@ export async function fetchApplicationsPage(input: unknown): Promise<Application
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { kind: "failed" };
 
-  return listApplications(parsed.data);
+  // From the cookie, as the page that asked for the first of these read them.
+  const preferences = await readViewPreferences();
+  const { filters, cursor } = parsed.data;
+
+  return listApplications({
+    filters,
+    cursor,
+    fields: fieldsToShow(preferences, filters.sortCustomFieldId),
+  });
 }

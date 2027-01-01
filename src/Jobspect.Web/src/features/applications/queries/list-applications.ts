@@ -62,6 +62,8 @@ export interface ListApplicationsOptions {
   limit?: number;
   /** Particular applications, for a caller that already knows which. */
   ids?: readonly string[];
+  /** The account's own fields each row brings its answers to. */
+  fields?: readonly string[];
 }
 
 export async function listApplications({
@@ -69,6 +71,7 @@ export async function listApplications({
   cursor = null,
   limit = PAGE_SIZE,
   ids = [],
+  fields = [],
 }: ListApplicationsOptions = {}): Promise<ApplicationPage> {
   const session = await requireSession();
 
@@ -83,6 +86,7 @@ export async function listApplications({
         query: {
           limit,
           ...(ids.length > 0 ? { ids: [...ids] } : {}),
+          ...(fields.length > 0 ? { showCustomFieldId: [...fields] } : {}),
           // The endpoint refuses a blank one: asked for a match, it will not answer
           // with everything.
           ...(query !== "" ? { query } : {}),
@@ -167,8 +171,11 @@ export function unreadPage(failure: {
  * filters that would undo it all stand without them - which the route's error boundary
  * would take away.
  */
-export async function listFirstPage(filters: ApplicationFilters): Promise<FirstPage> {
-  const page = await listApplications({ filters });
+export async function listFirstPage(
+  filters: ApplicationFilters,
+  fields: readonly string[],
+): Promise<FirstPage> {
+  const page = await listApplications({ filters, fields });
 
   switch (page.kind) {
     case "page":

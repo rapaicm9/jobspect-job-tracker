@@ -6,6 +6,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { UpgradePrompt } from "@/features/billing";
 import { FormError } from "@/ui/fields/form-actions";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
@@ -18,14 +19,19 @@ import { ApplicationsList } from "./applications-list";
 import { ListTools } from "./list-tools";
 import { useListFilters } from "./use-list-filters";
 
+const NONE_READ: readonly CustomFieldDefinition[] = [];
+
 export interface ApplicationsBrowserProps {
   filters: ApplicationFilters;
   preferences: ViewPreferences;
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
+  /** What the link asked for and this account may not have, when it asked for any. */
+  withheld: "filter" | "order" | null;
   campaigns: { id: string; name: string }[];
   reading: Reading;
+  accountId: string | null;
   initialPage: FirstPage;
 }
 
@@ -43,8 +49,10 @@ export function ApplicationsBrowser({
   preferences,
   definitions,
   canUseCustomFields,
+  withheld,
   campaigns,
   reading,
+  accountId,
   initialPage,
 }: ApplicationsBrowserProps) {
   // Created once per mount rather than at module scope, which on the server
@@ -84,6 +92,13 @@ export function ApplicationsBrowser({
           definitions={definitions}
           canUseCustomFields={canUseCustomFields}
         />
+        {withheld !== null && (
+          <UpgradePrompt entitlement="CustomFields">
+            {withheld === "filter"
+              ? "This link filters by one of your own fields. That is part of Pro, so this is the list without it."
+              : "This link sorts by one of your own fields. That is part of Pro, so this is the usual order."}
+          </UpgradePrompt>
+        )}
         <FormError
           message={initialPage.problem?.kind === "refused" ? initialPage.problem.text : null}
         />
@@ -91,8 +106,10 @@ export function ApplicationsBrowser({
           filters={filters}
           controls={controls}
           preferences={preferences}
+          definitions={definitions ?? NONE_READ}
           campaigns={campaigns}
           reading={reading}
+          accountId={accountId}
           initialPage={initialPage}
         />
       </div>

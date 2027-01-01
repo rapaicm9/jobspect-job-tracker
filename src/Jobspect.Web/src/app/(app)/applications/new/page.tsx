@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 
 import {
+  BackToList,
   CreateApplicationForm,
   listCustomFieldDefinitions,
   listUsedSources,
 } from "@/features/applications";
-import { withCampaignScope } from "@/features/campaigns";
 import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { WORK_MODES } from "@/lib/enums";
 import { hasEntitlement, requireSession } from "@/server/dal";
@@ -21,7 +19,7 @@ export const metadata: Metadata = { title: "Add an application — Jobspect" };
  * no shared state anywhere.
  */
 export default async function NewApplicationPage({ searchParams }: PageProps<"/applications/new">) {
-  await requireSession();
+  const { userId } = await requireSession();
 
   // Read straight rather than through a parser cache: one value, wanted by one
   // component, and threading it is cheaper than a cache nothing else reads.
@@ -52,13 +50,7 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/a
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-4">
-        <Link
-          href={withCampaignScope("/applications", scope)}
-          className="inline-flex min-h-(--target-min) w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          All applications
-        </Link>
+        <BackToList accountId={userId} campaignId={scope} />
 
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">

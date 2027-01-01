@@ -5,6 +5,7 @@ import {
   applicationsSearchParams,
   ApplicationsBrowser,
   asShown,
+  fieldsToShow,
   isNarrowed,
   listComingUp,
   listCustomFieldDefinitions,
@@ -36,6 +37,15 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   const entitled = await orUpstreamError(hasEntitlement("CustomFields"));
   const canUseCustomFields = entitled instanceof UpstreamError || entitled;
   const filters = canUseCustomFields ? asked : withoutCustomFields(asked);
+  const withheld = canUseCustomFields
+    ? null
+    : asked.customFieldId !== null
+      ? "filter"
+      : asked.sortCustomFieldId !== null
+        ? "order"
+        : null;
+
+  const preferences = await readViewPreferences();
 
   // Memoised by the shell layout, so these two cost the page nothing. The zone is what
   // decides which day today is, and so what every date on this page is called.
@@ -44,14 +54,15 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   const timeZoneId = account instanceof UpstreamError ? null : (account?.timeZoneId ?? null);
   const reading = { today: todayInZone(timeZoneId), timeZoneId };
 
-  const [initialPage, comingUp, preferences, definitions] = await Promise.all([
+  const [initialPage, comingUp, definitions] = await Promise.all([
     // Not read without the zone. Every date would be a guess, and being a day out about
     // an interview is worse than saying nothing.
-    unzoned === null ? listFirstPage(filters) : unreadPage(unzoned),
+    unzoned === null
+      ? listFirstPage(filters, fieldsToShow(preferences, filters.sortCustomFieldId))
+      : unreadPage(unzoned),
     unzoned === null
       ? listComingUp(filters.campaignId, reading)
       : ({ kind: "failed" } satisfies ComingUp),
-    readViewPreferences(),
     listCustomFieldDefinitions(),
   ]);
 
@@ -88,8 +99,10 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
             preferences={preferences}
             definitions={definitions.kind === "loaded" ? definitions.items : null}
             canUseCustomFields={canUseCustomFields}
+            withheld={withheld}
             campaigns={campaigns}
             reading={reading}
+            accountId={account instanceof UpstreamError ? null : (account?.userId ?? null)}
             initialPage={initialPage}
           />
         </>

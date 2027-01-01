@@ -5,9 +5,9 @@
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { unstable_rethrow } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 
-import { campaignNamesInView, useScopedHref } from "@/features/campaigns";
+import { useScopedHref } from "@/features/campaigns";
 import { isTerminalStage, UNKNOWN_STAGE, type Stage } from "@/lib/enums";
 import { handFocusOn } from "@/lib/hand-focus-on";
 import { keyForIntent, type Intent } from "@/lib/idempotency";
@@ -24,16 +24,20 @@ import { deleteApplication } from "../actions/delete-application";
 import { fetchApplicationsPage } from "../actions/fetch-applications-page";
 import { addingHref, type Adding } from "../adding";
 import { CursorResetError } from "../cursor-reset";
-import { applicationsQueryKey, NOT_NARROWED, type ApplicationFilters } from "../filters";
+import type { CustomFieldDefinition } from "../custom-field-answers";
+import { filterNames, nothingFound } from "../describe-filters";
+import { applicationsQueryKey, NOT_NARROWED, toSearch, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
 import type { FirstPage, FirstPageProblem } from "../queries/list-applications";
 import type { RowMoveResult } from "../row-after-move";
 import { legalMoves } from "../stage-moves";
 import { describeRow, type ApplicationRow } from "../to-application-row";
-import type { ViewPreferences } from "../view-preferences";
+import { fieldsToShow, type ViewPreferences } from "../view-preferences";
+import { rememberList, rememberOpened, takeReturning } from "../way-back";
 
 import { ApplicationsTable } from "./applications-table";
 import { DeleteApplicationDialog } from "./delete-application-dialog";
+import { LanesExplained } from "./lanes-explained";
 import { RowMenu } from "./row-menu";
 import type { ListFilters } from "./use-list-filters";
 
@@ -44,13 +48,27 @@ interface Page {
 
 type Pages = InfiniteData<Page, string | null>;
 
+/**
+ * Every page that was on the screen, by the first of them.
+ *
+ * The browser's Back hands the list the very page it was first given, and the rest had
+ * gone with the list. Keyed by that page and not by what it was asked for, so that one
+ * read again after a change brings nothing old along with it.
+ */
+const walked = new WeakMap<FirstPage, Pages>();
+
+const EVERY_CAMPAIGN_THE_SAME: ReadonlyMap<string, string> = new Map();
+
 export interface ApplicationsListProps {
   /** What the first page was fetched for, which the controls may already be ahead of. */
   filters: ApplicationFilters;
   controls: ListFilters;
   preferences: ViewPreferences;
+  definitions: readonly CustomFieldDefinition[];
   campaigns: { id: string; name: string }[];
   reading: Reading;
+  /** Null when it could not be read, and then nothing is remembered for it. */
+  accountId: string | null;
   /** Page one, rendered by the server. Seeds the cache rather than refetching. */
   initialPage: FirstPage;
 }
@@ -59,10 +77,13 @@ export interface ApplicationsListProps {
  * A first page that was not read is not the list, so it is not kept as the list. Seeded
  * under the same key it would still be there, empty, once the real one had been read.
  */
-function keyFor(filters: ApplicationFilters, problem: FirstPageProblem | null): readonly unknown[] {
-  const key = applicationsQueryKey(filters);
-
-  return problem === null ? key : [...key, problem.kind];
+function keyFor(
+  filters: ApplicationFilters,
+  fields: readonly string[],
+  problem: FirstPageProblem | null,
+): readonly unknown[] {
+  // The fields as well, because rows read without one have no answer to it.
+  return [...applicationsQueryKey(filters), fields, problem?.kind ?? null];
 }
 
 /** What a page that did not arrive says for itself, when it could say anything. */
@@ -135,14 +156,16 @@ export function ApplicationsList({
   filters,
   controls,
   preferences,
+  definitions,
   campaigns,
   reading,
+  accountId,
   initialPage,
 }: ApplicationsListProps) {
   const queryClient = useQueryClient();
   const scoped = useScopedHref();
   const { problem } = initialPage;
-  const queryKey = keyFor(filters, problem);
+  const queryKey = keyFor(filters, fieldsToShow(preferences, filters.sortCustomFieldId), problem);
   const walk = JSON.stringify(queryKey);
 
   const {
@@ -177,7 +200,7 @@ export function ApplicationsList({
     // What the server already rendered. Keyed by the same filters, so changing
     // one starts a new walk with its own server-rendered first page rather than
     // seeding the new key from the old one.
-    initialData: { pages: [initialPage], pageParams: [null] },
+    initialData: walked.get(initialPage) ?? { pages: [initialPage], pageParams: [null] },
     // A stale cursor is not worth retrying: the answer is a new walk, and the
     // effect below starts one.
     retry: false,
@@ -215,6 +238,52 @@ export function ApplicationsList({
 
     rowLink(newest)?.focus({ preventScroll: !from.byKeyboard });
   }, [pageCount, newest]);
+
+  // What the rows are of, and what the controls ask for. The address is neither: while
+  // two changes overlap it goes back to the first as that arrives.
+  const shownFor = toSearch(filters);
+
+  useEffect(() => {
+    walked.set(initialPage, data as Pages);
+  }, [initialPage, data]);
+
+  /** The row the reader has come back from, until they have been shown it. */
+  const returning = useRef<{ id: string; pages: number } | null>(null);
+
+  // Before it is remembered again, and once: by the next time this has changed the
+  // reader is asking for something else.
+  const begin = useEffectEvent(() => {
+    if (accountId !== null) returning.current ??= takeReturning(accountId, shownFor);
+  });
+  useEffect(() => {
+    begin();
+  }, []);
+
+  useEffect(() => {
+    if (accountId !== null) rememberList(accountId, shownFor);
+  }, [accountId, shownFor]);
+
+  const showReturned = useEffectEvent(() => {
+    if (returning.current === null || isFetchingNextPage) return;
+
+    const { id, pages } = returning.current;
+    const link = rowLink(id);
+
+    if (link === null && pageCount < pages && hasNextPage && !isFetchNextPageError) {
+      void fetchNextPage();
+      return;
+    }
+
+    returning.current = null;
+    if (link === null) return;
+
+    link.focus({ preventScroll: true });
+    const { top, bottom } = link.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight) link.scrollIntoView({ block: "center" });
+  });
+  useEffect(() => {
+    showReturned();
+  }, [pageCount, isFetchingNextPage, isFetchNextPageError]);
 
   /**
    * Changes rows of the walk where they are.
@@ -296,7 +365,13 @@ export function ApplicationsList({
 
     startMoving(async () => {
       const result = await write(row.id, to, key);
-      const moved = result.kind === "moved" ? (result.row ?? movedTo(row, to)) : row;
+      const moved =
+        result.kind !== "moved"
+          ? row
+          : result.row === null
+            ? movedTo(row, to)
+            : // Read again without them, and a move changes none of them.
+              { ...result.row, customFields: row.customFields };
 
       setMovingId(null);
 
@@ -347,10 +422,15 @@ export function ApplicationsList({
   const [deleting, setDeleting] = useState<ApplicationRow | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  const campaignNames = campaignNamesInView(
-    rows.map((row) => row.campaignId),
-    campaigns,
-  );
+  // By what the list may hold and not by what it happens to. The same row would
+  // otherwise gain and lose the name as the filters around it changed.
+  const campaignNames =
+    filters.campaignId === null && campaigns.length > 1
+      ? new Map(campaigns.map(({ id, name }) => [id, name]))
+      : EVERY_CAMPAIGN_THE_SAME;
+
+  const isSearched = (filters.query ?? "").trim() !== "";
+  const hasOtherFilters = filterNames(filters, definitions).length > 0;
 
   return (
     <div>
@@ -367,10 +447,16 @@ export function ApplicationsList({
         rows={rows}
         density={preferences.density}
         details={preferences.shown}
+        definitions={definitions}
         campaignNames={campaignNames}
         reading={reading}
         menu={menu}
         movingId={movingId}
+        onOpen={(rowId) => {
+          if (accountId !== null) {
+            rememberOpened(accountId, toSearch(controls.filters), rowId, pageCount);
+          }
+        }}
       />
 
       {problem?.kind === "unread" && (
@@ -393,19 +479,38 @@ export function ApplicationsList({
         // component. Nothing is wrong here - the filters just do not match anything - and
         // what is above stays on screen so that it can be undone.
         <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-dashed border-border px-6 py-12 text-center">
-          <p className="text-sm text-muted-foreground">No applications match these filters.</p>
-          <Button
-            // Not under a finger, where a field that takes focus brings up a keyboard
-            // over the list that has just come back.
-            ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void controls.setFilters(NOT_NARROWED);
-            }}
-          >
-            Clear filters
-          </Button>
+          <p className="max-w-prose text-sm text-balance wrap-anywhere text-muted-foreground">
+            {nothingFound(filters, definitions)}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {/* Whichever of these is pressed takes them both away. Not under a finger,
+                where a field that takes focus brings up a keyboard over the list that has
+                just come back. */}
+            {isSearched && (
+              <Button
+                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void controls.setFilters({ query: null });
+                }}
+              >
+                Clear search
+              </Button>
+            )}
+            {hasOtherFilters && (
+              <Button
+                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void controls.setFilters(NOT_NARROWED);
+                }}
+              >
+                Clear all
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -424,6 +529,14 @@ export function ApplicationsList({
           void fetchNextPage();
         }}
       />
+
+      {!hasNextPage && pageCount > 1 && (
+        <p className="pt-4 text-center text-sm text-muted-foreground">That is all of them.</p>
+      )}
+
+      {rows.length > 0 && !preferences.lanesExplained && (
+        <LanesExplained returnFocus={() => rowLink(rows.at(-1)?.id)} />
+      )}
 
       <RowMenu
         menu={menu}

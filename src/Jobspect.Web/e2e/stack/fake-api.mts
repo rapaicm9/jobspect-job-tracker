@@ -722,7 +722,11 @@ function applyUpdate(
  * Written out rather than destructured down to it, so the compiler names any
  * column the summary grows instead of a spread quietly forwarding it.
  */
-function toSummary(userId: string, application: ApplicationResponse): ApplicationSummaryResponse {
+function toSummary(
+  userId: string,
+  application: ApplicationResponse,
+  shownFields: string[],
+): ApplicationSummaryResponse {
   const next = nextInterviewOf(userId, application);
   const last = lastInterviewOf(userId, application);
 
@@ -743,6 +747,9 @@ function toSummary(userId: string, application: ApplicationResponse): Applicatio
     offerDecisionDeadline: application.offerDecisionDeadline,
     nextInterview: next === null ? null : { scheduledAt: next.scheduledAt, type: next.type },
     lastInterview: last === null ? null : { scheduledAt: last.scheduledAt, type: last.type },
+    customFields: Object.fromEntries(
+      Object.entries(application.customFields).filter(([id]) => shownFields.includes(id)),
+    ),
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
   };
@@ -1019,11 +1026,25 @@ function decodeCursor(cursor: string): { sort: string; offset: number } | null {
 }
 
 /** Unanswered last whichever way the answers run. */
-function compareAnswers(a: unknown, b: unknown, descending: boolean): number {
+function compareAnswers(
+  a: unknown,
+  b: unknown,
+  descending: boolean,
+  // A choice goes by its place among these, and after them once it has been withdrawn.
+  options: string[] | null,
+): number {
   if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
 
+  const placeOf = (answer: unknown) => {
+    const place = options?.indexOf(String(answer)) ?? -1;
+    return place === -1 ? (options?.length ?? 0) : place;
+  };
   const order =
-    typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+    options !== null
+      ? placeOf(a) - placeOf(b)
+      : typeof a === "number" && typeof b === "number"
+        ? a - b
+        : String(a).localeCompare(String(b));
   return descending ? -order : order;
 }
 
@@ -1817,6 +1838,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
 
     const definition = (customFields.get(userId) ?? []).find(({ id }) => id === fieldId);
+    const sortedField = (customFields.get(userId) ?? []).find(({ id }) => id === sortFieldId);
     if (fieldId !== null && definition === undefined) {
       sendProblem(
         response,
@@ -1901,6 +1923,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
             a.customFields[sortFieldId],
             b.customFields[sortFieldId],
             descending,
+            sortedField?.type === "SingleSelect" ? sortedField.options : null,
           );
         }
 
@@ -1913,7 +1936,9 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const next = offset + items.length;
 
     send(response, 200, {
-      items: items.map((application) => toSummary(userId, application)),
+      items: items.map((application) =>
+        toSummary(userId, application, query.getAll("showCustomFieldId")),
+      ),
       // Null is the only stop signal the client reads, so it has to be null at
       // the end rather than a cursor pointing past the last row.
       nextCursor: next < all.length ? encodeCursor(sortTag(sortBy, descending), next) : null,

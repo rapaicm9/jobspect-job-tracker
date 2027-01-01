@@ -51,8 +51,18 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   other to mean anything, so there is no second layout to switch to. A row laid out as a grid is no
   longer a row to every browser, so the roles are stated in the markup.
 - **What a row says beyond its company goes on the line under the role** and not in columns: the
-  campaign when more than one is in view, and location, work mode and source for whoever asks. Columns
-  would take the width from the lanes and could not be shown on a phone.
+  campaign while the list may hold more than one, and location, work mode, source and the account's own
+  fields for whoever asks. Columns would take the width from the lanes and could not be shown on a
+  phone. An own field is said with its label, and the one the list is sorted by is always said.
+- **Whatever narrows the list is on the screen while it does.** The lanes and All, Active and Closed
+  show it themselves. What was picked in a panel stands beside the tools by name, and comes out again
+  from there. One press clears everything, and an empty list names what made it so.
+- **Each change to a filter is a step for the browser's Back**, and a search is one step however much was
+  typed.
+- **The way back from an application is to the list as it was left**, at the row that was opened, with
+  every page that had been loaded. The tab remembers what was asked, by account, and the address of an
+  application does not carry it: a link to one is about that application. Back puts up the pages that
+  were there. Any other way reads the list again, as far as that row.
 - **A row is a link from edge to edge with a menu on top of it**, as a card on the board is, and the
   menu holds the board's moves with Delete under them.
 - **A row that has been moved stays where it is**, even when it no longer belongs under the filter or in
@@ -89,6 +99,10 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
   at every width.
+- **2027-01-01 — filters that say what they are, and the way back.** A filter picked in a panel left only
+  a tinted button behind it, the order by an own field left nothing at all, and the link back from an
+  application led to the whole list. The campaign's name had gone by the rows that happened to be
+  loaded, so the same row gained and lost it as the filters changed.
 - **2027-01-01 — a failed read, and what is announced.** The original left a first page that could not be
   read to the route's error boundary, which took away the filters that would have undone it. It also said
   nothing to a screen reader about a list that had changed.

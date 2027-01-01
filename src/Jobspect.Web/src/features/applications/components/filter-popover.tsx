@@ -12,12 +12,13 @@ import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/ui/popover";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { isNarrowed, NOT_NARROWED, outcomesOf, STAGES_SHOWN, toggled } from "../filters";
+import { isNarrowed, NOT_NARROWED, outcomesOf } from "../filters";
 
 import { CustomFieldFilter } from "./custom-field-filter";
 import type { ListFilters } from "./use-list-filters";
 
 export interface FilterPopoverProps extends Omit<ListFilters, "isPending"> {
+  onToggleOutcome: (outcome: string) => void;
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
@@ -27,6 +28,7 @@ export interface FilterPopoverProps extends Omit<ListFilters, "isPending"> {
 export function FilterPopover({
   filters,
   setFilters,
+  onToggleOutcome,
   definitions,
   canUseCustomFields,
 }: FilterPopoverProps) {
@@ -41,6 +43,7 @@ export function FilterPopover({
           <Button
             type="button"
             variant={isOn ? "secondary" : "ghost"}
+            data-filter-trigger
             className={cn("max-sm:px-3", !isOn && "text-muted-foreground")}
           >
             <ListFilter aria-hidden="true" />
@@ -68,14 +71,7 @@ export function FilterPopover({
                   className={cn("px-2", !isPicked && "text-muted-foreground")}
                   aria-pressed={isPicked}
                   onClick={() => {
-                    const next = toggled(outcomes, outcome);
-
-                    void setFilters({
-                      // The last one taken out leaves the closed ones, which is what
-                      // they were picked from.
-                      stage: next.length === 0 ? [...STAGES_SHOWN.closed] : next,
-                      lane: filters.lane,
-                    });
+                    onToggleOutcome(outcome);
                   }}
                 >
                   {outcome}
@@ -85,7 +81,12 @@ export function FilterPopover({
           </div>
         </fieldset>
 
-        <CustomFieldFilter definitions={definitions} entitled={canUseCustomFields} />
+        <CustomFieldFilter
+          filters={filters}
+          setFilters={setFilters}
+          definitions={definitions}
+          entitled={canUseCustomFields}
+        />
 
         {isNarrowed(filters) && (
           <Button
@@ -98,7 +99,7 @@ export function FilterPopover({
               void setFilters(NOT_NARROWED);
             }}
           >
-            Clear filters
+            Clear all
           </Button>
         )}
       </PopoverContent>

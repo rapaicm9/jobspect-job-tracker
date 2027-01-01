@@ -23,6 +23,7 @@ function aSummary(overrides: Partial<ApplicationSummary> = {}): ApplicationSumma
     compensation: { amount: 65000, currency: "GBP" },
     location: "London",
     workMode: "Hybrid",
+    customFields: { f1: "Platform" },
     ...overrides,
   };
 }
@@ -45,6 +46,7 @@ describe("toApplicationRow", () => {
       compensation: { amount: 65000, currency: "GBP" },
       location: "London",
       workMode: "Hybrid",
+      customFields: { f1: "Platform" },
     });
   });
 

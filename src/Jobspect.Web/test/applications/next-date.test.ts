@@ -22,6 +22,7 @@ function aRow(overrides: Partial<ApplicationRow> = {}): ApplicationRow {
     compensation: null,
     location: null,
     workMode: null,
+    customFields: {},
     ...overrides,
   };
 }

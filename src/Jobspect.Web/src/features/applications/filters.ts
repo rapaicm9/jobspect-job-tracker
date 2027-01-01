@@ -1,4 +1,4 @@
-import { parseAsArrayOf, parseAsString, parseAsStringLiteral } from "nuqs/server";
+import { createSerializer, parseAsArrayOf, parseAsString, parseAsStringLiteral } from "nuqs/server";
 
 import { campaignScopeParsers } from "@/features/campaigns";
 import { ACTIVE_STAGES, TERMINAL_STAGES, type TerminalStage } from "@/lib/enums";
@@ -153,6 +153,16 @@ export function toggled(values: readonly string[], value: string): string[] {
 /** The same list without the paid half, for an account that may not ask for it. */
 export function withoutCustomFields(filters: ApplicationFilters): ApplicationFilters {
   return { ...filters, customFieldId: null, customFieldValue: null, sortCustomFieldId: null };
+}
+
+const serialise = createSerializer(filterParsers);
+
+/**
+ * The same filters as an address has them, and in one order however they were come by, so
+ * that two of these can be compared.
+ */
+export function toSearch(filters: ApplicationFilters): string {
+  return serialise(filters).replace(/^\?/, "");
 }
 
 /** Whether anything is narrowing the list, so an empty one can say why. */

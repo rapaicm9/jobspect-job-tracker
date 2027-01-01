@@ -45,6 +45,8 @@ export interface ApplicationRow {
   compensation: Money | null;
   location: string | null;
   workMode: WorkMode | null;
+  /** The answers asked for with the list, by field. Empty unless some were. */
+  customFields: Record<string, unknown>;
 }
 
 export interface InterviewDate {
@@ -69,6 +71,7 @@ export interface ApplicationSummary {
   compensation: null | { amount: number; currency: string };
   location: null | string;
   workMode: null | string;
+  customFields: Record<string, unknown>;
 }
 
 function toInterviewDate(interview: ApplicationSummary["nextInterview"]): InterviewDate | null {
@@ -97,6 +100,7 @@ export function toApplicationRow(summary: ApplicationSummary): ApplicationRow {
     compensation: summary.compensation,
     location: summary.location,
     workMode: toWorkMode(summary.workMode),
+    customFields: summary.customFields,
   };
 }
 

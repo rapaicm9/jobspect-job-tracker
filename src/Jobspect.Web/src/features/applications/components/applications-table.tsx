@@ -2,7 +2,7 @@
 
 // Client-owned because its headings write the URL and its rows come from a client cache.
 
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
 import { formatDate, formatDaysAgo, formatShortDate } from "@/lib/dates";
 import { ACTIVE_STAGES, isActiveStage } from "@/lib/enums";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { DateNote } from "@/ui/date-note";
 import { StageMark } from "@/ui/stage-mark";
 
+import { answersInBrief, type CustomFieldDefinition } from "../custom-field-answers";
 import { NATURAL_DIRECTION, toggled, type SortKey } from "../filters";
 import { nextDateOf, type Reading } from "../next-date";
 import type { ApplicationRow } from "../to-application-row";
@@ -40,12 +41,16 @@ export interface ApplicationsTableProps extends ListFilters {
   density: Density;
   /** What each row says after the company. */
   details: readonly Detail[];
-  /** By id, and empty unless more than one campaign is in view. */
+  /** What the account's own fields are called, for the answers a row brings. */
+  definitions: readonly CustomFieldDefinition[];
+  /** By id, and empty unless more than one campaign may be in the list. */
   campaignNames: ReadonlyMap<string, string>;
   reading: Reading;
   menu: RowMenuHandle;
   /** The row a move is still being saved for. */
   movingId: string | null;
+  /** As one is opened, which is when the list is about to be left. */
+  onOpen: (rowId: string) => void;
 }
 
 /**
@@ -60,10 +65,12 @@ export function ApplicationsTable({
   rows,
   density,
   details,
+  definitions,
   campaignNames,
   reading,
   menu,
   movingId,
+  onOpen,
   filters,
   setFilters,
   isPending,
@@ -102,7 +109,12 @@ export function ApplicationsTable({
           }}
         >
           {label}
-          {isOn && <Arrow aria-hidden="true" className="size-4" />}
+          {/* Told from the headings that do nothing even when it is not the one in use. */}
+          {isOn ? (
+            <Arrow aria-hidden="true" className="size-4" />
+          ) : (
+            <ChevronsUpDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          )}
         </button>
       </th>
     );
@@ -117,7 +129,11 @@ export function ApplicationsTable({
     >
       <thead role="rowgroup" className="sticky top-0 z-10 block bg-background">
         <tr role="row" className={cn(LIST_ROW, HEADING_ROW)}>
-          <th role="columnheader" scope="col" className="text-left font-medium max-lg:sr-only">
+          <th
+            role="columnheader"
+            scope="col"
+            className="text-left font-medium text-muted-foreground max-lg:sr-only"
+          >
             Role
           </th>
 
@@ -136,8 +152,10 @@ export function ApplicationsTable({
                     key={stage}
                     type="button"
                     aria-pressed={isOn}
+                    // A date column is called something close to the first of these.
+                    aria-label={`Show only ${stage}`}
                     className={cn(
-                      "flex h-8 min-h-(--target-min) min-w-0 items-center gap-1.25 rounded-lg pl-(--lane-inset) text-xs font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-focus-ring lg:gap-2 lg:text-sm",
+                      "mr-1 flex h-8 min-h-(--target-min) min-w-0 items-center gap-1.25 rounded-lg border border-input pl-[calc(var(--lane-inset)-1px)] text-xs font-semibold text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-ring max-[23.25rem]:text-[0.6875rem] lg:text-sm xl:mr-2 xl:gap-2",
                       isOn ? "bg-secondary" : "hover:bg-muted",
                     )}
                     onClick={() => {
@@ -157,9 +175,13 @@ export function ApplicationsTable({
           </th>
 
           {sortHeading("nextDate", "Next date")}
-          {sortHeading("appliedDate", "Applied")}
+          {sortHeading("appliedDate", "Date applied")}
 
-          <th role="columnheader" scope="col" className="text-right font-medium max-xl:hidden">
+          <th
+            role="columnheader"
+            scope="col"
+            className="text-right font-medium text-muted-foreground max-xl:hidden"
+          >
             Pay
           </th>
           <th role="columnheader" scope="col" className="max-lg:sr-only">
@@ -175,10 +197,12 @@ export function ApplicationsTable({
             row={row}
             isCompact={density === "compact"}
             details={details}
+            definitions={definitions}
             campaignName={campaignNames.get(row.campaignId) ?? null}
             reading={reading}
             menu={menu}
             isMoving={movingId === row.id}
+            onOpen={onOpen}
           />
         ))}
       </tbody>
@@ -190,10 +214,12 @@ interface RowProps {
   row: ApplicationRow;
   isCompact: boolean;
   details: readonly Detail[];
+  definitions: readonly CustomFieldDefinition[];
   campaignName: string | null;
   reading: Reading;
   menu: RowMenuHandle;
   isMoving: boolean;
+  onOpen: (rowId: string) => void;
 }
 
 /**
@@ -201,7 +227,17 @@ interface RowProps {
  * board is. The link is the role and only the role, so what a screen reader hears is the
  * name of the thing it opens.
  */
-function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }: RowProps) {
+function Row({
+  row,
+  isCompact,
+  details,
+  definitions,
+  campaignName,
+  reading,
+  menu,
+  isMoving,
+  onOpen,
+}: RowProps) {
   const isOpen = isActiveStage(row.stage) || row.stage === "Unknown";
   const next = nextDateOf(row, reading);
   const pay = formatMoney(row.compensation);
@@ -209,9 +245,12 @@ function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }:
   const applied =
     formatDaysAgo(row.appliedDate, reading.today) ??
     formatShortDate(row.appliedDate, reading.today);
-  const about = [row.companyName, campaignName, ...details.map((detail) => row[detail])].filter(
-    (each) => each !== null,
-  );
+  const about = [
+    row.companyName,
+    campaignName,
+    ...details.map((detail) => row[detail]),
+    ...answersInBrief(row.customFields, definitions),
+  ].filter((each) => each !== null);
 
   return (
     <tr
@@ -239,6 +278,9 @@ function Row({ row, isCompact, details, campaignName, reading, menu, isMoving }:
         <ApplicationLink
           id={row.id}
           data-row-link={row.id}
+          onClick={() => {
+            onOpen(row.id);
+          }}
           // Here rather than on the date it explains. This covers the row, so nothing
           // underneath is ever what the pointer is over.
           title={appliedOn === null ? undefined : `Applied ${appliedOn}`}

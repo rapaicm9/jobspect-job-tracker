@@ -10,6 +10,7 @@ import {
   outcomesOf,
   showOf,
   toggled,
+  toSearch,
   withoutCustomFields,
 } from "@/features/applications/filters";
 import { ACTIVE_STAGES, TERMINAL_STAGES } from "@/lib/enums";
@@ -171,5 +172,16 @@ describe("isNarrowed", () => {
     expect(isNarrowed({ ...DEFAULT_FILTERS, query: " " })).toBe(false);
     expect(isNarrowed({ ...DEFAULT_FILTERS, customFieldId: "f" })).toBe(true);
     expect(isNarrowed({ ...DEFAULT_FILTERS, sortCustomFieldId: "f" })).toBe(false);
+  });
+});
+
+describe("toSearch", () => {
+  it("says the same filters the same way, whichever was set first, and no defaults", () => {
+    const filters = { ...DEFAULT_FILTERS, query: "figma", lane: ["Interview"], campaignId: "c1" };
+
+    expect(toSearch(filters)).toBe("lane=Interview&query=figma&campaignId=c1");
+    const backwards = Object.fromEntries(Object.entries(filters).reverse()) as typeof filters;
+    expect(toSearch(backwards)).toBe(toSearch(filters));
+    expect(toSearch(DEFAULT_FILTERS)).toBe("");
   });
 });

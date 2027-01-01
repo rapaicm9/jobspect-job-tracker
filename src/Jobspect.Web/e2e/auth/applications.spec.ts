@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   anEmail,
+  chooseShow,
   failCalls,
   failStageReads,
   moveAnnouncement,
@@ -367,7 +368,7 @@ test.describe("the menu on a row", () => {
         rounds: [{ scheduledAt: `${inDays(1)}T10:30:00Z`, type: "Technical" }],
       },
     ]);
-    await page.getByRole("button", { name: "Active", exact: true }).click();
+    await chooseShow(page, "Active");
     await expect(page).toHaveURL(/stage=/);
     await expect(comingUp(page)).toBeVisible();
 
@@ -501,14 +502,10 @@ test.describe("the view menu", () => {
     expect(Math.round((await row.boundingBox())!.height)).toBe(45);
 
     await page.getByRole("button", { name: "View", exact: true }).click();
-    const compact = page.getByRole("button", { name: "Compact" });
-    await compact.click();
-
-    // Wait for the state to have actually changed before measuring. `click`
-    // resolves when the click is dispatched, not when the Server Action it
-    // submits has come back and re-rendered.
-    await expect(compact).toHaveAttribute("aria-pressed", "true");
-    expect(Math.round((await row.boundingBox())!.height)).toBe(33);
+    await page.getByText("Compact", { exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
+    // The choice shows at once, and the rows follow when the server has it.
+    await expect.poll(async () => Math.round((await row.boundingBox())!.height)).toBe(33);
   });
 });
 

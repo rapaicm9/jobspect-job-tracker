@@ -2,7 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   anEmail,
+  chooseShow,
   failCalls,
+  laneFilter,
   moveAnnouncement,
   openRowMenu,
   registerThroughTheForm,
@@ -190,7 +192,7 @@ test.describe("focus", () => {
   test("goes to the search once nothing matching has been cleared", async ({ page }) => {
     await signInWith(page, ROWS);
     await search(page).fill("nobody");
-    await page.getByRole("button", { name: "Clear filters" }).press("Enter");
+    await page.getByRole("button", { name: "Clear search" }).press("Enter");
 
     await expect(roles(page)).toHaveCount(2);
     await expect(search(page)).toBeFocused();
@@ -236,7 +238,7 @@ test.describe("focus", () => {
     const rejected = panel.getByRole("button", { name: "Rejected" });
     await rejected.press("Enter");
     await expect(rejected).toHaveAttribute("aria-pressed", "true");
-    await panel.getByRole("button", { name: "Clear filters" }).press("Enter");
+    await panel.getByRole("button", { name: "Clear all" }).press("Enter");
     await expect(roles(page)).toHaveCount(2);
     await expect(panel.getByRole("button", { name: "Accepted" })).toBeFocused();
   });
@@ -264,13 +266,13 @@ test.describe("what is said", () => {
     // Nothing on arrival, when the page itself is what is being read out.
     await expect(listStatus(page)).toHaveText("");
 
-    await page.getByRole("button", { name: "Interview", exact: true }).click();
+    await laneFilter(page, "Interview").click();
     await expect(listStatus(page)).toHaveText("List updated.");
 
     await search(page).fill("nobody");
     await expect(listStatus(page)).toHaveText("No applications match.");
 
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: "Clear all" }).first().click();
     await expect(listStatus(page)).toHaveText("List updated.");
   });
 
@@ -377,10 +379,10 @@ test.describe("a read that fails", () => {
     await search(page).fill("engineer");
 
     await expect(listProblem(page)).toBeVisible();
-    await expect(page.getByText(/No applications match/)).toHaveCount(0);
+    await expect(page.getByText(/No applications match|Nothing matches/)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Next for you" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Interview", exact: true })).toBeVisible();
+    await expect(laneFilter(page, "Interview")).toBeVisible();
     await expect(search(page)).toHaveValue("engineer");
 
     await listProblem(page).getByRole("button", { name: "Try again" }).press("Enter");
@@ -393,7 +395,7 @@ test.describe("a read that fails", () => {
     const email = await signInWith(page, engineers(4));
     await setOutage(email, { mode: "down" });
 
-    await page.getByRole("button", { name: "Interview", exact: true }).click();
+    await laneFilter(page, "Interview").click();
 
     await expect(listProblem(page)).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
@@ -401,8 +403,8 @@ test.describe("a read that fails", () => {
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1);
 
     await setOutage(email, null);
-    await page.getByRole("button", { name: "All", exact: true }).click();
-    await page.getByRole("button", { name: "Interview", exact: true }).click();
+    await chooseShow(page, "All");
+    await laneFilter(page, "Interview").click();
     await expect(listProblem(page)).toHaveCount(0, PATIENTLY);
     await expect(roles(page)).toHaveCount(4, PATIENTLY);
   });
@@ -429,7 +431,7 @@ test.describe("a read that fails", () => {
     await expect(
       page.getByRole("main").getByRole("alert").filter({ hasText: "must be a number" }),
     ).toBeVisible();
-    await expect(page.getByText(/No applications match/)).toHaveCount(0);
+    await expect(page.getByText(/No applications match|Nothing matches/)).toHaveCount(0);
   });
 });
 

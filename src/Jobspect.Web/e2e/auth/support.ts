@@ -599,3 +599,18 @@ export async function revokeSessions(email: string): Promise<void> {
 
   expect(response.status, "the fake API revoked the sessions").toBe(204);
 }
+
+/** All, Active or Closed, over the list. */
+export function showChoice(page: Page, name: "All" | "Active" | "Closed"): Locator {
+  return page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name });
+}
+
+/** By its words, which are what there is to press. The radio itself is out of sight. */
+export async function chooseShow(page: Page, name: "All" | "Active" | "Closed"): Promise<void> {
+  await page.getByRole("radiogroup", { name: "Show" }).getByText(name, { exact: true }).click();
+}
+
+/** A lane's heading over the list, which filters to it. */
+export function laneFilter(page: Page, stage: string): Locator {
+  return page.getByRole("button", { name: `Show only ${stage}` });
+}
