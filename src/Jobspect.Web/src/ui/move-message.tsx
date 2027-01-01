@@ -136,7 +136,11 @@ export function MoveMessage({ message, onDismiss, returnFocus }: MoveMessageProp
               <>
                 {message.text}
                 {action?.kind === "undo" && (
-                  <span className="sr-only"> {shortcutHint("Z")} to undo.</span>
+                  // Not where there is no keyboard to press it on.
+                  <span className="sr-only pointer-coarse:hidden">
+                    {" "}
+                    {shortcutHint("Z")} to undo.
+                  </span>
                 )}
               </>
             )}

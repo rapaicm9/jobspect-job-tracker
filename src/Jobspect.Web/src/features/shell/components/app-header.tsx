@@ -38,8 +38,11 @@ export function AppHeader({ email, campaigns }: AppHeaderProps) {
           {email !== null && (
             // Hidden on narrow screens rather than truncated: an address cut to
             // "mihajlo.rap…" identifies nobody, and the account it names is
-            // reachable from Settings either way.
-            <span className="hidden text-sm text-muted-foreground sm:inline">{email}</span>
+            // reachable from Settings either way. On a short one as well, where it is
+            // usually what puts the header on another line.
+            <span className="hidden text-sm text-muted-foreground sm:inline short:hidden">
+              {email}
+            </span>
           )}
 
           <form action={logout}>

@@ -38,6 +38,7 @@ import { rememberList, rememberOpened, takeReturning } from "../way-back";
 import { ApplicationsTable } from "./applications-table";
 import { DeleteApplicationDialog } from "./delete-application-dialog";
 import { LanesExplained } from "./lanes-explained";
+import { searchControl } from "./list-tools";
 import { RowMenu } from "./row-menu";
 import type { ListFilters } from "./use-list-filters";
 
@@ -124,10 +125,6 @@ function rowLink(rowId?: string): HTMLElement | null {
   return document.querySelector(
     rowId === undefined ? "[data-row-link]" : `[data-row-link="${rowId}"]`,
   );
-}
-
-function searchField(): HTMLElement | null {
-  return document.querySelector("[data-list-search]");
 }
 
 /**
@@ -470,7 +467,7 @@ export function ApplicationsList({
           <p className="mx-auto mt-1 mb-4 max-w-prose text-balance text-muted-foreground">
             {problem.text}
           </p>
-          <RefreshButton ref={handFocusOn(() => rowLink() ?? searchField())} />
+          <RefreshButton ref={handFocusOn(() => rowLink() ?? searchControl())} />
         </div>
       )}
 
@@ -488,7 +485,7 @@ export function ApplicationsList({
                 just come back. */}
             {isSearched && (
               <Button
-                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
+                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchControl() : null))}
                 type="button"
                 variant="outline"
                 onClick={() => {
@@ -500,7 +497,7 @@ export function ApplicationsList({
             )}
             {hasOtherFilters && (
               <Button
-                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchField() : null))}
+                ref={handFocusOn((byKeyboard) => (byKeyboard ? searchControl() : null))}
                 type="button"
                 variant="outline"
                 onClick={() => {

@@ -26,6 +26,9 @@ import type { ListFilters } from "./use-list-filters";
 const HEADING =
   "-mx-1.5 inline-flex h-8 min-h-(--target-min) items-center gap-1 rounded-lg px-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-focus-ring";
 
+/** Held to the word before it, so that no line of them starts with a dot. */
+const BETWEEN = "\u00a0· ";
+
 /** A cell the API had nothing for. The dash is for the eye; a blank cell already
  * reads as blank to a screen reader, and "em dash" read aloud is noise. */
 function Absent({ className }: { className?: string }) {
@@ -77,7 +80,8 @@ export function ApplicationsTable({
 }: ApplicationsTableProps) {
   const sortedBy = filters.sortCustomFieldId === null ? filters.sortBy : null;
 
-  const sortHeading = (key: SortKey, label: string) => {
+  /** Beside its column where there is one, and read out where the cells have no heading. */
+  const sortHeading = (key: SortKey, label: string, withoutColumn: "sr-only" | "hidden") => {
     const isOn = sortedBy === key;
     const Arrow = filters.sortDirection === "asc" ? ArrowUp : ArrowDown;
 
@@ -88,7 +92,7 @@ export function ApplicationsTable({
         aria-sort={
           isOn ? (filters.sortDirection === "asc" ? "ascending" : "descending") : undefined
         }
-        className="text-left max-lg:sr-only"
+        className={cn("text-left", withoutColumn === "hidden" ? "max-lg:hidden" : "max-lg:sr-only")}
       >
         {/* Not on a phone, where the heading is only for a screen reader and sorting is
             in the View menu. */}
@@ -174,8 +178,8 @@ export function ApplicationsTable({
             </div>
           </th>
 
-          {sortHeading("nextDate", "Next date")}
-          {sortHeading("appliedDate", "Date applied")}
+          {sortHeading("nextDate", "Next date", "sr-only")}
+          {sortHeading("appliedDate", "Date applied", "hidden")}
 
           <th
             role="columnheader"
@@ -248,9 +252,10 @@ function Row({
   const about = [
     row.companyName,
     campaignName,
-    ...details.map((detail) => row[detail]),
+    ...details.map((detail) => (detail === "pay" ? null : row[detail])),
     ...answersInBrief(row.customFields, definitions),
   ].filter((each) => each !== null);
+  const paySaid = details.includes("pay") ? pay : null;
 
   return (
     <tr
@@ -291,9 +296,16 @@ function Row({
         >
           {row.role}
         </ApplicationLink>
-        {about.length > 0 && (
+        {(about.length > 0 || paySaid !== null) && (
           <p className="text-xs text-pretty wrap-anywhere text-muted-foreground">
-            {about.join(" · ")}
+            {about.join(BETWEEN)}
+            {/* Where it has a column, that is where it is. */}
+            {paySaid !== null && (
+              <span className="tabular-nums xl:hidden">
+                {about.length > 0 && BETWEEN}
+                {paySaid}
+              </span>
+            )}
           </p>
         )}
       </th>
@@ -336,7 +348,7 @@ function Row({
           than either under a finger, so it is let out over the padding. */}
       <td
         role="cell"
-        className="flex justify-end max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-mx-3.5 max-lg:pointer-coarse:-my-3"
+        className="flex justify-end max-lg:-mx-1.5 max-lg:-my-1 max-lg:self-start max-lg:pointer-coarse:-my-3 max-lg:pointer-coarse:-mr-3.5 max-lg:pointer-coarse:-ml-1.5"
       >
         <RowMenuButton row={row} menu={menu} />
       </td>

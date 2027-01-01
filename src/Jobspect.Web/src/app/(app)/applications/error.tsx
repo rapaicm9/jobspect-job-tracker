@@ -7,7 +7,7 @@ import { RouteError, type RouteErrorBoundaryProps } from "@/ui/route-error";
 
 export default function ApplicationsError(props: RouteErrorBoundaryProps) {
   return (
-    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+    <div data-wide className="flex flex-col gap-6 tight:gap-4">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
       <RouteError
         {...props}

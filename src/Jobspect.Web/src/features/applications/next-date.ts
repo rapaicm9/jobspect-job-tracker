@@ -3,7 +3,7 @@ import { daysUntil, formatComingDay, formatShortDate } from "@/lib/dates";
 import { isActiveStage } from "@/lib/enums";
 import { formatTimeInAccountZone, todayInZone } from "@/lib/instants";
 
-import { INTERVIEW_NAMES } from "./interview";
+import { INTERVIEW_NAMES, INTERVIEW_TYPE_LABELS } from "./interview";
 import { describeRow, type ApplicationRow } from "./to-application-row";
 
 /** When and where a date is being read. Only the server knows either. */
@@ -134,6 +134,8 @@ export interface OwnDate {
   when: string;
   /** "Technical interview: Senior Backend Engineer at Monzo". */
   what: string;
+  /** "Technical, Monzo", for where there is one line for all of it. */
+  brief: string;
 }
 
 interface Found extends OwnDate {
@@ -146,6 +148,11 @@ function decideBy(date: string, today: string): string {
   const day = formatComingDay(date, today) ?? date;
 
   return daysUntil(date, today) === 0 ? day : `By ${day === "Tomorrow" ? "tomorrow" : day}`;
+}
+
+/** What tells one from another in the fewest words. */
+function whereTo({ companyName, role }: ApplicationRow): string {
+  return companyName ?? role;
 }
 
 /** What has gone and is still owed something: an answer, and then a result. */
@@ -162,6 +169,7 @@ function owedIn(row: ApplicationRow, reading: Reading): Found | null {
       dateTime: decision,
       when: `Was due ${formatShortDate(decision, today) ?? decision}`,
       what: `Answer the offer: ${describeRow(row)}`,
+      brief: `Offer, ${whereTo(row)}`,
     };
   }
 
@@ -174,6 +182,7 @@ function owedIn(row: ApplicationRow, reading: Reading): Found | null {
     dateTime: interview.note.date,
     when: interview.note.label,
     what: `Record how it went: ${describeRow(row)}`,
+    brief: whereTo(row),
   };
 }
 
@@ -190,6 +199,10 @@ function aheadIn(row: ApplicationRow, reading: Reading): Found[] {
       dateTime: scheduledAt,
       when: `${formatComingDay(interview.day, today) ?? interview.day}, ${formatTimeInAccountZone(scheduledAt, timeZoneId) ?? ""}`,
       what: `${INTERVIEW_NAMES[type ?? "Other"]}: ${describeRow(row)}`,
+      brief:
+        type === null || type === "Other"
+          ? whereTo(row)
+          : `${INTERVIEW_TYPE_LABELS[type]}, ${whereTo(row)}`,
     });
   }
 
@@ -201,6 +214,7 @@ function aheadIn(row: ApplicationRow, reading: Reading): Found[] {
       dateTime: decision,
       when: decideBy(decision, today),
       what: `Decide on the offer: ${describeRow(row)}`,
+      brief: `Offer, ${whereTo(row)}`,
     });
   }
 
@@ -230,5 +244,11 @@ export function ownDatesOf(rows: readonly ApplicationRow[], reading: Reading): O
 
   return [...owed.slice(0, ahead.length > 0 ? SHOWN - 1 : SHOWN), ...ahead]
     .slice(0, SHOWN)
-    .map(({ applicationId, dateTime, when, what }) => ({ applicationId, dateTime, when, what }));
+    .map(({ applicationId, dateTime, when, what, brief }) => ({
+      applicationId,
+      dateTime,
+      when,
+      what,
+      brief,
+    }));
 }

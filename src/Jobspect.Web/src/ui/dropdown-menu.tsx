@@ -4,7 +4,7 @@ import * as React from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 
 import { cn } from "@/lib/utils";
-import { ChevronRightIcon, CheckIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, CheckIcon } from "lucide-react";
 
 /** Ties triggers to a menu rendered elsewhere, so that many can share one. */
 const createDropdownMenuHandle = MenuPrimitive.createHandle;
@@ -21,12 +21,56 @@ function DropdownMenuTrigger<Payload>({ ...props }: MenuPrimitive.Trigger.Props<
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
+/**
+ * That there is more of the menu than the screen has room for.
+ *
+ * Over its last line while there is, and gone once the end is in sight. The scrollbar
+ * says it nowhere on a phone, and what is at the end is usually Delete.
+ */
+function MenuScrollCue() {
+  const end = React.useRef<HTMLDivElement>(null);
+  const [hasMore, setHasMore] = React.useState(false);
+
+  React.useEffect(() => {
+    const mark = end.current;
+    if (mark === null) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setHasMore(entries.at(-1)?.isIntersecting === false);
+      },
+      { root: mark.parentElement },
+    );
+    observer.observe(mark);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <>
+      <div ref={end} aria-hidden="true" className="-mt-px h-px" />
+      <div
+        aria-hidden="true"
+        data-slot="menu-scroll-cue"
+        className={cn(
+          "pointer-events-none sticky -bottom-1 -mx-1 -mt-9 flex h-9 items-end justify-center bg-linear-to-t from-popover from-50% to-transparent pb-0.5 text-foreground",
+          !hasMore && "invisible",
+        )}
+      >
+        <ChevronDownIcon className="size-4" />
+      </div>
+    </>
+  );
+}
+
 function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
   className,
+  children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
@@ -46,7 +90,10 @@ function DropdownMenuContent({
             className,
           )}
           {...props}
-        />
+        >
+          {children}
+          <MenuScrollCue />
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );

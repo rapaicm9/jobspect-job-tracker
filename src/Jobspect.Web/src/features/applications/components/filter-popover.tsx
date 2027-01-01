@@ -3,10 +3,8 @@
 // Client-owned because a popover is open or it is not.
 
 import { ListFilter } from "lucide-react";
-import { useRef } from "react";
 
 import { TERMINAL_STAGES } from "@/lib/enums";
-import { handFocusOn } from "@/lib/hand-focus-on";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/ui/popover";
@@ -32,7 +30,6 @@ export function FilterPopover({
   definitions,
   canUseCustomFields,
 }: FilterPopoverProps) {
-  const outcomeControls = useRef<HTMLFieldSetElement>(null);
   const outcomes = outcomesOf(filters);
   const isOn = outcomes.length > 0 || (canUseCustomFields && filters.customFieldId !== null);
 
@@ -44,10 +41,11 @@ export function FilterPopover({
             type="button"
             variant={isOn ? "secondary" : "ghost"}
             data-filter-trigger
-            className={cn("max-sm:px-3", !isOn && "text-muted-foreground")}
+            className={cn("max-[22.5rem]:px-3", !isOn && "text-muted-foreground")}
           >
             <ListFilter aria-hidden="true" />
-            <span className="max-sm:sr-only">Filter</span>
+            {/* Two icons in a row look alike, so they lose the words last. */}
+            <span className="max-[22.5rem]:sr-only">Filter</span>
             {isOn && <span className="sr-only"> (on)</span>}
           </Button>
         }
@@ -56,7 +54,7 @@ export function FilterPopover({
       <PopoverContent align="end" className="flex w-88 flex-col gap-4">
         <PopoverTitle className="sr-only">Filter</PopoverTitle>
 
-        <fieldset ref={outcomeControls}>
+        <fieldset>
           <legend className="font-medium">Outcome</legend>
           <div className="mt-2 flex flex-wrap gap-1">
             {TERMINAL_STAGES.map((outcome) => {
@@ -88,20 +86,19 @@ export function FilterPopover({
           entitled={canUseCustomFields}
         />
 
-        {isNarrowed(filters) && (
-          <Button
-            // It goes as soon as it has been pressed, there being nothing left to clear.
-            ref={handFocusOn(() => outcomeControls.current?.querySelector("button"))}
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={() => {
-              void setFilters(NOT_NARROWED);
-            }}
-          >
-            Clear all
-          </Button>
-        )}
+        {/* Always here, so that the first thing picked does not push the panel about. */}
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          disabled={!isNarrowed(filters)}
+          focusableWhenDisabled
+          onClick={() => {
+            void setFilters(NOT_NARROWED);
+          }}
+        >
+          Clear all
+        </Button>
       </PopoverContent>
     </Popover>
   );

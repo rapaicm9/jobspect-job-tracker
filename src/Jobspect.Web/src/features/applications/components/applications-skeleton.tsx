@@ -8,6 +8,11 @@ import {
   HEADING_ROW,
   LANE_INSET,
   LIST_ROW,
+  PAGE,
+  PAGE_ACTION,
+  PAGE_BESIDE_TITLE,
+  PAGE_HEADER,
+  PAGE_TITLE,
 } from "./list-layout";
 
 /** Enough to fill the screen, so that nothing under them moves up. */
@@ -21,17 +26,21 @@ const ROWS = 12;
  */
 export function ApplicationsSkeleton() {
   return (
-    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
+    <div data-wide className={PAGE}>
       <p role="status" className="sr-only">
         Loading applications…
       </p>
 
-      <div className="flex items-center justify-between gap-4">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-7 min-h-(--target-min) w-32 max-[23.25rem]:w-16" />
+      <div className={PAGE_HEADER}>
+        <div className={PAGE_TITLE}>
+          <Skeleton className="h-8 w-40" />
+        </div>
+        <div className={PAGE_ACTION}>
+          <Skeleton className="h-7 min-h-(--target-min) w-32 max-[23.25rem]:w-16" />
+        </div>
       </div>
 
-      <div>
+      <div className={PAGE_BESIDE_TITLE}>
         <div className={COMING_UP_HEADING}>
           <Skeleton className="h-4 w-22" />
         </div>
@@ -41,7 +50,7 @@ export function ApplicationsSkeleton() {
       <div>
         <div className="flex flex-wrap gap-2">
           <Skeleton className="h-8 min-h-(--target-min) w-full sm:w-70" />
-          <Skeleton className="h-8 min-h-(--target-min) w-44" />
+          <Skeleton className="h-8 min-h-(--target-min) w-44 max-sm:hidden" />
         </div>
 
         <div className={cn("mt-2", LANE_INSET)}>

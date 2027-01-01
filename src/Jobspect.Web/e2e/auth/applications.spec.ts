@@ -279,7 +279,7 @@ test.describe("next for you", () => {
 
     await more.click();
     await expect(dates).toHaveCount(3);
-    const less = comingUp(page).getByRole("button", { name: "Show less" });
+    const less = comingUp(page).getByRole("button", { name: "Less" });
     await expect(less).toHaveAttribute("aria-expanded", "true");
     await less.click();
     await expect(dates).toHaveCount(1);
@@ -291,7 +291,7 @@ test.describe("next for you", () => {
     }) => {
       await page.setViewportSize({ width, height: 900 });
       const email = await signInWith(page, [ROW]);
-      const top = async () => (await page.getByRole("searchbox").boundingBox())!.y;
+      const top = async () => (await table(page).boundingBox())!.y;
       const nothing = await top();
 
       const long = {
@@ -532,9 +532,14 @@ test.describe("with nothing to show", () => {
 });
 
 test.describe("while it loads", () => {
-  for (const width of [1440, 390]) {
-    test(`what stands in for it is where it will be at ${String(width)}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 844 });
+  for (const [width, height] of [
+    [1440, 844],
+    [390, 844],
+    [720, 450],
+  ] as const) {
+    const size = `${String(width)}x${String(height)}`;
+    test(`what stands in for it is where it will be at ${size}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
       const email = await signInWith(
         page,
         [1, 2, 3].map((days) => ({
@@ -558,12 +563,16 @@ test.describe("while it loads", () => {
       const stood = (await search.boundingBox())!;
       const second = (await page.locator("main [data-skeleton-row]").nth(1).boundingBox())!;
 
-      const stands = page.getByRole("searchbox");
+      // On a phone the search is put away, and one bar stands for the whole line.
+      const isPhone = width < 640;
+      const stands = isPhone
+        ? page.getByRole("button", { name: "Search this list" })
+        : page.getByRole("searchbox");
       await expect(stands).toBeVisible({ timeout: 20_000 });
-      const { y, width: wide, height } = (await stands.boundingBox())!;
+      const { y, width: wide, height: tall } = (await stands.boundingBox())!;
       expect(Math.abs(y - stood.y), "down").toBeLessThanOrEqual(1);
-      expect(Math.abs(wide - stood.width), "wider").toBeLessThanOrEqual(1);
-      expect(Math.abs(height - stood.height), "taller").toBeLessThanOrEqual(1);
+      if (!isPhone) expect(Math.abs(wide - stood.width), "wider").toBeLessThanOrEqual(1);
+      expect(Math.abs(tall - stood.height), "taller").toBeLessThanOrEqual(1);
 
       const row = (await rowOf(page, "Engineer 2").boundingBox())!;
       expect(Math.abs(row.y - second.y), "the second row, down").toBeLessThanOrEqual(1);

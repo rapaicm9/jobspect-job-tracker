@@ -15,9 +15,9 @@ export type Density = (typeof DENSITIES)[number];
 /**
  * What a row can say after the company, in the order it says it. All off until
  * asked for: the line is there to tell one application from another, and these are
- * for whoever is comparing.
+ * for whoever is comparing. Pay has a column of its own on a wide screen.
  */
-export const DETAILS = ["location", "workMode", "source"] as const;
+export const DETAILS = ["location", "workMode", "source", "pay"] as const;
 export type Detail = (typeof DETAILS)[number];
 
 export interface ViewPreferences {

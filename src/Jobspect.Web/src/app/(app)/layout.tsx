@@ -65,8 +65,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         // As wide as the header for a page that says it has a use for the room, and
         // a readable width for the rest.
         //
+        // Closer to the header on a short screen, which has better uses for the height.
         // The last of a phone's page has to scroll clear of the bar over it.
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none has-data-wide:max-w-384 max-sm:pb-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+2rem)]"
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-8 outline-none has-data-wide:max-w-384 short:pt-4 max-sm:pb-[calc(var(--bottom-bar-height)+env(safe-area-inset-bottom)+2rem)]"
       >
         {children}
       </main>

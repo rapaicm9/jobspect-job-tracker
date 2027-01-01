@@ -59,7 +59,7 @@ export function CustomFieldFilter({
     <fieldset disabled={!entitled}>
       <legend className="font-medium">Your fields</legend>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex items-center gap-2">
         <NativeSelect
           ref={fieldControl}
           aria-label="Field"
@@ -77,17 +77,6 @@ export function CustomFieldFilter({
           ))}
         </NativeSelect>
 
-        {entitled && field !== undefined && (
-          <ValueControl
-            // By the field alone. Applying a value would otherwise replace the control it
-            // was just given to, and take focus away with it.
-            key={field.id}
-            field={field}
-            value={field.id === active ? (filters.customFieldValue ?? "") : ""}
-            onApply={apply}
-          />
-        )}
-
         {active !== null && (
           <Button
             ref={handFocusOn(() => fieldControl.current)}
@@ -99,7 +88,26 @@ export function CustomFieldFilter({
             Clear<span className="sr-only"> your fields filter</span>
           </Button>
         )}
+      </div>
 
+      {/* A line of its own that is there before there is a field to answer, so that picking
+          one moves nothing under the finger that picked it. */}
+      <div className="mt-2">
+        {entitled && field !== undefined && (
+          <ValueControl
+            // By the field alone. Applying a value would otherwise replace the control it
+            // was just given to, and take focus away with it.
+            key={field.id}
+            field={field}
+            value={field.id === active ? (filters.customFieldValue ?? "") : ""}
+            onApply={apply}
+          />
+        )}
+        {entitled && field === undefined && (
+          <NativeSelect aria-label="Answer" disabled>
+            <option>Any answer</option>
+          </NativeSelect>
+        )}
         {!entitled && (
           <UpgradePrompt entitlement="CustomFields">
             Filtering by your own fields is part of Pro.

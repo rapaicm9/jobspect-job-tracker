@@ -157,18 +157,22 @@ describe("ownDatesOf", () => {
         dateTime: "2026-08-20T10:30:00Z",
         when: "Tomorrow, 10:30",
         what: "Technical interview: Frontend Engineer at Acme",
+        brief: "Technical, Acme",
       },
       {
         applicationId: "offer",
         dateTime: "2026-08-24",
         when: "By Mon\u00a024\u00a0Aug",
         what: "Decide on the offer: Staff Engineer at Stripe",
+        brief: "Offer, Stripe",
       },
       {
         applicationId: "later",
         dateTime: "2026-08-26T14:00:00Z",
         when: "Wed\u00a026\u00a0Aug, 14:00",
         what: "Technical interview: Frontend Engineer",
+        // With no company to tell it by, the role.
+        brief: "Technical, Frontend Engineer",
       },
     ]);
   });
@@ -211,12 +215,14 @@ describe("ownDatesOf", () => {
         dateTime: "2026-08-18",
         when: "Was due 18\u00a0Aug",
         what: "Answer the offer: Head of Product at Acme",
+        brief: "Offer, Acme",
       },
       {
         applicationId: "interviewed",
         dateTime: "2026-08-13T09:00:00Z",
         when: "Interviewed 13\u00a0Aug",
         what: "Record how it went: Frontend Engineer at Acme",
+        brief: "Acme",
       },
       { applicationId: "ahead", when: "Tomorrow, 10:30" },
     ]);

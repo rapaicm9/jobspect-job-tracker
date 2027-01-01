@@ -238,9 +238,11 @@ test.describe("focus", () => {
     const rejected = panel.getByRole("button", { name: "Rejected" });
     await rejected.press("Enter");
     await expect(rejected).toHaveAttribute("aria-pressed", "true");
-    await panel.getByRole("button", { name: "Clear all" }).press("Enter");
+    const clear = panel.getByRole("button", { name: "Clear all" });
+    await clear.press("Enter");
     await expect(roles(page)).toHaveCount(2);
-    await expect(panel.getByRole("button", { name: "Accepted" })).toBeFocused();
+    await expect(clear).toBeDisabled();
+    await expect(clear).toBeFocused();
   });
 
   test("stays on Delete when the delete is refused", async ({ page }) => {

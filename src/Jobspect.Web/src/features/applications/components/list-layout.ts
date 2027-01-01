@@ -20,18 +20,32 @@ export const LANE_INSET = "[--lane-inset:0.25rem] lg:[--lane-inset:0.625rem]";
 
 export const HEADING_ROW = "h-11 border-b border-border";
 
-/** The line that names the strip over the list. */
-export const COMING_UP_HEADING = "mb-2 flex h-5 items-center justify-between gap-4";
+/**
+ * The page's own parts, closer together where the list would otherwise start too low. On
+ * a short screen the title, what is next and the way to add one share a line.
+ */
+export const PAGE =
+  "flex flex-col gap-6 tight:gap-4 short:grid short:grid-cols-[auto_minmax(0,1fr)_auto] short:content-start short:items-start short:*:col-span-full";
+export const PAGE_HEADER = "flex items-center justify-between gap-4 short:contents";
+export const PAGE_TITLE =
+  "short:col-start-1 short:row-start-1 short:flex short:min-h-11 short:items-center";
+export const PAGE_ACTION =
+  "short:col-start-3 short:row-start-1 short:flex short:min-h-11 short:items-center";
+/** Important, because the page gives each of its parts a whole line. */
+export const PAGE_BESIDE_TITLE = "short:col-span-1! short:col-start-2! short:row-start-1";
+
+/** The line that names the strip over the list. Said and not shown where room is short. */
+export const COMING_UP_HEADING = "mb-2 flex h-5 items-center tight:sr-only";
 
 /**
- * How tall the strip is, whatever is in it: a date, and two lines of what it is for,
- * or one where there is the width for it.
+ * How tall the strip is, whatever is in it: a date, and two lines of what it is for, or
+ * one where there is the width for it. Where room is short it is all on one.
  */
-export const COMING_UP_HEIGHT = "min-h-24 md:min-h-25 xl:min-h-20";
+export const COMING_UP_HEIGHT = "min-h-25 xl:min-h-20 tight:min-h-11";
 
 /** By how many dates there are. The first gets the most of the row, or all of it. */
 export const COMING_UP_COLUMNS: Record<number, string> = {
   1: "grid-cols-1",
-  2: "md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]",
-  3: "md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]",
+  2: "grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] tight:grid-cols-1",
+  3: "grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] tight:grid-cols-1",
 };

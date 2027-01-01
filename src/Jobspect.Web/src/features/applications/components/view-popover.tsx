@@ -54,6 +54,7 @@ const DETAIL_LABEL: Record<Detail, string> = {
   location: "Location",
   workMode: "Work mode",
   source: "Source",
+  pay: "Pay",
 };
 
 export interface ViewPopoverProps extends Omit<ListFilters, "isPending"> {
@@ -101,12 +102,15 @@ export function ViewPopover({
           <Button
             type="button"
             variant={isOn ? "secondary" : "ghost"}
-            className={cn("max-sm:px-3", !isOn && "text-muted-foreground")}
+            className={cn("max-[22.5rem]:px-3", !isOn && "text-muted-foreground")}
           >
             <SlidersHorizontal aria-hidden="true" />
             {/* No column has an arrow for one of these, so the order is said here. */}
-            <span className="max-w-60 truncate max-sm:sr-only">
-              View{sortField !== undefined && ` · by ${sortField.label}`}
+            <span className="max-w-60 truncate max-[22.5rem]:sr-only">
+              View
+              {sortField !== undefined && (
+                <span className="max-sm:sr-only"> · by {sortField.label}</span>
+              )}
             </span>
           </Button>
         }
@@ -201,6 +205,8 @@ export function ViewPopover({
                   name="toggleDetail"
                   value={detail}
                   isOn={preferences.shown.includes(detail)}
+                  // It has a column there, and nothing to switch on.
+                  className={detail === "pay" ? "xl:hidden" : undefined}
                 >
                   {DETAIL_LABEL[detail]}
                 </Choice>
@@ -227,10 +233,11 @@ interface ChoiceProps {
   name: string;
   value: string;
   isOn: boolean;
+  className?: string;
   children: React.ReactNode;
 }
 
-function Choice({ name, value, isOn, children }: ChoiceProps) {
+function Choice({ name, value, isOn, className, children }: ChoiceProps) {
   return (
     <Button
       type="submit"
@@ -238,7 +245,7 @@ function Choice({ name, value, isOn, children }: ChoiceProps) {
       value={value}
       size="sm"
       variant={isOn ? "secondary" : "ghost"}
-      className={cn("max-w-full", !isOn && "text-muted-foreground")}
+      className={cn("max-w-full", !isOn && "text-muted-foreground", className)}
       aria-pressed={isOn}
     >
       <span className="truncate">{children}</span>

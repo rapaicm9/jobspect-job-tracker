@@ -41,8 +41,12 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
   anything is ahead, so that it cannot hide the next interview. It is a read of its own, so that a
   filter or a search cannot hide what is due, and losing it costs the strip and not the list.
 - **The strip is always there and always as tall.** The list is under it, and would otherwise jump once
-  the dates arrived or the last of them was dealt with. Empty, it says that nothing is due. A phone
-  shows the first date and keeps the other two behind a button.
+  the dates arrived or the last of them was dealt with. Empty, it says that nothing is due.
+- **Everything over the list fits in what is left once one application can be read whole.** On a phone,
+  and on any screen under 32rem high, the strip is one line: the first date, what it is for in a word or
+  two, and the other two behind a button. A phone's tools are one line as well, with the search behind a
+  button and All, Active and Closed in a menu. A screen that is short and not narrow, which is a phone on
+  its side or a laptop at 200%, puts the title, the strip and the way to add one on the same line.
 - **A move that makes a date worth having offers to add it**, in the message that confirms the move.
   Nothing reminds anybody of a date that was never written down. The link opens the application with the
   form for it already open, and the address drops that once it is closed.
@@ -53,7 +57,8 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 - **What a row says beyond its company goes on the line under the role** and not in columns: the
   campaign while the list may hold more than one, and location, work mode, source and the account's own
   fields for whoever asks. Columns would take the width from the lanes and could not be shown on a
-  phone. An own field is said with its label, and the one the list is sorted by is always said.
+  phone. Pay can be asked for there below 1280px, where its column is not. An own field is said with its
+  label, and the one the list is sorted by is always said.
 - **Whatever narrows the list is on the screen while it does.** The lanes and All, Active and Closed
   show it themselves. What was picked in a panel stands beside the tools by name, and comes out again
   from there. One press clears everything, and an empty list names what made it so.
@@ -99,6 +104,8 @@ counting. The drawing is hidden from a screen reader and said in words: "Rejecte
 
 - **2026-12-30 — original.** The lanes, what the headings filter to, the order, the strip, and one table
   at every width.
+- **2027-01-01 — small and short screens.** On the smallest phones, and on a laptop zoomed to 200%, what
+  stood over the list filled the first screen and no application was on it.
 - **2027-01-01 — filters that say what they are, and the way back.** A filter picked in a panel left only
   a tinted button behind it, the order by an own field left nothing at all, and the link back from an
   application led to the whole list. The campaign's name had gone by the rows that happened to be

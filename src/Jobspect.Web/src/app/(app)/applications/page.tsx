@@ -9,6 +9,10 @@ import {
   isNarrowed,
   listComingUp,
   listCustomFieldDefinitions,
+  LIST_PAGE,
+  LIST_PAGE_ACTION,
+  LIST_PAGE_HEADER,
+  LIST_PAGE_TITLE,
   listFirstPage,
   NextForYou,
   readViewPreferences,
@@ -70,13 +74,19 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
     initialPage.rows.length === 0 && initialPage.problem === null && !isNarrowed(filters);
 
   return (
-    <div data-wide className="flex flex-col gap-6 max-sm:gap-5">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
+    <div data-wide className={LIST_PAGE}>
+      <div className={LIST_PAGE_HEADER}>
+        <div className={LIST_PAGE_TITLE}>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
+        </div>
 
         {/* The empty state below carries its own call to action, and two links reading
             "Add application" on one screen are heard twice by anybody navigating by link. */}
-        {!empty && <AddApplicationButton campaignId={filters.campaignId} />}
+        {!empty && (
+          <div className={LIST_PAGE_ACTION}>
+            <AddApplicationButton campaignId={filters.campaignId} />
+          </div>
+        )}
       </div>
 
       {empty ? (
