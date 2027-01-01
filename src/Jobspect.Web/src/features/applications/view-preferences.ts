@@ -15,14 +15,28 @@ export type Density = (typeof DENSITIES)[number];
 /**
  * What a row can say after the company, in the order it says it. All off until
  * asked for: the line is there to tell one application from another, and these are
- * for whoever is comparing.
+ * for whoever is comparing. Pay has a column of its own on a wide screen.
  */
-export const DETAILS = ["location", "workMode", "source"] as const;
+export const DETAILS = ["location", "workMode", "source", "pay"] as const;
 export type Detail = (typeof DETAILS)[number];
 
 export interface ViewPreferences {
   density: Density;
   shown: readonly Detail[];
+  /** The account's own fields that a row says as well, by id. */
+  fields: readonly string[];
+  /** Whether what the lanes mean has been read, and sent away. */
+  lanesExplained: boolean;
+}
+
+/** As many as an account can hold, and as the API will answer for. */
+const MAX_FIELDS = 50;
+
+/** The ids are opaque, and this is only to keep what is not one out of a request. */
+const FIELD_ID = /^[0-9a-f-]{36}$/i;
+
+export function isFieldId(value: unknown): value is string {
+  return typeof value === "string" && FIELD_ID.test(value);
 }
 
 export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
@@ -30,6 +44,8 @@ export const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
   // Compact is a choice someone makes, not one made for them.
   density: "comfortable",
   shown: [],
+  fields: [],
+  lanesExplained: false,
 };
 
 export const VIEW_COOKIE = "__Host-jobspect.view";
@@ -65,6 +81,8 @@ export function parseViewPreferences(value: string | null | undefined): ViewPref
       DENSITIES.find((density) => density === parsed.get("density")) ??
       DEFAULT_VIEW_PREFERENCES.density,
     shown: DETAILS.filter((detail) => shown.includes(detail)),
+    fields: (parsed.get("fields") ?? "").split(",").filter(isFieldId).slice(0, MAX_FIELDS),
+    lanesExplained: parsed.get("lanes") === "explained",
   };
 }
 
@@ -72,5 +90,20 @@ export function serialiseViewPreferences(preferences: ViewPreferences): string {
   return new URLSearchParams({
     density: preferences.density,
     shown: preferences.shown.join(","),
+    fields: preferences.fields.join(","),
+    lanes: preferences.lanesExplained ? "explained" : "",
   }).toString();
+}
+
+/**
+ * The fields whose answers each row has to carry: the ones asked for, and the one the
+ * list is sorted by. An order with nothing on the rows to show for it looks like none.
+ */
+export function fieldsToShow(
+  { fields }: ViewPreferences,
+  sortCustomFieldId: string | null,
+): string[] {
+  return sortCustomFieldId === null || fields.includes(sortCustomFieldId)
+    ? [...fields]
+    : [...fields, sortCustomFieldId];
 }

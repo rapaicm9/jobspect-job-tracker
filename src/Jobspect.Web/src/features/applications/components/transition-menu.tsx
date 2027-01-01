@@ -14,6 +14,7 @@ import { useRef, useState, useTransition } from "react";
 
 import { keyForIntent, type Intent } from "@/lib/idempotency";
 import { isTerminalStage, type Stage, type UnknownStage } from "@/lib/enums";
+import { seconds } from "@/lib/rate-limit";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
@@ -101,7 +102,7 @@ export function TransitionMenu({ applicationId, stage, advanceTo, closeAs }: Tra
           setProblem(
             result.retryAfterSeconds === null
               ? "Too many requests just now. Wait a moment before moving it again."
-              : `Too many requests just now. Try again in ${String(result.retryAfterSeconds)} seconds.`,
+              : `Too many requests just now. Try again in ${seconds(result.retryAfterSeconds)}.`,
           );
           return;
 

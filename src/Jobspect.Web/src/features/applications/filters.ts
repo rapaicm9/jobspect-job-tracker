@@ -1,4 +1,4 @@
-import { parseAsArrayOf, parseAsString, parseAsStringLiteral } from "nuqs/server";
+import { createSerializer, parseAsArrayOf, parseAsString, parseAsStringLiteral } from "nuqs/server";
 
 import { campaignScopeParsers } from "@/features/campaigns";
 import { ACTIVE_STAGES, TERMINAL_STAGES, type TerminalStage } from "@/lib/enums";
@@ -155,6 +155,16 @@ export function withoutCustomFields(filters: ApplicationFilters): ApplicationFil
   return { ...filters, customFieldId: null, customFieldValue: null, sortCustomFieldId: null };
 }
 
+const serialise = createSerializer(filterParsers);
+
+/**
+ * The same filters as an address has them, and in one order however they were come by, so
+ * that two of these can be compared.
+ */
+export function toSearch(filters: ApplicationFilters): string {
+  return serialise(filters).replace(/^\?/, "");
+}
+
 /** Whether anything is narrowing the list, so an empty one can say why. */
 export function isNarrowed(filters: ApplicationFilters): boolean {
   return (
@@ -174,6 +184,9 @@ export const NOT_NARROWED = {
   customFieldValue: null,
 } as const;
 
+/** What the key of every list begins with, whatever it is of. */
+export const EVERY_LIST = ["applications"] as const;
+
 /**
  * The cache key, and it has to carry every filter.
  *
@@ -184,7 +197,7 @@ export const NOT_NARROWED = {
  */
 export function applicationsQueryKey(filters: ApplicationFilters): readonly unknown[] {
   return [
-    "applications",
+    ...EVERY_LIST,
     // First, because it is the coarsest: two campaigns are two lists, not one
     // list read two ways. Leaving it out would hand a new campaign the previous
     // one's cached rows and its cursor.

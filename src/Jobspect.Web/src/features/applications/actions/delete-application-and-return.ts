@@ -12,6 +12,8 @@ const inputSchema = z.object({
   /** The scope off the URL, so the way out lands on the list it came from. */
   campaignId: z.string().max(64).nullable(),
   from: z.enum(["board", "list"]),
+  /** What the list was asked for when it was left. */
+  search: z.string().max(2_000),
 });
 
 export type DeleteApplicationAndReturnInput = z.input<typeof inputSchema>;
@@ -33,17 +35,21 @@ export type DeleteApplicationAndReturnInput = z.input<typeof inputSchema>;
  * has to render the failures, and a signature saying `never` would be a lie
  * about the cases that do come back.
  *
- * The paths are fixed here. What travels is the campaign and which of the two it is,
- * so nothing the caller sends can turn this into a redirect somewhere else.
+ * The paths are fixed here. What travels is which of the two it is, the campaign and
+ * the list's own parameters, written out again as parameters, so nothing the caller
+ * sends can turn this into a redirect somewhere else.
  */
 export async function deleteApplicationAndReturn(input: unknown): Promise<DeleteApplicationResult> {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { kind: "failed" };
 
-  const { applicationId, campaignId, from } = parsed.data;
+  const { applicationId, campaignId, from, search } = parsed.data;
 
   const result = await requestDeletion(applicationId);
   if (result.kind !== "deleted") return result;
 
-  redirect(withCampaignScope(from === "board" ? "/board" : "/applications", campaignId));
+  const asked = new URLSearchParams(search).toString();
+  const list = asked === "" ? "/applications" : `/applications?${asked}`;
+
+  redirect(withCampaignScope(from === "board" ? "/board" : list, campaignId));
 }

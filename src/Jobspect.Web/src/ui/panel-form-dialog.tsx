@@ -30,6 +30,9 @@ export interface PanelFormDialogProps {
   subject?: string;
   title: string;
   description: string;
+  /** Held by the caller when something else can open it, and by this otherwise. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** The form, handed the callback that closes the dialog once it has saved. */
   children: (onDone: () => void) => React.ReactNode;
 }
@@ -51,9 +54,13 @@ export function PanelFormDialog({
   subject,
   title,
   description,
+  open: openFromOutside,
+  onOpenChange,
   children,
 }: PanelFormDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const open = openFromOutside ?? isOpen;
+  const setOpen = onOpenChange ?? setIsOpen;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

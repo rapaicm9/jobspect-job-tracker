@@ -14,6 +14,13 @@
   }
 }
 
+/* A screen with no room to spare, whichever way it is short of it: a phone, a phone on
+   its side, or a laptop zoomed in until it is one. */
+@custom-variant tight (@media (width < 48rem) or (height < 32rem));
+
+/* Short and not narrow, so what is usually stacked can stand side by side. */
+@custom-variant short (@media (height < 32rem) and (width >= 40rem));
+
 /* Deleting the default palette is what makes the token layering enforceable
    instead of advisory: `bg-blue-700` resolves to nothing at all, so reaching
    past the semantic layer fails visibly in review rather than quietly shipping.

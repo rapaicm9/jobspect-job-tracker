@@ -24,6 +24,9 @@ type AccountResponse = components["schemas"]["AccountResponse"];
 type UpdateAccountRequest = components["schemas"]["UpdateAccountRequest"];
 type ApplicationResponse = components["schemas"]["ApplicationResponse"];
 type ApplicationSummaryResponse = components["schemas"]["ApplicationSummaryResponse"];
+type ApplicationMoveResponse = components["schemas"]["ApplicationMoveResponse"];
+type TransitionApplicationsRequest = components["schemas"]["TransitionApplicationsRequest"];
+type TransitionApplicationsResponse = components["schemas"]["TransitionApplicationsResponse"];
 type CampaignResponse = components["schemas"]["CampaignResponse"];
 type ContactResponse = components["schemas"]["ContactResponse"];
 type CustomFieldResponse = components["schemas"]["CustomFieldResponse"];
@@ -722,8 +725,13 @@ function applyUpdate(
  * Written out rather than destructured down to it, so the compiler names any
  * column the summary grows instead of a spread quietly forwarding it.
  */
-function toSummary(userId: string, application: ApplicationResponse): ApplicationSummaryResponse {
+function toSummary(
+  userId: string,
+  application: ApplicationResponse,
+  shownFields: string[],
+): ApplicationSummaryResponse {
   const next = nextInterviewOf(userId, application);
+  const last = lastInterviewOf(userId, application);
 
   return {
     id: application.id,
@@ -741,6 +749,10 @@ function toSummary(userId: string, application: ApplicationResponse): Applicatio
     applicationDeadline: application.applicationDeadline,
     offerDecisionDeadline: application.offerDecisionDeadline,
     nextInterview: next === null ? null : { scheduledAt: next.scheduledAt, type: next.type },
+    lastInterview: last === null ? null : { scheduledAt: last.scheduledAt, type: last.type },
+    customFields: Object.fromEntries(
+      Object.entries(application.customFields).filter(([id]) => shownFields.includes(id)),
+    ),
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
   };
@@ -763,6 +775,34 @@ function pipelineStageOf(userId: string, { id, stage }: ApplicationResponse): St
   return closing?.entry.fromStage ?? (stage === "Accepted" ? "Offer" : "Applied");
 }
 
+/**
+ * The move, and its own line of history, which is what the detail screen has to refetch to
+ * stay truthful.
+ */
+function applyMove(
+  userId: string,
+  application: ApplicationResponse,
+  stage: StageName,
+  kind: TransitionKind,
+): void {
+  const from = application.stage;
+  application.stage = stage;
+  application.updatedAt = new Date().toISOString();
+
+  activity.set(userId, [
+    ...(activity.get(userId) ?? []),
+    {
+      applicationId: application.id,
+      entry: anActivityEntry({
+        kind: "StageChanged",
+        fromStage: from,
+        toStage: stage,
+        transitionKind: kind,
+      }),
+    },
+  ]);
+}
+
 /** The soonest round still pending and still ahead, on an application that is open. */
 function nextInterviewOf(
   userId: string,
@@ -776,6 +816,33 @@ function nextInterviewOf(
     .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
 
   return ahead[0] ?? null;
+}
+
+/**
+ * The last round that was not cancelled, while it has been, has no result, and the
+ * application is where it was at the time.
+ */
+function lastInterviewOf(
+  userId: string,
+  { id, stage }: ApplicationResponse,
+): InterviewResponse | null {
+  if (!PIPELINE.includes(stage)) return null;
+
+  const latest = (interviews.get(userId) ?? [])
+    .filter(({ applicationId, outcome }) => applicationId === id && outcome !== "Cancelled")
+    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+    .at(-1);
+  if (latest === undefined || latest.outcome !== "Pending") return null;
+
+  const at = Date.parse(latest.scheduledAt);
+  if (at >= Date.now()) return null;
+
+  const moved = (activity.get(userId) ?? []).find(
+    ({ applicationId, entry }) =>
+      applicationId === id && entry.kind === "StageChanged" && Date.parse(entry.occurredAt) > at,
+  );
+
+  return (moved?.entry.fromStage ?? stage) === stage ? latest : null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -804,7 +871,15 @@ function nextAtOf(userId: string, application: ApplicationResponse): number | nu
   if (ahead.length > 0) return Math.min(...ahead);
 
   // Gone, and an offer still owes an answer.
-  return application.stage === "Offer" ? endsAt : null;
+  if (application.stage === "Offer" && endsAt !== null) return endsAt;
+
+  // Gone as well, and for a week there is a result to write down.
+  const last = lastInterviewOf(userId, application);
+  const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+
+  return last !== null && Date.parse(last.scheduledAt) >= today - 7 * DAY_MS
+    ? Date.parse(last.scheduledAt)
+    : null;
 }
 
 function aCustomField(seed: Partial<CustomFieldResponse>): CustomFieldResponse {
@@ -982,11 +1057,25 @@ function decodeCursor(cursor: string): { sort: string; offset: number } | null {
 }
 
 /** Unanswered last whichever way the answers run. */
-function compareAnswers(a: unknown, b: unknown, descending: boolean): number {
+function compareAnswers(
+  a: unknown,
+  b: unknown,
+  descending: boolean,
+  // A choice goes by its place among these, and after them once it has been withdrawn.
+  options: string[] | null,
+): number {
   if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
 
+  const placeOf = (answer: unknown) => {
+    const place = options?.indexOf(String(answer)) ?? -1;
+    return place === -1 ? (options?.length ?? 0) : place;
+  };
   const order =
-    typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+    options !== null
+      ? placeOf(a) - placeOf(b)
+      : typeof a === "number" && typeof b === "number"
+        ? a - b
+        : String(a).localeCompare(String(b));
   return descending ? -order : order;
 }
 
@@ -1005,6 +1094,10 @@ function compareByNextDate(
     if (right === null) return -1;
     return descending ? right - left : left - right;
   }
+
+  // Open before closed, which is only ever a question where neither has a date.
+  const closed = Number(!PIPELINE.includes(a.stage)) - Number(!PIPELINE.includes(b.stage));
+  if (closed !== 0) return closed;
 
   if (a.appliedDate !== b.appliedDate) return a.appliedDate < b.appliedDate ? 1 : -1;
   return a.id < b.id ? 1 : -1;
@@ -1780,6 +1873,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
 
     const definition = (customFields.get(userId) ?? []).find(({ id }) => id === fieldId);
+    const sortedField = (customFields.get(userId) ?? []).find(({ id }) => id === sortFieldId);
     if (fieldId !== null && definition === undefined) {
       sendProblem(
         response,
@@ -1864,6 +1958,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
             a.customFields[sortFieldId],
             b.customFields[sortFieldId],
             descending,
+            sortedField?.type === "SingleSelect" ? sortedField.options : null,
           );
         }
 
@@ -1876,11 +1971,62 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const next = offset + items.length;
 
     send(response, 200, {
-      items: items.map((application) => toSummary(userId, application)),
+      items: items.map((application) =>
+        toSummary(userId, application, query.getAll("showCustomFieldId")),
+      ),
       // Null is the only stop signal the client reads, so it has to be null at
       // the end rather than a cursor pointing past the last row.
       nextCursor: next < all.length ? encodeCursor(sortTag(sortBy, descending), next) : null,
     } satisfies ApplicationPage);
+    return;
+  }
+
+  if (method === "POST" && path === "/api/v1/applications/transitions") {
+    const userId = callerId(request);
+    if (userId === undefined) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const key = request.headers["idempotency-key"];
+    if (typeof key === "string") {
+      idempotencyKeys.set(userId, [...(idempotencyKeys.get(userId) ?? []), key]);
+    }
+
+    if (isFailing(userId, "transition-unavailable")) {
+      sendProblem(response, 503, "idempotency.unavailable", "The idempotency store is down.");
+      return;
+    }
+
+    const body = await readJson<TransitionApplicationsRequest>(request);
+    const moves = body?.moves ?? [];
+    const stages = moves.map((move) => toStageName(move.targetStage ?? ""));
+    const ids = new Set(moves.map((move) => move.applicationId));
+    if (moves.length === 0 || moves.length > 100 || ids.size < moves.length) {
+      sendProblem(response, 422, "validation", "That is not a list of moves.");
+      return;
+    }
+
+    const results = moves.map((move, index): ApplicationMoveResponse => {
+      const applicationId = move.applicationId ?? "";
+      const stage = stages[index];
+      const application = (applications.get(userId) ?? []).find(({ id }) => id === applicationId);
+      if (application === undefined || stage === undefined) {
+        const detail = `No application with id ${applicationId} exists.`;
+        return { applicationId, outcome: "NotFound", detail };
+      }
+
+      const kind = transitionKindOf(application.stage, stage);
+      if (kind === null) {
+        const detail = `An application cannot move from ${application.stage} to ${stage}.`;
+        return { applicationId, outcome: "Illegal", detail };
+      }
+
+      applyMove(userId, application, stage, kind);
+      return { applicationId, outcome: "Moved", detail: null };
+    });
+
+    send(response, 200, { results } satisfies TransitionApplicationsResponse);
     return;
   }
 
@@ -1956,24 +2102,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       return;
     }
 
-    const from = application.stage;
-    application.stage = stage;
-    application.updatedAt = new Date().toISOString();
-
-    // The move writes its own line of history, which is what the detail screen
-    // has to refetch to stay truthful.
-    activity.set(userId, [
-      ...(activity.get(userId) ?? []),
-      {
-        applicationId: application.id,
-        entry: anActivityEntry({
-          kind: "StageChanged",
-          fromStage: from,
-          toStage: stage,
-          transitionKind: kind,
-        }),
-      },
-    ]);
+    applyMove(userId, application, stage, kind);
 
     send(response, 200, application satisfies ApplicationResponse);
     return;

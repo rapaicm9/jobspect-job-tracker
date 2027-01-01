@@ -10,12 +10,13 @@ import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/ui/popover";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { isNarrowed, NOT_NARROWED, outcomesOf, STAGES_SHOWN, toggled } from "../filters";
+import { isNarrowed, NOT_NARROWED, outcomesOf } from "../filters";
 
 import { CustomFieldFilter } from "./custom-field-filter";
 import type { ListFilters } from "./use-list-filters";
 
 export interface FilterPopoverProps extends Omit<ListFilters, "isPending"> {
+  onToggleOutcome: (outcome: string) => void;
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
@@ -25,6 +26,7 @@ export interface FilterPopoverProps extends Omit<ListFilters, "isPending"> {
 export function FilterPopover({
   filters,
   setFilters,
+  onToggleOutcome,
   definitions,
   canUseCustomFields,
 }: FilterPopoverProps) {
@@ -38,10 +40,12 @@ export function FilterPopover({
           <Button
             type="button"
             variant={isOn ? "secondary" : "ghost"}
-            className={cn("max-sm:px-3", !isOn && "text-muted-foreground")}
+            data-filter-trigger
+            className={cn("max-[24.375rem]:px-3", !isOn && "text-muted-foreground")}
           >
             <ListFilter aria-hidden="true" />
-            <span className="max-sm:sr-only">Filter</span>
+            {/* Two icons in a row look alike, so they lose the words last. */}
+            <span className="max-[24.375rem]:sr-only">Filter</span>
             {isOn && <span className="sr-only"> (on)</span>}
           </Button>
         }
@@ -65,14 +69,7 @@ export function FilterPopover({
                   className={cn("px-2", !isPicked && "text-muted-foreground")}
                   aria-pressed={isPicked}
                   onClick={() => {
-                    const next = toggled(outcomes, outcome);
-
-                    void setFilters({
-                      // The last one taken out leaves the closed ones, which is what
-                      // they were picked from.
-                      stage: next.length === 0 ? [...STAGES_SHOWN.closed] : next,
-                      lane: filters.lane,
-                    });
+                    onToggleOutcome(outcome);
                   }}
                 >
                   {outcome}
@@ -82,20 +79,26 @@ export function FilterPopover({
           </div>
         </fieldset>
 
-        <CustomFieldFilter definitions={definitions} entitled={canUseCustomFields} />
+        <CustomFieldFilter
+          filters={filters}
+          setFilters={setFilters}
+          definitions={definitions}
+          entitled={canUseCustomFields}
+        />
 
-        {isNarrowed(filters) && (
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={() => {
-              void setFilters(NOT_NARROWED);
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
+        {/* Always here, so that the first thing picked does not push the panel about. */}
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          disabled={!isNarrowed(filters)}
+          focusableWhenDisabled
+          onClick={() => {
+            void setFilters(NOT_NARROWED);
+          }}
+        >
+          Clear all
+        </Button>
       </PopoverContent>
     </Popover>
   );

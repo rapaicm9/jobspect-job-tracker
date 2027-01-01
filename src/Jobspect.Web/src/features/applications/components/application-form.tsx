@@ -6,7 +6,7 @@
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { UpgradePrompt } from "@/features/billing";
@@ -61,6 +61,8 @@ export interface ApplicationFormProps {
    * ordinary text box behind.
    */
   sourceSuggestions: readonly string[];
+  /** The field it was opened for, when it was opened for one. */
+  startAt?: (typeof FIELDS)[number];
   onDone: () => void;
 }
 
@@ -70,6 +72,7 @@ export function ApplicationForm({
   tier,
   workModes,
   sourceSuggestions,
+  startAt,
   onDone,
 }: ApplicationFormProps) {
   const router = useRouter();
@@ -87,6 +90,13 @@ export function ApplicationForm({
     criteriaMode: "all",
     defaultValues: toFormValues(application),
   });
+
+  const begin = useEffectEvent(() => {
+    if (startAt !== undefined) form.setFocus(startAt);
+  });
+  useEffect(() => {
+    begin();
+  }, []);
 
   const editable = application.stage === "Offer";
 

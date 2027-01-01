@@ -89,6 +89,7 @@ export default async function ApplicationDetailPage({
       <div className="flex flex-col gap-6">
         <DetailHeader
           application={application}
+          accountId={account?.userId ?? null}
           campaignId={scope}
           from={from}
           actions={
@@ -102,6 +103,7 @@ export default async function ApplicationDetailPage({
               <DeleteApplicationButton
                 applicationId={application.id}
                 role={application.role}
+                accountId={account?.userId ?? null}
                 campaignId={scope}
                 from={from}
               />

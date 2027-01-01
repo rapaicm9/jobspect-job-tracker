@@ -3,9 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   anEmail,
   applicationRequestCount,
+  chooseShow,
   expireCursors,
+  laneFilter,
   registerThroughTheForm,
   seedApplications,
+  showChoice,
 } from "./support";
 
 // Filters and sort live in the URL; the cursor never does. Everything here is
@@ -56,7 +59,7 @@ test.describe("filtering and sorting", () => {
     await signInWith(page, 6);
     await expect(table(page).getByRole("row")).toHaveCount(7);
 
-    await page.getByRole("button", { name: "Offer", exact: true }).click();
+    await laneFilter(page, "Offer").click();
 
     await expect(page).toHaveURL(/lane=Offer/);
     // Three of the six were seeded into Offer. The server re-rendered: this is
@@ -91,10 +94,10 @@ test.describe("filtering and sorting", () => {
     await page.goto("/applications");
     const roles = table(page).getByRole("rowheader").getByRole("link");
 
-    await page.getByRole("button", { name: "Interview", exact: true }).click();
+    await laneFilter(page, "Interview").click();
     await expect(roles).toHaveText(["At interview", "Rejected there", "Ghosted there"]);
 
-    await page.getByRole("button", { name: "Closed", exact: true }).click();
+    await chooseShow(page, "Closed");
     await expect(roles).toHaveText(["Rejected there", "Ghosted there"]);
 
     await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -106,7 +109,7 @@ test.describe("filtering and sorting", () => {
     await panel.getByRole("button", { name: "Rejected" }).click();
     await expect(roles).toHaveText(["Rejected there", "Ghosted there"]);
 
-    await panel.getByRole("button", { name: "Clear filters" }).click();
+    await panel.getByRole("button", { name: "Clear all" }).click();
     await expect(page).toHaveURL(/\/applications$/);
     await expect(roles).toHaveCount(4);
   });
@@ -129,11 +132,11 @@ test.describe("filtering and sorting", () => {
     await expect(roles).toHaveText(["Product Designer"]);
 
     await search.fill("nobody");
-    await expect(page.getByText("No applications match these filters.")).toBeVisible();
+    await expect(page.getByText("Nothing matches “nobody”.")).toBeVisible();
     // The headings stay, being filters themselves.
-    await expect(page.getByRole("button", { name: "Interview", exact: true })).toBeVisible();
+    await expect(laneFilter(page, "Interview")).toBeVisible();
 
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: "Clear search" }).click();
     await expect(roles).toHaveCount(2);
     await expect(search).toHaveValue("");
   });
@@ -148,12 +151,8 @@ test.describe("filtering and sorting", () => {
     await page.goto("/applications?stage=Offer");
 
     await expect(table(page).getByRole("row")).toHaveCount(4);
-    for (const name of ["Active", "Offer"]) {
-      await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-    }
+    await expect(showChoice(page, "Active")).toBeChecked();
+    await expect(laneFilter(page, "Offer")).toHaveAttribute("aria-pressed", "true");
     expect(email).toBeTruthy();
   });
 
@@ -161,7 +160,7 @@ test.describe("filtering and sorting", () => {
     await signInWith(page, 4);
 
     const first = table(page).getByRole("rowheader").first();
-    const heading = table(page).getByRole("columnheader", { name: "Applied", exact: true });
+    const heading = table(page).getByRole("columnheader", { name: "Date applied" });
     // Nothing is due, so what is left is the newest.
     await expect(first).toHaveText("Engineer 003");
     await expect(heading).not.toHaveAttribute("aria-sort");

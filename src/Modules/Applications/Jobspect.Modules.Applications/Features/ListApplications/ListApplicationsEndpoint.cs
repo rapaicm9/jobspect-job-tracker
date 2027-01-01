@@ -44,6 +44,12 @@ namespace Jobspect.Modules.Applications.Features.ListApplications;
 /// <c>sortBy</c> and <c>sortCustomFieldId</c> are alternatives - a list has one order
 /// - and a direction needs one of them to apply to.
 /// </para>
+/// <para>
+/// <c>showCustomFieldId</c> repeats to name the custom fields whose answers come back
+/// with each row. Without it a row carries none. One the account does not have is
+/// left out, as an id of no application is: a client remembers which fields it shows,
+/// and one it remembers may be gone.
+/// </para>
 /// </summary>
 internal static class ListApplicationsEndpoint
 {
@@ -63,6 +69,7 @@ internal static class ListApplicationsEndpoint
         string? sortBy,
         Guid? sortCustomFieldId,
         string? sortDirection,
+        Guid[]? showCustomFieldId,
         int? limit,
         string? cursor,
         IUserContext userContext,
@@ -83,7 +90,8 @@ internal static class ListApplicationsEndpoint
                 customFieldValue,
                 sortBy,
                 sortCustomFieldId,
-                sortDirection)
+                sortDirection,
+                showCustomFieldId)
             is { } queryErrors)
         {
             return Problems.Validation(queryErrors);
@@ -114,6 +122,7 @@ internal static class ListApplicationsEndpoint
             filter,
             sort,
             builtInSort,
+            showCustomFieldId is null ? [] : [.. showCustomFieldId.Distinct()],
             PagingParameters.From(limit, cursor),
             cancellationToken);
 
@@ -146,7 +155,8 @@ internal static class ListApplicationsEndpoint
         string? customFieldValue,
         string? sortBy,
         Guid? sortCustomFieldId,
-        string? sortDirection)
+        string? sortDirection,
+        Guid[]? showCustomFieldId)
     {
         var errors = new ValidationErrors();
 
@@ -201,6 +211,13 @@ internal static class ListApplicationsEndpoint
         if (sortBy is not null && sortCustomFieldId is not null)
         {
             errors.Add("sortBy", "A list is ordered by sortBy or by sortCustomFieldId, not both.");
+        }
+
+        if (showCustomFieldId?.Length > FieldRules.CustomFieldsPerOwner)
+        {
+            errors.Add(
+                "showCustomFieldId",
+                $"No more than {FieldRules.CustomFieldsPerOwner} custom fields may be shown, which is as many as there can be.");
         }
 
         return errors.ToResultOrNull();

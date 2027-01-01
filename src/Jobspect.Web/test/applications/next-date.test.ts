@@ -17,10 +17,12 @@ function aRow(overrides: Partial<ApplicationRow> = {}): ApplicationRow {
     applicationDeadline: null,
     offerDecisionDeadline: null,
     nextInterview: null,
+    lastInterview: null,
     source: null,
     compensation: null,
     location: null,
     workMode: null,
+    customFields: {},
     ...overrides,
   };
 }
@@ -42,7 +44,7 @@ describe("nextDateOf", () => {
     expect(label(interviewOn("2026-08-19T15:00:00Z"))).toBe("Interview today");
     expect(label(interviewOn("2026-08-20T09:30:00Z"))).toBe("Interview tomorrow");
     expect(label(interviewOn("2026-08-22T09:30:00Z"))).toBe("Interview in 3 days");
-    expect(label(interviewOn("2026-08-23T09:30:00Z"))).toBe("Interview 23 Aug");
+    expect(label(interviewOn("2026-08-23T09:30:00Z"))).toBe("Interview 23\u00a0Aug");
 
     expect(nextDateOf(interviewOn("2026-08-22T09:30:00Z"), READING)?.pressing).toBe(true);
     expect(nextDateOf(interviewOn("2026-08-23T09:30:00Z"), READING)?.pressing).toBe(false);
@@ -61,9 +63,11 @@ describe("nextDateOf", () => {
   it("says when a posting closes however far off that is", () => {
     // The board says it only once it is near. A column of next dates has to have it.
     expect(label(aRow({ applicationDeadline: "2026-08-20" }))).toBe("Closes tomorrow");
+    // Nor pressed however near, because the application is already in.
+    expect(nextDateOf(aRow({ applicationDeadline: "2026-08-20" }), READING)?.pressing).toBe(false);
     expect(nextDateOf(aRow({ applicationDeadline: "2026-09-11" }), READING)).toEqual({
       date: "2026-09-11",
-      label: "Closes 11 Sept",
+      label: "Closes 11\u00a0Sept",
       pressing: false,
     });
   });
@@ -85,18 +89,49 @@ describe("nextDateOf", () => {
 
     expect(label(interviewOn("2026-08-20T09:30:00Z", offer))).toBe("Interview tomorrow");
     expect(label(interviewOn("2026-08-21T17:00:00Z", offer))).toBe("Interview in 2 days");
-    expect(label(interviewOn("2026-08-22T09:30:00Z", offer))).toBe("Decide by 21 Aug");
+    expect(label(interviewOn("2026-08-22T09:30:00Z", offer))).toBe("Decide by 21\u00a0Aug");
   });
 
   it("forgets a posting that has closed and not a decision that is owed", () => {
     expect(nextDateOf(aRow({ applicationDeadline: "2026-08-18" }), READING)).toBeNull();
 
     const owed = aRow({ stage: "Offer", offerDecisionDeadline: "2026-08-18" });
-    expect(label(owed)).toBe("Decision was due 18 Aug");
+    expect(label(owed)).toBe("Was due 18\u00a0Aug");
     // Unless something is still ahead of it.
     expect(
       label({ ...owed, nextInterview: { scheduledAt: "2026-08-25T09:00:00Z", type: null } }),
-    ).toBe("Interview 25 Aug");
+    ).toBe("Interview 25\u00a0Aug");
+  });
+});
+
+function interviewedOn(scheduledAt: string, overrides: Partial<ApplicationRow> = {}) {
+  return aRow({
+    stage: "Interview",
+    lastInterview: { scheduledAt, type: "Technical" },
+    ...overrides,
+  });
+}
+
+describe("an interview that has been", () => {
+  it("is said on the row for as long as it has no result, and quietly", () => {
+    expect(label(interviewedOn("2026-08-19T08:00:00Z"))).toBe("Interviewed today");
+    expect(label(interviewedOn("2026-08-18T08:00:00Z"))).toBe("Interviewed yesterday");
+    expect(nextDateOf(interviewedOn("2026-06-01T08:00:00Z"), READING)).toEqual({
+      date: "2026-06-01T08:00:00Z",
+      label: "Interviewed 1\u00a0Jun",
+      pressing: false,
+    });
+  });
+
+  it("gives way to anything still ahead, and to a decision that is owed", () => {
+    const interviewed = interviewedOn("2026-08-18T08:00:00Z", { stage: "Offer" });
+
+    expect(label({ ...interviewed, offerDecisionDeadline: "2026-08-25" })).toBe(
+      "Decide by 25\u00a0Aug",
+    );
+    expect(label({ ...interviewed, offerDecisionDeadline: "2026-08-17" })).toBe(
+      "Was due 17\u00a0Aug",
+    );
   });
 });
 
@@ -122,18 +157,22 @@ describe("ownDatesOf", () => {
         dateTime: "2026-08-20T10:30:00Z",
         when: "Tomorrow, 10:30",
         what: "Technical interview: Frontend Engineer at Acme",
+        brief: "Technical, Acme",
       },
       {
         applicationId: "offer",
         dateTime: "2026-08-24",
-        when: "Mon 24 Aug",
+        when: "By Mon\u00a024\u00a0Aug",
         what: "Decide on the offer: Staff Engineer at Stripe",
+        brief: "Offer, Stripe",
       },
       {
         applicationId: "later",
         dateTime: "2026-08-26T14:00:00Z",
-        when: "Wed 26 Aug, 14:00",
+        when: "Wed\u00a026\u00a0Aug, 14:00",
         what: "Technical interview: Frontend Engineer",
+        // With no company to tell it by, the role.
+        brief: "Technical, Frontend Engineer",
       },
     ]);
   });
@@ -158,13 +197,72 @@ describe("ownDatesOf", () => {
     expect(ownDatesOf([row], READING).map(({ when }) => when)).toEqual(["Today, 16:00", "Today"]);
   });
 
-  it("leaves out what has gone and what is closed", () => {
+  it("leads with what has gone and is still owed: answers first, then results", () => {
     const rows = [
-      aRow({ stage: "Offer", offerDecisionDeadline: "2026-08-18" }),
-      interviewOn("2026-08-20T10:30:00Z", { stage: "Withdrawn" }),
+      interviewOn("2026-08-20T10:30:00Z", { id: "ahead" }),
+      interviewedOn("2026-08-13T09:00:00Z", { id: "interviewed" }),
+      aRow({
+        id: "late",
+        role: "Head of Product",
+        stage: "Offer",
+        offerDecisionDeadline: "2026-08-18",
+      }),
     ];
 
-    expect(ownDatesOf(rows, READING)).toEqual([]);
+    expect(ownDatesOf(rows, READING)).toMatchObject([
+      {
+        applicationId: "late",
+        dateTime: "2026-08-18",
+        when: "Was due 18\u00a0Aug",
+        what: "Answer the offer: Head of Product at Acme",
+        brief: "Offer, Acme",
+      },
+      {
+        applicationId: "interviewed",
+        dateTime: "2026-08-13T09:00:00Z",
+        when: "Interviewed 13\u00a0Aug",
+        what: "Record how it went: Frontend Engineer at Acme",
+        brief: "Acme",
+      },
+      { applicationId: "ahead", when: "Tomorrow, 10:30" },
+    ]);
+  });
+
+  it("stops asking how an interview went after a week", () => {
+    const shown = (scheduledAt: string) => ownDatesOf([interviewedOn(scheduledAt)], READING);
+
+    expect(shown("2026-08-12T00:30:00Z")).toHaveLength(1);
+    expect(shown("2026-08-11T23:30:00Z")).toEqual([]);
+  });
+
+  it("keeps a place for what is next, however much is owed", () => {
+    const owed = [14, 15, 16, 17].map((day) =>
+      interviewedOn(`2026-08-${String(day)}T09:00:00Z`, { id: String(day) }),
+    );
+    const ids = (rows: ApplicationRow[]) =>
+      ownDatesOf(rows, READING).map(({ applicationId }) => applicationId);
+
+    expect(ids([...owed, interviewOn("2026-08-25T09:00:00Z", { id: "ahead" })])).toEqual([
+      "14",
+      "15",
+      "ahead",
+    ]);
+    expect(ids(owed)).toEqual(["14", "15", "16"]);
+  });
+
+  it("gives a decision no hour, and says by when", () => {
+    const when = (offerDecisionDeadline: string) =>
+      ownDatesOf([aRow({ stage: "Offer", offerDecisionDeadline })], READING)[0]?.when;
+
+    expect(when("2026-08-19")).toBe("Today");
+    expect(when("2026-08-20")).toBe("By tomorrow");
+    expect(when("2026-08-23")).toBe("By Sun\u00a023\u00a0Aug");
+  });
+
+  it("leaves out what is closed", () => {
+    expect(
+      ownDatesOf([interviewOn("2026-08-20T10:30:00Z", { stage: "Withdrawn" })], READING),
+    ).toEqual([]);
   });
 
   it("reads the hour where the account is", () => {

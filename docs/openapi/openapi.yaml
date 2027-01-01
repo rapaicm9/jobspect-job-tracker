@@ -503,6 +503,13 @@ paths:
           in: query
           schema:
             type: string
+        - name: showCustomFieldId
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              format: uuid
         - name: limit
           in: query
           schema:
@@ -774,6 +781,62 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: No such resource for this account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: An earlier request carrying the same Idempotency-Key is still running. Wait Retry-After and re-issue the same key.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: 'The request was understood and refused. Field-keyed messages under errors, or a single problem carrying a code - never both, so read whichever member is present.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetails'
+        '429':
+          description: The caller's request budget is spent. Retry-After says for how long.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Something went wrong. No detail is disclosed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: 'The replay cache could not be reached, so the request was refused rather than run without its once-only guarantee. Retry with the same key.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+        - bearer: [ ]
+  /api/v1/applications/transitions:
+    post:
+      tags:
+        - applications
+      operationId: transitionApplications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionApplicationsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitionApplicationsResponse'
+        '401':
+          description: No usable access token. The challenge itself sends no body; a token that is valid but carries no subject is refused with one.
           content:
             application/problem+json:
               schema:
@@ -2477,6 +2540,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PipelineStageCount'
+    ApplicationMoveRequest:
+      required:
+        - applicationId
+        - targetStage
+      type: object
+      properties:
+        applicationId:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        targetStage:
+          type:
+            - 'null'
+            - string
+    ApplicationMoveResponse:
+      required:
+        - applicationId
+        - outcome
+        - detail
+      type: object
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        outcome:
+          $ref: '#/components/schemas/MoveOutcome'
+        detail:
+          type:
+            - 'null'
+            - string
     ApplicationResponse:
       required:
         - id
@@ -2588,6 +2682,8 @@ components:
         - applicationDeadline
         - offerDecisionDeadline
         - nextInterview
+        - lastInterview
+        - customFields
         - createdAt
         - updatedAt
       type: object
@@ -2647,7 +2743,14 @@ components:
         nextInterview:
           oneOf:
             - type: 'null'
-            - $ref: '#/components/schemas/NextInterviewResponse'
+            - $ref: '#/components/schemas/InterviewDateResponse'
+        lastInterview:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/InterviewDateResponse'
+        customFields:
+          type: object
+          additionalProperties: { }
         createdAt:
           type: string
           format: date-time
@@ -3094,6 +3197,17 @@ components:
         reachedOffer:
           type: integer
           format: int32
+    InterviewDateResponse:
+      required:
+        - scheduledAt
+        - type
+      type: object
+      properties:
+        scheduledAt:
+          type: string
+          format: date-time
+        type:
+          $ref: '#/components/schemas/InterviewType'
     InterviewFormat:
       enum:
         - Remote
@@ -3204,17 +3318,11 @@ components:
           format: double
         currency:
           type: string
-    NextInterviewResponse:
-      required:
-        - scheduledAt
-        - type
-      type: object
-      properties:
-        scheduledAt:
-          type: string
-          format: date-time
-        type:
-          $ref: '#/components/schemas/InterviewType'
+    MoveOutcome:
+      enum:
+        - Moved
+        - Illegal
+        - NotFound
     NumberSummary:
       required:
         - answered
@@ -3590,6 +3698,26 @@ components:
           type:
             - 'null'
             - string
+    TransitionApplicationsRequest:
+      required:
+        - moves
+      type: object
+      properties:
+        moves:
+          type:
+            - 'null'
+            - array
+          items:
+            $ref: '#/components/schemas/ApplicationMoveRequest'
+    TransitionApplicationsResponse:
+      required:
+        - results
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplicationMoveResponse'
     TransitionKind:
       enum:
         - Advance

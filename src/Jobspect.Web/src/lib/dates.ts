@@ -88,6 +88,11 @@ export function daysUntil(
   return Math.round((target - from) / DAY);
 }
 
+/** A day at the end of one line and its month on the next is a date read twice. */
+function unbroken(date: string | null): string | null {
+  return date?.replaceAll(" ", "\u00a0") ?? null;
+}
+
 /** Half a year, inside which a day and a month can only mean the nearest one. */
 const UNMISTAKABLE_DAYS = 182;
 
@@ -96,19 +101,23 @@ const UNMISTAKABLE_DAYS = 182;
  *
  * Which is a date in another year and a long way off. Going by the year alone would
  * put one on every date in the week either side of New Year.
+ *
+ * It never breaks across two lines.
  */
 export function formatShortDate(
   value: string | null | undefined,
   today: string | null | undefined,
 ): string | null {
   const days = daysUntil(value, today);
-  if (days === null) return formatDate(value);
+  if (days === null) return unbroken(formatDate(value));
 
   const sameYear = value?.slice(0, 4) === today?.slice(0, 4);
 
-  return sameYear || Math.abs(days) <= UNMISTAKABLE_DAYS
-    ? formatDayAndMonth(value ?? "")
-    : formatDate(value);
+  return unbroken(
+    sameYear || Math.abs(days) <= UNMISTAKABLE_DAYS
+      ? formatDayAndMonth(value ?? "")
+      : formatDate(value),
+  );
 }
 
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
@@ -127,7 +136,7 @@ export function formatComingDay(
   if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";
 
-  return `${weekday.format(at)} ${formatShortDate(value, today) ?? ""}`;
+  return unbroken(`${weekday.format(at)} ${formatShortDate(value, today) ?? ""}`);
 }
 
 const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });

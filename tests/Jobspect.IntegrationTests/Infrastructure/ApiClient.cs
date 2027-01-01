@@ -257,12 +257,14 @@ internal sealed record ApplicationSummaryView(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
-    NextInterviewView? NextInterview,
+    InterviewDateView? NextInterview,
+    InterviewDateView? LastInterview,
+    Dictionary<Guid, JsonElement> CustomFields,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
-/// <summary>When a list row's next interview is, and what kind.</summary>
-internal sealed record NextInterviewView(DateTimeOffset ScheduledAt, string Type);
+/// <summary>When an interview on a list row is or was, and what kind.</summary>
+internal sealed record InterviewDateView(DateTimeOffset ScheduledAt, string Type);
 
 /// <summary>
 /// An application as a client sees it - declared here, not shared with the module,
@@ -373,9 +375,11 @@ internal static class ApiClient
         IEnumerable<Guid>? ids = null,
         string? matching = null,
         IEnumerable<string>? pipelineStages = null,
+        IEnumerable<Guid>? shownFields = null,
         params string[] stages)
     {
         var query = new List<string>();
+        query.AddRange((shownFields ?? []).Select(id => $"showCustomFieldId={id}"));
         query.AddRange((ids ?? []).Select(id => $"ids={id}"));
 
         if (matching is not null)
@@ -682,6 +686,18 @@ internal static class ApiClient
     {
         var request = Authorized(HttpMethod.Post, $"/api/v1/applications/{id}/transition", accessToken);
         request.Content = JsonContent.Create(new { targetStage });
+        return client.SendAsync(request);
+    }
+
+    /// <summary>Several moves in one request, each to a stage of its own.</summary>
+    public static Task<HttpResponseMessage> TransitionApplicationsAsync(
+        this HttpClient client, string? accessToken, params (Guid Id, string Stage)[] moves)
+    {
+        var request = Authorized(HttpMethod.Post, "/api/v1/applications/transitions", accessToken);
+        request.Content = JsonContent.Create(new
+        {
+            moves = moves.Select(move => new { applicationId = move.Id, targetStage = move.Stage }),
+        });
         return client.SendAsync(request);
     }
 

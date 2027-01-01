@@ -20,6 +20,7 @@ import {
   seedApplications,
   seedCampaign,
   setOutage,
+  showChoice,
 } from "./support";
 
 // Four columns from four filtered reads, honest answers at the three edges a
@@ -229,7 +230,7 @@ test.describe("what a card says for its stage", () => {
       { stage: "Interview", role: "Interviewing", applicationDeadline: inDays(1) },
     ]);
 
-    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+ \w+/);
+    await expect(boardCard(page, "Waiting")).toContainText(/Closed \d+\s\w+/);
     await expect(boardCard(page, "Answered")).not.toContainText("Closed");
     await expect(boardCard(page, "Interviewing")).not.toContainText("Closes");
     await expect(page.getByRole("main")).not.toContainText("Overdue");
@@ -345,10 +346,7 @@ test.describe("a column holding more than one page", () => {
     await expect(stageFilter(page, "Offer")).toHaveAttribute("aria-pressed", "false");
     // The open ones. The list draws what was closed from Applied in that lane too, and
     // the column was not showing those.
-    await expect(page.getByRole("button", { name: "Active", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(showChoice(page, "Active")).toBeChecked();
   });
 
   test("leaves a column inside the ceiling saying nothing", async ({ page }) => {
@@ -382,10 +380,7 @@ test.describe("the closed chip", () => {
 
     await page.getByRole("link", { name: "1 closed" }).click();
 
-    await expect(page.getByRole("button", { name: "Closed", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(showChoice(page, "Closed")).toBeChecked();
     await expect(page.getByRole("link", { name: "One" })).toBeVisible();
 
     // And in no one lane, which is where some of them would be missing.
@@ -1099,8 +1094,8 @@ test.describe("coming back from a card", () => {
 
     await column(page, "Applied").getByRole("link", { name: "Frontend Engineer" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Frontend Engineer" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "All applications" })).toHaveCount(0);
-    await page.getByRole("main").getByRole("link", { name: "Board" }).click();
+    await expect(page.getByRole("link", { name: "Back to applications" })).toHaveCount(0);
+    await page.getByRole("main").getByRole("link", { name: "Back to board" }).click();
 
     await expect(page).toHaveURL(new RegExp(`/board\\?campaignId=${campaignId}$`));
     await expect(boardCard(page, "Frontend Engineer")).toBeVisible();

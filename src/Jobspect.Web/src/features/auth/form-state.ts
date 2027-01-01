@@ -1,3 +1,4 @@
+import { seconds } from "@/lib/rate-limit";
 import type { ApiFailure } from "@/server/api/errors";
 
 /**
@@ -51,7 +52,7 @@ export function toFormState(failure: ApiFailure): AuthFormState {
       return formError(
         failure.retryAfterSeconds === null
           ? "Too many attempts. Please wait a moment and try again."
-          : `Too many attempts. Please try again in ${String(failure.retryAfterSeconds)} seconds.`,
+          : `Too many attempts. Please try again in ${seconds(failure.retryAfterSeconds)}.`,
       );
 
     case "unavailable":

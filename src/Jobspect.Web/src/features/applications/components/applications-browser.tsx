@@ -6,17 +6,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { UpgradePrompt } from "@/features/billing";
 import { FormError } from "@/ui/fields/form-actions";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { withoutCustomFields, type ApplicationFilters } from "../filters";
+import { toSearch, withoutCustomFields, type ApplicationFilters } from "../filters";
 import type { Reading } from "../next-date";
-import type { ApplicationRow } from "../to-application-row";
+import type { FirstPage } from "../queries/list-applications";
+import { nothingSelected, type Selection } from "../selection";
 import type { ViewPreferences } from "../view-preferences";
 
 import { ApplicationsList } from "./applications-list";
 import { ListTools } from "./list-tools";
 import { useListFilters } from "./use-list-filters";
+
+const NONE_READ: readonly CustomFieldDefinition[] = [];
 
 export interface ApplicationsBrowserProps {
   filters: ApplicationFilters;
@@ -24,9 +28,12 @@ export interface ApplicationsBrowserProps {
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   canUseCustomFields: boolean;
+  /** What the link asked for and this account may not have, when it asked for any. */
+  withheld: "filter" | "order" | null;
   campaigns: { id: string; name: string }[];
   reading: Reading;
-  initialPage: { rows: ApplicationRow[]; nextCursor: string | null; refused: string | null };
+  accountId: string | null;
+  initialPage: FirstPage;
 }
 
 /**
@@ -43,8 +50,10 @@ export function ApplicationsBrowser({
   preferences,
   definitions,
   canUseCustomFields,
+  withheld,
   campaigns,
   reading,
+  accountId,
   initialPage,
 }: ApplicationsBrowserProps) {
   // Created once per mount rather than at module scope, which on the server
@@ -58,6 +67,10 @@ export function ApplicationsBrowser({
             // would ask the API for what is already on the screen.
             staleTime: 30_000,
             refetchOnWindowFocus: false,
+            // Asked for even when the browser believes there is no connection. It would
+            // otherwise wait for one, and a button that waits looks like one that does
+            // nothing.
+            networkMode: "always",
           },
         },
       }),
@@ -69,24 +82,49 @@ export function ApplicationsBrowser({
   // Without the paid half when the account may not use it, as the page asked for them.
   const controls = { ...rest, filters: canUseCustomFields ? asked : withoutCustomFields(asked) };
 
+  /** Null unless rows are being picked. The tools begin it and the list does the rest. */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const listed = toSearch(filters);
+  // Another list, and some of what was picked may not be in it. Nobody should close out
+  // an application they cannot see.
+  if (selection !== null && selection.of !== listed) setSelection(nothingSelected(listed));
+
   return (
     <QueryClientProvider client={queryClient}>
       <div className="flex flex-col gap-2">
+        <h2 className="sr-only">Your applications</h2>
         <ListTools
           filters={controls.filters}
           setFilters={controls.setFilters}
           preferences={preferences}
           definitions={definitions}
           canUseCustomFields={canUseCustomFields}
+          isSelecting={selection !== null}
+          onSelecting={(isSelecting) => {
+            setSelection(isSelecting ? nothingSelected(listed) : null);
+          }}
         />
-        <FormError message={initialPage.refused} />
+        {withheld !== null && (
+          <UpgradePrompt entitlement="CustomFields">
+            {withheld === "filter"
+              ? "This link filters by one of your own fields. That is part of Pro, so this is the list without it."
+              : "This link sorts by one of your own fields. That is part of Pro, so this is the usual order."}
+          </UpgradePrompt>
+        )}
+        <FormError
+          message={initialPage.problem?.kind === "refused" ? initialPage.problem.text : null}
+        />
         <ApplicationsList
           filters={filters}
           controls={controls}
           preferences={preferences}
+          definitions={definitions ?? NONE_READ}
           campaigns={campaigns}
           reading={reading}
+          accountId={accountId}
           initialPage={initialPage}
+          selection={selection}
+          onSelection={setSelection}
         />
       </div>
     </QueryClientProvider>

@@ -25,7 +25,7 @@ export function UpgradePrompt({ entitlement, children, className }: UpgradePromp
       {children ?? CAPABILITIES[entitlement].sentence}{" "}
       <Link
         href="/settings/plan"
-        className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-focus-ring"
+        className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-focus-ring pointer-coarse:inline-flex pointer-coarse:min-h-(--target-min) pointer-coarse:items-center"
       >
         See what Pro includes
       </Link>

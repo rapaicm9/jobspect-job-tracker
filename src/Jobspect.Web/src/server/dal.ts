@@ -24,9 +24,20 @@ import { ensureFreshToken } from "@/server/session/refresh";
 
 /** The API could not answer. Transient by assumption: the session survives it. */
 export class UpstreamError extends Error {
-  constructor(readonly kind: ApiFailure["kind"] | "refresh-unavailable") {
+  constructor(
+    readonly kind: ApiFailure["kind"] | "refresh-unavailable",
+    /** How long the API asked to be left alone, when it did. */
+    readonly retryAfterSeconds: number | null = null,
+  ) {
     super(`The API could not serve this request: ${kind}.`);
     this.name = "UpstreamError";
+  }
+
+  static from(failure: ApiFailure): UpstreamError {
+    return new UpstreamError(
+      failure.kind,
+      "retryAfterSeconds" in failure ? failure.retryAfterSeconds : null,
+    );
   }
 }
 
@@ -179,7 +190,7 @@ export const getAccount = cache(async (): Promise<Account | null> => {
   if (state.status !== "active") return null;
 
   const result = await callAuthenticated(state.session, (init) => api.GET("/api/v1/account", init));
-  if (!result.ok) throw new UpstreamError(result.failure.kind);
+  if (!result.ok) throw UpstreamError.from(result.failure);
 
   return {
     userId: result.data.userId,
@@ -206,13 +217,27 @@ export const getPlan = cache(async (): Promise<Plan | null> => {
   const result = await callAuthenticated(state.session, (init) =>
     api.GET("/api/v1/billing/plan", init),
   );
-  if (!result.ok) throw new UpstreamError(result.failure.kind);
+  if (!result.ok) throw UpstreamError.from(result.failure);
 
   return {
     tier: toPlanTier(result.data.tier),
     updatedAt: result.data.updatedAt === null ? null : new Date(result.data.updatedAt),
   };
 });
+
+/**
+ * The answer, or the failure when the API is the reason there is none.
+ *
+ * For a page that can say so in one part of itself, and would otherwise lose all of it.
+ */
+export async function orUpstreamError<T>(read: Promise<T>): Promise<T | UpstreamError> {
+  try {
+    return await read;
+  } catch (cause) {
+    if (cause instanceof UpstreamError) return cause;
+    throw cause;
+  }
+}
 
 /**
  * Whether a tier unlocks a capability. One purchase unlocks all of them in v1, so

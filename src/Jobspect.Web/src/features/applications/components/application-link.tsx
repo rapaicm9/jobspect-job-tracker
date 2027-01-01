@@ -1,30 +1,29 @@
 "use client";
 
-// A client component for one reason: the campaign scope lives in the URL, and a
-// `<Link>` drops every parameter its href does not state. Reading it through
-// nuqs rather than `useSearchParams` also keeps the href current the moment the
-// switcher fires, rather than when its navigation commits.
-//
-// Prefetching is left on, and the detail route's `loading.tsx` is what makes
-// that affordable: a link prefetches on entering the viewport, and for a
-// dynamically rendered route the prefetch stops at the nearest loading boundary.
-// So a page of twenty-five rows fetches twenty-five loading shells, not
-// twenty-five renders of a screen that reads four endpoints. Deleting that file
-// turns this into the second thing.
+// A client component for two reasons. The campaign scope lives in the URL, and a
+// `<Link>` drops every parameter its href does not state: reading it through nuqs
+// rather than `useSearchParams` also keeps the href current the moment the switcher
+// fires, rather than when its navigation commits. And the page behind it is fetched
+// ahead only once somebody looks like opening it.
 
 import Link from "next/link";
 
 import { useScopedHref } from "@/features/campaigns";
+import { usePrefetchOnIntent } from "@/lib/use-prefetch-on-intent";
 
-export interface ApplicationLinkProps extends Omit<React.ComponentProps<typeof Link>, "href"> {
+export interface ApplicationLinkProps extends Omit<
+  React.ComponentProps<typeof Link>,
+  "href" | "prefetch" | "onMouseEnter" | "onMouseLeave" | "onTouchStart"
+> {
   id: string;
 }
 
 export function ApplicationLink({ id, children, ...props }: ApplicationLinkProps) {
   const scoped = useScopedHref();
+  const intent = usePrefetchOnIntent();
 
   return (
-    <Link href={scoped(`/applications/${id}`)} {...props}>
+    <Link href={scoped(`/applications/${id}`)} {...intent} {...props}>
       {children}
     </Link>
   );

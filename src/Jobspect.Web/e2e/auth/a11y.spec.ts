@@ -109,6 +109,45 @@ for (const theme of ["light", "dark"] as const) {
       ).toEqual([]);
     });
 
+    test("a row's menu has none, whichever of it is highlighted", async ({ page }) => {
+      const email = anEmail();
+      await registerThroughTheForm(page, email);
+      await seedApplications(email, [
+        { stage: "Applied", role: "Frontend Engineer", companyName: "Acme" },
+      ]);
+      await page.goto("/applications");
+      await openRowMenu(page, "Frontend Engineer at Acme");
+
+      // A sweep sees what is highlighted and not what could be. Delete is the hard one.
+      for (const [key, name] of [
+        ["Home", "Screening"],
+        ["End", "Delete"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(page.getByRole("menuitem", { name })).toBeFocused();
+        await page.evaluate(() =>
+          Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+        );
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+        expect(
+          violations.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`),
+          `with ${name} highlighted`,
+        ).toEqual([]);
+      }
+
+      // And the chip under the highlight is the colour that it is beside it.
+      const colourOf = (name: string) =>
+        page
+          .getByRole("menuitem", { name })
+          .locator('[data-slot="stage-chip"]')
+          .evaluate((chip) => getComputedStyle(chip).color);
+      const resting = await colourOf("Interview");
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitem", { name: "Interview" })).toBeFocused();
+      expect(await colourOf("Interview")).toBe(resting);
+    });
+
     test("the board has none with a card lifted, or a menu open", async ({ page }) => {
       const email = anEmail();
       await registerThroughTheForm(page, email);

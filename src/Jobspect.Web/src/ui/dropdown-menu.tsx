@@ -4,7 +4,7 @@ import * as React from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 
 import { cn } from "@/lib/utils";
-import { ChevronRightIcon, CheckIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, CheckIcon } from "lucide-react";
 
 /** Ties triggers to a menu rendered elsewhere, so that many can share one. */
 const createDropdownMenuHandle = MenuPrimitive.createHandle;
@@ -21,12 +21,56 @@ function DropdownMenuTrigger<Payload>({ ...props }: MenuPrimitive.Trigger.Props<
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
+/**
+ * That there is more of the menu than the screen has room for.
+ *
+ * Over its last line while there is, and gone once the end is in sight. The scrollbar
+ * says it nowhere on a phone, and what is at the end is usually Delete.
+ */
+function MenuScrollCue() {
+  const end = React.useRef<HTMLDivElement>(null);
+  const [hasMore, setHasMore] = React.useState(false);
+
+  React.useEffect(() => {
+    const mark = end.current;
+    if (mark === null) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setHasMore(entries.at(-1)?.isIntersecting === false);
+      },
+      { root: mark.parentElement },
+    );
+    observer.observe(mark);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <>
+      <div ref={end} aria-hidden="true" className="-mt-px h-px" />
+      <div
+        aria-hidden="true"
+        data-slot="menu-scroll-cue"
+        className={cn(
+          "pointer-events-none sticky -bottom-1 -mx-1 -mt-9 flex h-9 items-end justify-center bg-linear-to-t from-popover from-50% to-transparent pb-0.5 text-foreground",
+          !hasMore && "invisible",
+        )}
+      >
+        <ChevronDownIcon className="size-4" />
+      </div>
+    </>
+  );
+}
+
 function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
   className,
+  children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
@@ -46,7 +90,10 @@ function DropdownMenuContent({
             className,
           )}
           {...props}
-        />
+        >
+          {children}
+          <MenuScrollCue />
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );
@@ -90,8 +137,10 @@ function DropdownMenuItem({
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
+      // A stage's chip keeps its own colour, which is what it is there for. The tint under
+      // Delete is as strong as its text can stand in dark.
       className={cn(
-        "group/dropdown-menu-item relative flex min-h-(--target-min) cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex min-h-(--target-min) cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:[&_:not([data-slot=stage-chip])]:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}

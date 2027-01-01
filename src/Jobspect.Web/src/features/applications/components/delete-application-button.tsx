@@ -5,6 +5,7 @@
 import { Button } from "@/ui/button";
 
 import { deleteApplicationAndReturn } from "../actions/delete-application-and-return";
+import { searchLeft } from "../way-back";
 
 import { DeleteApplicationDialog } from "./delete-application-dialog";
 import type { OpenedFrom } from "./detail-header";
@@ -12,6 +13,7 @@ import type { OpenedFrom } from "./detail-header";
 export interface DeleteApplicationButtonProps {
   applicationId: string;
   role: string;
+  accountId: string | null;
   /** The raw scope off the URL, so the way out lands on the screen it came from. */
   campaignId: string | null;
   from: OpenedFrom;
@@ -33,13 +35,22 @@ export interface DeleteApplicationButtonProps {
 export function DeleteApplicationButton({
   applicationId,
   role,
+  accountId,
   campaignId,
   from,
 }: DeleteApplicationButtonProps) {
   return (
     <DeleteApplicationDialog
       subject={role}
-      onConfirm={() => deleteApplicationAndReturn({ applicationId, campaignId, from })}
+      onConfirm={() =>
+        deleteApplicationAndReturn({
+          applicationId,
+          campaignId,
+          from,
+          // As it was left, which is where the link above this leads too.
+          search: accountId === null ? "" : searchLeft(accountId),
+        })
+      }
       trigger={
         <Button type="button" variant="destructive" size="sm">
           Delete

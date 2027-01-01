@@ -165,44 +165,45 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
         }}
       />
 
-      {/* The Combobox wraps the Dialog and shares its open state, which is what
-          makes it forget the highlight and the input value each time it closes.
+      <Dialog.Root open={open} onOpenChange={changeOpen}>
+        <Dialog.Portal>
+          <DialogOverlay />
 
-          It is given what to show and filters nothing itself. Half of the list is
-          the API's answer, which has already been matched. */}
-      <Combobox.Root
-        items={items}
-        filter={null}
-        itemToStringLabel={(item: Command) => item.label}
-        // Picking one runs it. There is nothing to have selected the next time.
-        value={null}
-        inline
-        open={open}
-        onOpenChange={changeOpen}
-        onInputValueChange={(text, { reason }) => {
-          // Not when picking a row writes its name into the input on the way out.
-          if (reason === "input-change" || reason === "input-clear") lookFor(text);
-        }}
-        onValueChange={(item: Command | null) => {
-          if (item === null) return;
-          changeOpen(false);
-          item.run();
-        }}
-      >
-        <Dialog.Root open={open} onOpenChange={changeOpen}>
-          <Dialog.Portal>
-            <DialogOverlay />
-
-            <Dialog.Popup
-              className={cn(
-                "fixed top-24 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2",
-                "rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg",
-              )}
-            >
-              {/* A dialog needs a name, and this one's is not on screen: the input
+          <Dialog.Popup
+            className={cn(
+              "fixed top-24 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2",
+              "rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg",
+            )}
+          >
+            {/* A dialog needs a name, and this one's is not on screen: the input
                 below says what it is far better than a heading would. */}
-              <Dialog.Title className="sr-only">Search</Dialog.Title>
+            <Dialog.Title className="sr-only">Search</Dialog.Title>
 
+            {/* Inside the dialog, so that it forgets the highlight and what was typed each
+                time that closes. Around it, its hidden input was on every page from the
+                start, with a style attribute the content security policy refuses.
+
+                It is given what to show and filters nothing itself. Half of the list is
+                the API's answer, which has already been matched. */}
+            <Combobox.Root
+              items={items}
+              filter={null}
+              itemToStringLabel={(item: Command) => item.label}
+              // Picking one runs it. There is nothing to have selected the next time.
+              value={null}
+              inline
+              open={open}
+              onOpenChange={changeOpen}
+              onInputValueChange={(text, { reason }) => {
+                // Not when picking a row writes its name into the input on the way out.
+                if (reason === "input-change" || reason === "input-clear") lookFor(text);
+              }}
+              onValueChange={(item: Command | null) => {
+                if (item === null) return;
+                changeOpen(false);
+                item.run();
+              }}
+            >
               <Combobox.Input
                 placeholder="Find an application, screen or campaign"
                 maxLength={MAX_SEARCH_LENGTH}
@@ -244,10 +245,10 @@ export function CommandPalette({ campaigns }: CommandPaletteProps) {
                   search.more &&
                   "These are the newest that match. Keep typing to narrow them down."}
               </Combobox.Status>
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
-      </Combobox.Root>
+            </Combobox.Root>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 }

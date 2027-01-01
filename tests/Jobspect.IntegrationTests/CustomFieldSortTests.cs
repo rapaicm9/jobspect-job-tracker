@@ -55,6 +55,42 @@ public sealed class CustomFieldSortTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Choices_order_as_the_account_keeps_them_and_not_by_the_alphabet()
+    {
+        var tokens = await ProUserAsync();
+        var field = await DefineAsync(tokens, "Interest", "singleSelect", ["Low", "Medium", "High"]);
+
+        var high = await CreateAsync(tokens, "High", (field.Id, "High"));
+        var low = await CreateAsync(tokens, "Low", (field.Id, "Low"));
+        var medium = await CreateAsync(tokens, "Medium", (field.Id, "Medium"));
+        var another = await CreateAsync(tokens, "Another medium", (field.Id, "Medium"));
+        var silent = await CreateAsync(tokens, "Silent");
+
+        Guid[] ascending = [low.Id, medium.Id, another.Id, high.Id, silent.Id];
+        (await SortedAsync(tokens, field.Id, "asc")).ShouldBe(ascending);
+        (await SortedAsync(tokens, field.Id, "desc")).ShouldBe([high.Id, another.Id, medium.Id, low.Id, silent.Id]);
+
+        // And across every page boundary, where the cursor holds the answer and not
+        // its place.
+        (await WalkAsync(tokens, field.Id, "asc", limit: 1)).ShouldBe(ascending);
+    }
+
+    [Fact]
+    public async Task A_choice_since_withdrawn_follows_the_ones_that_are_left()
+    {
+        var tokens = await ProUserAsync();
+        var field = await DefineAsync(tokens, "Interest", "singleSelect", ["Low", "High"]);
+        var withdrawn = await CreateAsync(tokens, "Was low", (field.Id, "Low"));
+        var high = await CreateAsync(tokens, "High", (field.Id, "High"));
+        var silent = await CreateAsync(tokens, "Silent");
+        (await _client.UpdateCustomFieldAsync(
+                tokens.AccessToken, field.Id, new { label = "Interest", options = new[] { "High" }, isArchived = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await WalkAsync(tokens, field.Id, "asc", limit: 1)).ShouldBe([high.Id, withdrawn.Id, silent.Id]);
+    }
+
+    [Fact]
     public async Task Dates_order_chronologically()
     {
         var tokens = await ProUserAsync();

@@ -18,6 +18,7 @@ import Link from "next/link";
 
 import { formatDate } from "@/lib/dates";
 import type { ActiveStage } from "@/lib/enums";
+import { usePrefetchOnIntent } from "@/lib/use-prefetch-on-intent";
 import { DateNote } from "@/ui/date-note";
 
 import { factsFor, type BoardCard as Card } from "../board";
@@ -46,6 +47,7 @@ export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCar
   // `type` is the whole of the client's move rule: a column accepts a set of
   // types, so a drop the pipeline would refuse is never a drop.
   const { ref } = useDraggable({ id: card.id, type: stage });
+  const intent = usePrefetchOnIntent();
   const appliedOn = formatDate(card.appliedDate);
   const { note, compensation } = factsFor(card, stage);
   // On a line of their own above when it was applied to, because for an offer that
@@ -86,6 +88,7 @@ export function BoardCard({ card, href, stage, menu, isStop, onFocus }: BoardCar
                   names above and the message below. */}
             <Link
               href={href}
+              {...intent}
               {...{ [CARD_LINK]: "" }}
               tabIndex={isStop ? 0 : -1}
               // Here rather than on the date it explains. This covers the card, so

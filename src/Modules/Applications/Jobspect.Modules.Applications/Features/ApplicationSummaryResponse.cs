@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jobspect.Modules.Applications.Domain;
 
 namespace Jobspect.Modules.Applications.Features;
@@ -5,8 +6,8 @@ namespace Jobspect.Modules.Applications.Features;
 /// <summary>
 /// An application as a list row - what a board or table shows at a glance, not the
 /// full record. Narrower than <see cref="ApplicationResponse"/> on purpose: no
-/// posting url, no document labels and no custom-field answers, all of which
-/// belong to the one application a reader has opened.
+/// posting url and no document labels, which belong to the one application a reader
+/// has opened.
 /// <para>
 /// What it does carry is every column a table shows, because the alternative is a
 /// screen that reads the detail of each row it renders. <see cref="CompanyName"/>
@@ -29,6 +30,18 @@ namespace Jobspect.Modules.Applications.Features;
 /// <see cref="NextInterview"/> is the soonest round still pending and still ahead,
 /// and null on a closed application whatever was left in its diary.
 /// </para>
+/// <para>
+/// <see cref="LastInterview"/> is the round that has been and has no result on
+/// record: the latest one not cancelled, while it is still pending and the
+/// application is where it was at the time. Recording the result, moving the
+/// application on or arranging another round each settles it. It is sent however
+/// long ago the round was.
+/// </para>
+/// <para>
+/// <see cref="CustomFields"/> holds the answers to the fields the request named and
+/// to no others, so it is empty unless asked for. An account may hold fifty fields
+/// of free text, and a page of rows that carried them all would be mostly those.
+/// </para>
 /// </summary>
 internal sealed record ApplicationSummaryResponse(
     Guid Id,
@@ -45,12 +58,17 @@ internal sealed record ApplicationSummaryResponse(
     DateOnly AppliedDate,
     DateOnly? ApplicationDeadline,
     DateOnly? OfferDecisionDeadline,
-    NextInterviewResponse? NextInterview,
+    InterviewDateResponse? NextInterview,
+    InterviewDateResponse? LastInterview,
+    IReadOnlyDictionary<Guid, JsonElement> CustomFields,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt);
 
-/// <summary>When a list row's next interview is, and what kind.</summary>
-internal sealed record NextInterviewResponse(DateTimeOffset ScheduledAt, InterviewType Type);
+/// <summary>When an interview on a list row is or was, and what kind.</summary>
+internal sealed record InterviewDateResponse(DateTimeOffset ScheduledAt, InterviewType Type);
+
+/// <summary>The two rounds a list row names, either of which may not be there.</summary>
+internal sealed record RowInterviews(InterviewDateResponse? Next, InterviewDateResponse? Last);
 
 internal static class ApplicationSummaryMapping
 {
@@ -63,7 +81,8 @@ internal static class ApplicationSummaryMapping
         this Application application,
         string? companyName,
         Stage? pipelineStage,
-        NextInterviewResponse? nextInterview) => new(
+        RowInterviews? interviews,
+        IReadOnlyCollection<Guid> shownFields) => new(
         application.Id,
         application.CampaignId,
         application.CompanyId,
@@ -78,7 +97,9 @@ internal static class ApplicationSummaryMapping
         application.AppliedDate,
         application.ApplicationDeadline,
         application.OfferDecisionDeadline,
-        nextInterview,
+        interviews?.Next,
+        interviews?.Last,
+        application.CustomFieldValues.To(shownFields),
         application.CreatedAt,
         application.UpdatedAt);
 }

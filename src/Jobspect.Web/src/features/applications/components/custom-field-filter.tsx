@@ -1,18 +1,18 @@
 "use client";
 
-import { useQueryStates } from "nuqs";
-import { useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
 
 import { UpgradePrompt } from "@/features/billing";
-import { cn } from "@/lib/utils";
+import { handFocusOn } from "@/lib/hand-focus-on";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { NativeSelect } from "@/ui/native-select";
 
 import type { CustomFieldDefinition } from "../custom-field-answers";
-import { filterParsers } from "../filters";
 
-export interface CustomFieldFilterProps {
+import type { ListFilters } from "./use-list-filters";
+
+export interface CustomFieldFilterProps extends Omit<ListFilters, "isPending"> {
   /** Null when they could not be read. */
   definitions: readonly CustomFieldDefinition[] | null;
   entitled: boolean;
@@ -26,17 +26,15 @@ export interface CustomFieldFilterProps {
  * which is all the API offers. Archived fields are included: they hold real
  * answers.
  */
-export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterProps) {
-  const [isPending, startTransition] = useTransition();
-  const [filters, setFilters] = useQueryStates(
-    {
-      customFieldId: filterParsers.customFieldId,
-      customFieldValue: filterParsers.customFieldValue,
-    },
-    { shallow: false, startTransition },
-  );
+export function CustomFieldFilter({
+  filters,
+  setFilters,
+  definitions,
+  entitled,
+}: CustomFieldFilterProps) {
   // Chosen, but with no value to match yet, which is not a filter.
   const [picked, setPicked] = useState<string | null>(null);
+  const fieldControl = useRef<HTMLSelectElement>(null);
 
   const fields = (definitions ?? []).filter(({ type }) => type !== null);
   // Nothing to filter by, and Settings is where that changes. Said there rather
@@ -58,11 +56,12 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
   };
 
   return (
-    <fieldset disabled={!entitled} aria-busy={isPending} className={cn(isPending && "opacity-60")}>
+    <fieldset disabled={!entitled}>
       <legend className="font-medium">Your fields</legend>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex items-center gap-2">
         <NativeSelect
+          ref={fieldControl}
           aria-label="Field"
           value={field?.id ?? ""}
           onChange={(event) => {
@@ -78,22 +77,37 @@ export function CustomFieldFilter({ definitions, entitled }: CustomFieldFilterPr
           ))}
         </NativeSelect>
 
+        {active !== null && (
+          <Button
+            ref={handFocusOn(() => fieldControl.current)}
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={clear}
+          >
+            Clear<span className="sr-only"> your fields filter</span>
+          </Button>
+        )}
+      </div>
+
+      {/* A line of its own that is there before there is a field to answer, so that picking
+          one moves nothing under the finger that picked it. */}
+      <div className="mt-2">
         {entitled && field !== undefined && (
           <ValueControl
-            // A new field, or a filter changed by a link, starts from its own value.
-            key={`${field.id}:${field.id === active ? (filters.customFieldValue ?? "") : ""}`}
+            // By the field alone. Applying a value would otherwise replace the control it
+            // was just given to, and take focus away with it.
+            key={field.id}
             field={field}
             value={field.id === active ? (filters.customFieldValue ?? "") : ""}
             onApply={apply}
           />
         )}
-
-        {active !== null && (
-          <Button type="button" size="sm" variant="ghost" onClick={clear}>
-            Clear<span className="sr-only"> your fields filter</span>
-          </Button>
+        {entitled && field === undefined && (
+          <NativeSelect aria-label="Answer" disabled>
+            <option>Any answer</option>
+          </NativeSelect>
         )}
-
         {!entitled && (
           <UpgradePrompt entitlement="CustomFields">
             Filtering by your own fields is part of Pro.
@@ -110,9 +124,24 @@ interface ValueControlProps {
   onApply: (value: string) => void;
 }
 
+/** "7.5" and not "7,5", which the API would read as seventy-five. */
+function isNumber(value: string): boolean {
+  return value.trim() !== "" && Number.isFinite(Number(value));
+}
+
 /** Choices apply as they are made. Anything typed waits to be finished. */
 function ValueControl({ field, value, onApply }: ValueControlProps) {
   const [typed, setTyped] = useState(value);
+
+  // What is applied has changed, here or by a link, and that is what this now says.
+  const [applied, setApplied] = useState(value);
+  if (applied !== value) {
+    setApplied(value);
+    setTyped(value);
+  }
+
+  const [isRefused, setIsRefused] = useState(false);
+  const problemId = useId();
 
   const choices =
     field.type === "Checkbox"
@@ -151,10 +180,14 @@ function ValueControl({ field, value, onApply }: ValueControlProps) {
 
   return (
     <form
-      className="flex items-center gap-2"
+      className="flex flex-wrap items-center gap-2"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        onApply(typed);
+
+        const isWrong = field.type === "Number" && typed.trim() !== "" && !isNumber(typed);
+        setIsRefused(isWrong);
+        if (!isWrong) onApply(typed);
       }}
     >
       <Input
@@ -163,14 +196,22 @@ function ValueControl({ field, value, onApply }: ValueControlProps) {
         aria-label={`${field.label} is exactly`}
         placeholder={field.type === "Date" ? undefined : "Exact answer"}
         className="w-44"
+        aria-invalid={isRefused}
+        aria-describedby={isRefused ? problemId : undefined}
         value={typed}
         onChange={(event) => {
           setTyped(event.target.value);
+          setIsRefused(false);
         }}
       />
       <Button type="submit" size="sm" variant="outline">
         Apply
       </Button>
+      {isRefused && (
+        <p id={problemId} role="alert" className="basis-full text-sm text-destructive">
+          {field.label} is a number. Enter one like 7.5.
+        </p>
+      )}
     </form>
   );
 }

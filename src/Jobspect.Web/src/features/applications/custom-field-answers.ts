@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates";
 import { toCustomFieldType, type CustomFieldType } from "@/lib/enums";
 
 /**
@@ -129,4 +130,45 @@ export function toCustomFieldAnswers(
   }
 
   return answers;
+}
+
+/** A line is for telling rows apart, and the whole answer is on the application. */
+const BRIEF = 60;
+
+function inBrief(answer: CustomFieldAnswer): string | null {
+  switch (answer.kind) {
+    case "text":
+    case "url":
+    case "select": {
+      const value = answer.value.replace(/\s+/g, " ").trim();
+      return value.length > BRIEF ? `${value.slice(0, BRIEF - 1).trimEnd()}…` : value;
+    }
+
+    case "number":
+      return answer.value.toLocaleString("en-GB");
+    case "checkbox":
+      return answer.value ? "Yes" : "No";
+    case "date":
+      return formatDate(answer.value) ?? answer.value;
+    case "multi-select":
+      return answer.values.join(", ");
+    case "unreadable":
+      return null;
+  }
+}
+
+/**
+ * The same answers as "Team: Platform", for a row that says them after its company.
+ *
+ * With the label, because an answer is often only a number or a yes, and next to a
+ * location and a source there is nothing to say which question it was.
+ */
+export function answersInBrief(
+  bag: Record<string, unknown>,
+  definitions: readonly CustomFieldDefinition[],
+): string[] {
+  return toCustomFieldAnswers(bag, definitions).flatMap((answer) => {
+    const value = inBrief(answer);
+    return value === null || value === "" ? [] : [`${answer.label}: ${value}`];
+  });
 }

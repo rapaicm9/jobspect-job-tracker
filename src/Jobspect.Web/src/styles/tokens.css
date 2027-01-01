@@ -227,7 +227,8 @@
   --outcome-rejected-surface: oklch(0.947 0.026 25);
   --outcome-rejected-foreground: oklch(0.521 0.14 25);
   --outcome-withdrawn: var(--slate-600);
-  --outcome-withdrawn-surface: oklch(0.947 0.022 255);
+  /* All but without hue. Any bluer and it is Screening. */
+  --outcome-withdrawn-surface: oklch(0.947 0.005 255);
   --outcome-withdrawn-foreground: oklch(0.506 0.022 255);
   --outcome-ghosted: var(--amber-600);
   --outcome-ghosted-surface: oklch(0.947 0.043 75);

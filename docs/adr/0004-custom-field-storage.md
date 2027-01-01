@@ -4,6 +4,7 @@
 - **Date:** 2026-07-16
 - **Amended:** 2026-07-27 — the storage mechanism and the indexing rule, once the slice was built. See *Revision history*.
 - **Amended:** 2026-12-25 — an edit keeps answers to archived fields, and an unchanged answer is never refused. See *Revision history*.
+- **Amended:** 2027-01-01 — choices sort in the account's own order, and the list can bring answers with its rows. See *Revision history*.
 
 ## Context
 
@@ -43,6 +44,8 @@ A relational table, account-scoped, with a label, data type (text, number, date,
 - **The filter value is coerced to the field's JSON type before the probe is built.** A query string carries text, but containment compares JSON to JSON: `{"id":"3"}` does not contain-match a stored `3`. Without the coercion a client filtering a number field would get a confidently empty page instead of an answer. The definition is read first, and a value that cannot be its type is a **422** rather than an empty page — an empty page already means "no matches", and the two must not be spelled the same way.
 - **One GIN index over the whole column, `USING GIN (custom_field_values jsonb_path_ops)`.** Not one per queried path: a path is a definition id, so indexing paths individually would mean DDL driven by what users create. `jsonb_path_ops` is the resolution rather than a compromise — smaller and faster than the default operator class precisely because it supports one operator, `@>`, the only one the filter uses.
 - **Sorting by a custom field is deliberately unindexed.** GIN cannot order, so a custom-field sort is a scan and sort. At the size one person's job search reaches that is the right trade, and the alternative — an expression index per definition id — is the same unbounded DDL rejected above.
+- **A choice sorts by its option's place on the definition**, not by the alphabet. Somebody who listed Low, Medium, High meant that order. An answer whose option has been withdrawn comes after the ones that are left, and no answer comes last as it does for every type. The cursor holds the answer and not its place, so the place is always today's.
+- **The application list returns answers only to the fields a request names**, with `showCustomFieldId`, and none otherwise. An account may hold fifty fields of free text, and a page of rows carrying them all would be mostly those. A field the account does not have is left out rather than refused, because a client remembers which ones it shows.
 - **`EF.Functions.JsonContains` translates over the converted property.** Verified against real PostgreSQL before the slice was built, because the fallback (raw SQL fragments composed with `FromSql`) would have shaped the code very differently. The filter is therefore ordinary LINQ and composes with the existing keyset predicate and page builder untouched. Ordering has no expression-tree form and is written as SQL.
 
 ### Entitlement
@@ -53,7 +56,7 @@ The whole custom-field capability sits behind `Feature:CustomFields` (ADR-0005),
 - **Answers to archived fields are outside that replacement.** No client can offer an input for a retired field, so its absence from a request says nothing, and the stored answer stays. An explicit `null` still clears it.
 - **What is refused is a change, not a value.** An answer equal to the stored one is accepted even if its field has since been archived or its option withdrawn. A full replace sends back what it read, and refusing that would block every other edit of the application.
 - **Filtering and sorting by a custom field are gated the same way**, on the list endpoint's optional parameters. Unlike values there is no retention argument: reading applications is unaffected, and searching by a custom field is the paid capability itself.
-- **Reading values back is never gated.** An account that lost the entitlement must still be able to interpret its own applications.
+- **Reading values back is never gated**, on the application or on a row of the list. An account that lost the entitlement must still be able to interpret its own applications.
 
 ## Consequences
 
@@ -84,6 +87,7 @@ The whole custom-field capability sits behind `Feature:CustomFields` (ADR-0005),
 
 ## Revision history
 
+- **2027-01-01 — a list sorted by a field could not show why.** A client could ask for the order and had no answers to print beside it, so the order looked random, and for a choice it was close to that: High, Low, Medium. Returning every answer on every row was the alternative to naming them, and pays for the longest text field on each page of every list.
 - **2026-07-16 — original.** The hybrid model, and a mechanism named alongside it: values as an EF complex type mapped with `ToJson()`, with a GIN index over only the JSON paths actually queried.
 - **2026-07-27 — the named mechanism could not hold** *(recorded separately at the time as ADR 0013)*. An EF complex type has a shape fixed when the model is built; this bag's keys are definition ids that exist only at runtime. The nearest thing EF can express is a complex *collection*, which stores an array — `[{"fieldId":"…","text":"Platform"}, …]` — satisfying the word "complex type" while defeating everything else this ADR asks for: an array has no per-field path, so there is nothing to put on the left of `->`, nothing to index for one field, and sorting by a single custom field would need a lateral join. The mechanism and the requirement were in conflict and the requirement won. A value-converted object keyed by definition id replaced it.
 - **2026-07-27 — "GIN-index only the paths actually queried" is not executable** *(recorded separately at the time as ADR 0014)*. A path is a definition id, so paths are per-account data and per-path indexes would be DDL driven by user activity. One `jsonb_path_ops` index over the column replaced it, which is *narrower* than the original instruction in operator support and broader in coverage. Also settled here: `EF.Functions.JsonContains` does translate over the converted column, so the expectation recorded a day earlier — that all querying would have to be raw JSONB fragments — was wrong, and only ordering is written as SQL.

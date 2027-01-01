@@ -79,6 +79,12 @@ describe("problemFor", () => {
     expect(problemFor({ kind: "failed" }, SUBJECT, "Interview")).toContain("was not moved");
   });
 
+  it("is about all of them when it was several that were refused", () => {
+    expect(
+      problemFor({ kind: "failed" }, "3 applications", "Ghosted", { isSeveral: true }),
+    ).toMatch(/^3 applications were not closed out\./);
+  });
+
   it("passes the pipeline's own refusal through verbatim", () => {
     // It names both stages, and it knows which move was refused better than a
     // client reconstructing the sentence would.
@@ -96,6 +102,7 @@ describe("problemFor", () => {
     // The one refusal where "try again" is the wrong advice: trying again now is
     // what keeps the budget spent.
     expect(said({ kind: "rate-limited", retryAfterSeconds: 30 })).toContain("30 seconds");
+    expect(said({ kind: "rate-limited", retryAfterSeconds: 1 })).toContain("in 1 second.");
   });
 
   it("does not invent a number when the API named none", () => {

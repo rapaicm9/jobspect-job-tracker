@@ -2,7 +2,9 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 
+import type { MoveOutcome } from "@/lib/move-outcome";
 import { api } from "@/server/api/client";
+import type { ApiFailure } from "@/server/api/errors";
 import { idempotencyHeaders, withInFlightRetry } from "@/server/api/idempotency";
 import { requireSession } from "@/server/dal";
 import { callAuthenticated } from "@/server/session/call";
@@ -102,13 +104,18 @@ export async function requestTransition(
     return { kind: "moved", timeline: activity.kind === "page" ? activity.page : null };
   }
 
-  switch (result.failure.kind) {
+  return refusalFor(result.failure);
+}
+
+/** What a refusal comes to for whoever asked, whether it was about one application or several. */
+export function refusalFor(failure: ApiFailure): Exclude<MoveOutcome, { kind: "moved" }> {
+  switch (failure.kind) {
     case "illegal-transition":
       // The server's own words. It names both stages, and it knows which move
       // was refused better than a client reconstructing the sentence would.
       return {
         kind: "illegal",
-        detail: result.failure.problem.detail ?? "That move is not allowed from this stage.",
+        detail: failure.problem.detail ?? "That move is not allowed from this stage.",
       };
 
     case "unavailable":
@@ -121,7 +128,7 @@ export async function requestTransition(
       // Distinct from a plain failure because the advice is the opposite one:
       // trying again immediately is what keeps the budget spent, and the API
       // already says how long to wait.
-      return { kind: "rate-limited", retryAfterSeconds: result.failure.retryAfterSeconds };
+      return { kind: "rate-limited", retryAfterSeconds: failure.retryAfterSeconds };
 
     default:
       return { kind: "failed" };

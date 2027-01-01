@@ -2,15 +2,24 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_VIEW_PREFERENCES,
+  fieldsToShow,
   parseViewPreferences,
   serialiseViewPreferences,
 } from "@/features/applications/view-preferences";
 
+const TEAM = "11111111-1111-4111-8111-111111111111";
+const STACK = "33333333-3333-4333-8333-333333333333";
+
 describe("parseViewPreferences", () => {
   it("reads back what it wrote", () => {
-    const written = serialiseViewPreferences({ density: "compact", shown: ["location"] });
+    const preferences = {
+      density: "compact",
+      shown: ["location"],
+      fields: [TEAM, STACK],
+      lanesExplained: true,
+    } as const;
 
-    expect(parseViewPreferences(written)).toEqual({ density: "compact", shown: ["location"] });
+    expect(parseViewPreferences(serialiseViewPreferences(preferences))).toEqual(preferences);
   });
 
   it("defaults when there is no cookie", () => {
@@ -32,13 +41,34 @@ describe("parseViewPreferences", () => {
   });
 
   it("drops a detail it does not recognise and keeps the rest, in the order they are said", () => {
-    expect(parseViewPreferences("density=compact&shown=source,salary,location")).toEqual({
-      density: "compact",
-      shown: ["location", "source"],
-    });
+    expect(parseViewPreferences("density=compact&shown=source,salary,location").shown).toEqual([
+      "location",
+      "source",
+    ]);
+  });
+
+  it("drops a field that is not an id, and any past as many as there can be", () => {
+    // It goes into a request, and the cookie is the user's to write.
+    expect(parseViewPreferences(`fields=${TEAM},salary,,../x,${STACK}`).fields).toEqual([
+      TEAM,
+      STACK,
+    ]);
+    expect(parseViewPreferences(`fields=${Array(80).fill(TEAM).join(",")}`).fields).toHaveLength(
+      50,
+    );
   });
 
   it("survives junk", () => {
     expect(parseViewPreferences("%%%")).toEqual(DEFAULT_VIEW_PREFERENCES);
+  });
+});
+
+describe("fieldsToShow", () => {
+  const preferences = { ...DEFAULT_VIEW_PREFERENCES, fields: [TEAM] };
+
+  it("adds the one the list is sorted by, which would otherwise look like no order", () => {
+    expect(fieldsToShow(preferences, null)).toEqual([TEAM]);
+    expect(fieldsToShow(preferences, STACK)).toEqual([TEAM, STACK]);
+    expect(fieldsToShow(preferences, TEAM)).toEqual([TEAM]);
   });
 });

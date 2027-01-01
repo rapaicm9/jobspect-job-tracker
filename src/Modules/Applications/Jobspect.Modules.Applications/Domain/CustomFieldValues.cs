@@ -46,6 +46,10 @@ internal sealed class CustomFieldValues
             ? Empty
             : new(JsonSerializer.Deserialize<Dictionary<Guid, JsonElement>>(json) ?? []);
 
+    /// <summary>The answers to these fields alone, leaving out the ones with none.</summary>
+    public IReadOnlyDictionary<Guid, JsonElement> To(IReadOnlyCollection<Guid> fieldIds) =>
+        fieldIds.Where(_values.ContainsKey).ToDictionary(id => id, id => _values[id]);
+
     /// <summary>
     /// The document as it is stored. Cached, since the bag cannot change and the
     /// change tracker asks for it on every comparison.

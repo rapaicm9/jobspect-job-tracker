@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  answersInBrief,
   toCustomFieldAnswers,
   type CustomFieldDefinition,
 } from "@/features/applications/custom-field-answers";
@@ -146,5 +147,34 @@ describe("toCustomFieldAnswers", () => {
     expect(answers).toEqual([
       { definitionId: "1", label: "Stack", archived: false, kind: "unreadable" },
     ]);
+  });
+});
+
+describe("answersInBrief", () => {
+  const fields: CustomFieldDefinition[] = [
+    { id: "text", label: "Notes", type: "Text", options: [], isArchived: false },
+    { id: "number", label: "Priority", type: "Number", options: [], isArchived: false },
+    { id: "check", label: "Remote OK", type: "Checkbox", options: [], isArchived: false },
+    { id: "date", label: "Follow up", type: "Date", options: [], isArchived: false },
+    { id: "multi", label: "Stack", type: "MultiSelect", options: ["Go"], isArchived: true },
+  ];
+
+  it("says each answer with the question it answers", () => {
+    const bag = { number: 1200, check: false, date: "2026-08-21", multi: ["Go", "Rust"] };
+
+    expect(answersInBrief(bag, fields)).toEqual([
+      "Priority: 1,200",
+      "Remote OK: No",
+      "Follow up: 21 Aug 2026",
+      "Stack: Go, Rust",
+    ]);
+  });
+
+  it("cuts a long one to a line, and leaves out one it cannot read or that is blank", () => {
+    const [brief] = answersInBrief({ text: `one\n\ntwo ${"three ".repeat(40)}` }, fields);
+
+    expect(brief).toMatch(/^Notes: one two three .+…$/);
+    expect(brief!.length).toBeLessThanOrEqual("Notes: ".length + 60);
+    expect(answersInBrief({ text: "  ", number: "high" }, fields)).toEqual([]);
   });
 });

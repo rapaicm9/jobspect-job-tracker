@@ -26,15 +26,40 @@ const LOCALE = "en-GB";
 export function formatMoney(money: Money | null | undefined): string | null {
   if (money === null || money === undefined) return null;
 
+  // Salaries are whole numbers far more often than not, and a column of
+  // ".00" is noise. A figure that does carry pence still shows them.
+  return format(money, { maximumFractionDigits: Number.isInteger(money.amount) ? 0 : 2 });
+}
+
+function format({ amount, currency }: Money, digits: Intl.NumberFormatOptions): string {
   try {
-    return new Intl.NumberFormat(LOCALE, {
-      style: "currency",
-      currency: money.currency,
-      // Salaries are whole numbers far more often than not, and a column of
-      // ".00" is noise. A figure that does carry pence still shows them.
-      maximumFractionDigits: Number.isInteger(money.amount) ? 0 : 2,
-    }).format(money.amount);
+    return new Intl.NumberFormat(LOCALE, { style: "currency", currency, ...digits }).format(amount);
   } catch {
-    return `${money.amount.toLocaleString(LOCALE)} ${money.currency}`;
+    return `${amount.toLocaleString(LOCALE)} ${currency}`;
   }
+}
+
+const SHORTENED = [
+  { from: 1e9, suffix: "B" },
+  { from: 1e6, suffix: "M" },
+] as const;
+
+/**
+ * "IDR 250M", for a column too narrow for the whole figure. Three digits and no pence,
+ * because what a column is read for is which is more.
+ *
+ * Shortened here and not by `Intl`, whose short forms change with the version behind
+ * them, and the server's need not be the browser's.
+ */
+export function formatMoneyInBrief(money: Money | null | undefined): string | null {
+  if (money === null || money === undefined) return null;
+
+  const scale = SHORTENED.find(({ from }) => Math.abs(money.amount) >= from);
+  if (scale === undefined) return format(money, { maximumFractionDigits: 0 });
+
+  const short = format(
+    { ...money, amount: money.amount / scale.from },
+    { maximumSignificantDigits: 3 },
+  );
+  return `${short}${scale.suffix}`;
 }

@@ -37,7 +37,7 @@ describe("toBoardCard", () => {
 
   it("gives the date itself for a day still to come", () => {
     // The API takes one, and "in 3 days" would be a promise rather than an age.
-    expect(toBoardCard(aSource({ appliedDate: "2026-08-22" }), TODAY).applied).toBe("22 Aug");
+    expect(toBoardCard(aSource({ appliedDate: "2026-08-22" }), TODAY).applied).toBe("22\u00a0Aug");
   });
 
   it("carries an application with no company", () => {
@@ -60,7 +60,7 @@ describe("toBoardCard", () => {
 
     expect(toBoardCard(source, "2026-08-19").closing?.label).toBe("Closes tomorrow");
     // The same card, read by an account whose day has already turned over.
-    expect(toBoardCard(source, "2026-08-21").closing?.label).toBe("Closed 20 Aug");
+    expect(toBoardCard(source, "2026-08-21").closing?.label).toBe("Closed 20\u00a0Aug");
   });
 });
 

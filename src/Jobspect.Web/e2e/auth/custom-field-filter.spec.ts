@@ -76,13 +76,17 @@ test("narrows by one of several choices, and by something typed", async ({ page 
   await page.keyboard.press("Enter");
   await expect(roles(page)).toHaveText(["Two"]);
 
-  // The API's own sentence, above a bar that can still change it.
-  await page.getByLabel("Priority is exactly").fill("high");
+  // Checked where it is typed, and said there.
+  const priority = page.getByLabel("Priority is exactly");
+  await priority.fill("high");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(
-    page.getByRole("main").getByRole("alert").filter({ hasText: "must be a number" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Priority is exactly")).toHaveValue("high");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+    "Priority is a number. Enter one like 7.5.",
+  );
+  await expect(priority).toHaveAttribute("aria-invalid", "true");
+  await expect(roles(page)).toHaveText(["Two"]);
+  await priority.fill("10");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
 });
 
 test("sorts by a field, unanswered last both ways, and not by several choices", async ({
@@ -128,7 +132,7 @@ test("is shown to a Free account, disabled, with the reason beside it", async ({
 test("a filter that matches nothing is not an empty account", async ({ page }) => {
   await openTheList(page, "Pro", `?customFieldId=${PRIORITY}&customFieldValue=1`);
 
-  await expect(page.getByText("No applications match these filters.")).toBeVisible();
+  await expect(page.getByText("No applications match Priority: 1.")).toBeVisible();
   await openPanel(page, "Filter");
   await expect(page.getByLabel("Priority is exactly")).toHaveValue("1");
 });

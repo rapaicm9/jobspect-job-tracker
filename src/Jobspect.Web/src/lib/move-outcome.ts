@@ -1,4 +1,5 @@
-import { isTerminalStage, type Stage } from "@/lib/enums";
+import { isTerminalStage, type Stage, type UnknownStage } from "@/lib/enums";
+import { seconds } from "@/lib/rate-limit";
 
 /**
  * What moving an application can answer, on the board and in the list.
@@ -51,7 +52,7 @@ export function successFor(subject: string, to: Stage): string {
  * them back - they return when one of its dates is next saved. Said here because
  * "undo" promises that nothing was lost, and that would be.
  */
-export function undoneFor(subject: string, from: Stage, to: Stage): string {
+export function undoneFor(subject: string, from: Stage, to: Stage | UnknownStage): string {
   const back = `${subject} is back in ${to}.`;
 
   return isTerminalStage(from)
@@ -73,10 +74,15 @@ export function isWorthRetrying(result: MoveOutcome): boolean {
  *
  * A function rather than a switch inside a component because every gesture on two
  * screens answers with this union, and the same five sentences written twice is the
- * copy that drifts.
+ * copy that drifts. `isSeveral` is for a subject that is more than one of them.
  */
-export function problemFor(result: MoveOutcome, subject: string, to: Stage): string | null {
-  const stayed = `${subject} was not ${isTerminalStage(to) ? "closed out" : "moved"}.`;
+export function problemFor(
+  result: MoveOutcome,
+  subject: string,
+  to: Stage,
+  { isSeveral = false } = {},
+): string | null {
+  const stayed = `${subject} ${isSeveral ? "were" : "was"} not ${isTerminalStage(to) ? "closed out" : "moved"}.`;
 
   switch (result.kind) {
     case "moved":
@@ -100,7 +106,7 @@ export function problemFor(result: MoveOutcome, subject: string, to: Stage): str
       // long instead whenever the API named a figure.
       return result.retryAfterSeconds === null
         ? `${stayed} Too many changes at once. Wait a moment before moving anything else.`
-        : `${stayed} Too many changes at once. Try again in ${String(result.retryAfterSeconds)} seconds.`;
+        : `${stayed} Too many changes at once. Try again in ${seconds(result.retryAfterSeconds)}.`;
 
     case "failed":
       return `${stayed} Something went wrong while saving it.`;
