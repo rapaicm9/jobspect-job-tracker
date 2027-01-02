@@ -33,8 +33,33 @@ function monday(weeksAgo: number): string {
   return new Date(now.getTime() - (sinceMonday + weeksAgo * 7) * DAY).toISOString().slice(0, 10);
 }
 
+const FIRST_APPLIED = monday(5);
+
 /** Two of these skipped Screening, so more reached Interview than Screening. */
 const INSIGHTS = {
+  firstApplied: FIRST_APPLIED,
+  stages: [
+    {
+      stage: "Applied",
+      reached: 20,
+      wentFurther: 5,
+      stillThere: 7,
+      ended: [
+        { outcome: "Rejected", count: 5 },
+        { outcome: "Ghosted", count: 2 },
+        { outcome: "Withdrawn", count: 1 },
+      ],
+    },
+    { stage: "Screening", reached: 3, wentFurther: 3, stillThere: 0, ended: [] },
+    {
+      stage: "Interview",
+      reached: 5,
+      wentFurther: 1,
+      stillThere: 0,
+      ended: [{ outcome: "Rejected", count: 4 }],
+    },
+    { stage: "Offer", reached: 1, wentFurther: 0, stillThere: 1, ended: [] },
+  ],
   funnel: { total: 20, responded: 9, reachedScreening: 3, reachedInterview: 5, reachedOffer: 1 },
   rates: { response: 0.45, interview: 0.25, offer: 0.05 },
   timing: {
@@ -51,10 +76,10 @@ const INSIGHTS = {
   ],
   breakdowns: {
     source: [
-      { value: null, count: 12 },
-      { value: "LinkedIn", count: 8 },
+      { value: null, count: 12, responded: 4 },
+      { value: "LinkedIn", count: 8, responded: 5 },
     ],
-    workMode: [{ value: "Remote", count: 20 }],
+    workMode: [{ value: "Remote", count: 20, responded: 9 }],
   },
 };
 
@@ -104,7 +129,7 @@ test.describe("the charts", () => {
     const shell = await violations();
 
     await page.goto("/analytics");
-    const chart = panel(page, "Overview").locator("svg.recharts-surface");
+    const chart = panel(page, "Where applications are now").locator("svg.recharts-surface");
     await expect(chart).toBeVisible();
 
     const box = await chart.boundingBox();
@@ -165,7 +190,7 @@ test.describe("the charts", () => {
 
     await page.goto("/analytics");
 
-    const overview = panel(page, "Overview");
+    const overview = panel(page, "Where applications are now");
     await expect(overview.getByText("This chart could not be drawn.")).toBeVisible();
     await overview.getByText("Show as a table").click();
     await expect(overview.getByRole("row", { name: "Applied 1" })).toBeVisible();
@@ -178,7 +203,7 @@ test.describe("the overview", () => {
     await registerThroughTheForm(page, anEmail());
     await page.goto("/analytics");
 
-    await expect(panel(page, "Overview")).toContainText("Nothing recorded yet.");
+    await expect(panel(page, "Where applications are now")).toContainText("Nothing recorded yet.");
     await expect(page.locator("svg.recharts-surface")).toHaveCount(0);
   });
 
@@ -189,10 +214,10 @@ test.describe("the overview", () => {
     await seedApplications(email, [{}, {}, { campaignId: second }]);
 
     await page.goto("/analytics");
-    await expect(panel(page, "Overview")).toContainText("3applied to in total");
+    await expect(panel(page, "Where applications are now")).toContainText("3applied to in total");
 
     await page.getByLabel("Campaign").selectOption(second);
-    await expect(panel(page, "Overview")).toContainText("1applied to in total");
+    await expect(panel(page, "Where applications are now")).toContainText("1applied to in total");
   });
 
   test("says so when it could not be read", async ({ page }) => {
@@ -201,7 +226,7 @@ test.describe("the overview", () => {
     await failCalls(email, ["analytics-overview"]);
     await page.goto("/analytics");
 
-    await expect(panel(page, "Overview")).toContainText("could not be loaded");
+    await expect(panel(page, "Where applications are now")).toContainText("could not be loaded");
   });
 });
 
@@ -221,14 +246,45 @@ test.describe("insights", () => {
     expect(requests).not.toContain("insights");
   });
 
-  test("measure the funnel against everything applied to", async ({ page }) => {
+  test("name the stage that stops most of what reaches it, and how they ended", async ({
+    page,
+  }) => {
     await openAsPro(page);
+    const progress = panel(page, "How far applications got");
 
-    const funnel = panel(page, "Funnel");
-    await expect(funnel).toContainText("5 (25%)");
-    await expect(funnel).toContainText(
-      "Largest drop: 17 applications between Applied and Screening.",
+    // Applied stopped more of them, out of thirteen that are no longer waiting.
+    await expect(progress).toContainText(
+      "Interview is where the search stalls: 4 of 5 stopped there.",
     );
+    await expect(progress.locator("[data-part=stall]")).toHaveCount(1);
+    await expect(progress.locator("svg.recharts-surface")).toContainText("5 (25%)");
+
+    const applied = progress.getByRole("listitem").filter({ hasText: /^Applied/ });
+    await expect(applied).toContainText("5 went further");
+    await expect(applied).toContainText("7 still waiting");
+    await expect(applied).toContainText("7 stopped");
+    await expect(applied).toContainText("Rejected5Ghosted2Withdrawn1");
+    await expect(applied).toContainText("Usually 6.5 days, from 9 applications");
+
+    // Nothing goes further than an offer.
+    const offer = progress.getByRole("listitem").filter({ hasText: /^Offer/ });
+    await expect(offer).toContainText("0 accepted");
+    await expect(offer).toContainText("No typical time yet");
+  });
+
+  test("do not call an application that is waiting one that stopped", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedPlan(email, "Pro");
+    await seedApplications(email, [{}, {}, {}]);
+    await page.goto("/analytics");
+
+    const progress = panel(page, "How far applications got");
+    await expect(progress).toContainText(
+      "Nothing has stopped yet. 3 are waiting for a first reply.",
+    );
+    await expect(progress.locator("[data-part=open]")).toHaveCount(1);
+    await expect(progress.locator("[data-part=stall], [data-part=stopped]")).toHaveCount(0);
   });
 
   test("say what each rate is of, and name a median nobody has yet", async ({ page }) => {
@@ -279,7 +335,7 @@ test.describe("insights", () => {
     await page.reload();
 
     await expect(panel(page, "Insights")).toContainText("could not be loaded");
-    await expect(panel(page, "Overview")).toContainText("1applied to in total");
+    await expect(panel(page, "Where applications are now")).toContainText("1applied to in total");
     await expect(panel(page, "Weekly goal")).toContainText("3 of 8");
   });
 });
@@ -423,7 +479,7 @@ test.describe("the custom-field chart", () => {
     await page.reload();
 
     await expect(panel(page, "Custom field")).toContainText("This chart could not be loaded");
-    await expect(panel(page, "Funnel")).toContainText("5 (25%)");
+    await expect(panel(page, "How far applications got")).toContainText("5 (25%)");
   });
 
   test("survives a link to a field that is gone", async ({ page }) => {
@@ -459,7 +515,9 @@ test.describe("accessibility", () => {
 
       await page.goto("/analytics");
       await expectTheme(page, theme);
-      await expect(panel(page, "Overview")).toContainText("Nothing recorded yet.");
+      await expect(panel(page, "Where applications are now")).toContainText(
+        "Nothing recorded yet.",
+      );
       expect(await violations(page), "empty and locked").toEqual([]);
 
       await seedPlan(email, "Pro");

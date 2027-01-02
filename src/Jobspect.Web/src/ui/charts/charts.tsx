@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 
+import type { SplitCanvasProps } from "./split-canvas";
 import type { TimeCanvasProps } from "./time-canvas";
 import type { BarDatum } from "./types";
 
@@ -25,7 +26,7 @@ function Waiting() {
 function Missing() {
   return (
     <p className="flex size-full items-center text-sm text-muted-foreground">
-      This chart could not be drawn. The table below has the same figures.
+      This chart could not be drawn. The same figures are below it.
     </p>
   );
 }
@@ -34,6 +35,14 @@ const BarCanvas = dynamic(
   () =>
     import("./bar-canvas").catch(() => ({
       default: Missing as typeof import("./bar-canvas").default,
+    })),
+  { ssr: false, loading: Waiting },
+);
+
+const SplitCanvas = dynamic(
+  () =>
+    import("./split-canvas").catch(() => ({
+      default: Missing as typeof import("./split-canvas").default,
     })),
   { ssr: false, loading: Waiting },
 );
@@ -61,13 +70,29 @@ const HEIGHT_BY_ROWS = [
   "h-80",
 ];
 
+function heightOf(rows: unknown[]): string | undefined {
+  return HEIGHT_BY_ROWS[Math.min(rows.length, HEIGHT_BY_ROWS.length - 1)];
+}
+
 /** Horizontal bars, one row each, labelled on both ends. */
 export function Bars({ data }: { data: BarDatum[] }) {
-  const height = HEIGHT_BY_ROWS[Math.min(data.length, HEIGHT_BY_ROWS.length - 1)];
-
   return (
-    <div className={cn("w-full", height)}>
+    <div className={cn("w-full", heightOf(data))}>
       <BarCanvas data={data} />
+    </div>
+  );
+}
+
+export interface SplitBarsProps extends SplitCanvasProps {
+  /** Taller bars, for the four stages of the one chart the screen is about. */
+  tall?: boolean;
+}
+
+/** Horizontal bars, each split into what became of the whole it stands for. */
+export function SplitBars({ tall = false, ...props }: SplitBarsProps) {
+  return (
+    <div className={cn("w-full", tall ? "h-40" : heightOf(props.data))}>
+      <SplitCanvas {...props} />
     </div>
   );
 }

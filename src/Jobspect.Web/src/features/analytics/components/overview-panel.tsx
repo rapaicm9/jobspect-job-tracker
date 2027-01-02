@@ -9,8 +9,8 @@ import { STAGE_FILL } from "../stage-fill";
 export function OverviewPanel({ read }: { read: OverviewRead }) {
   if (read.kind === "failed") {
     return (
-      <Panel title="Overview">
-        <PanelUnavailable subject="The overview" />
+      <Panel title="Where applications are now">
+        <PanelUnavailable subject="The stage counts" />
       </Panel>
     );
   }
@@ -19,14 +19,14 @@ export function OverviewPanel({ read }: { read: OverviewRead }) {
 
   if (overview.total === 0) {
     return (
-      <Panel title="Overview">
+      <Panel title="Where applications are now">
         <PanelNote>Nothing recorded yet. Your stages will be counted here.</PanelNote>
       </Panel>
     );
   }
 
   return (
-    <Panel title="Overview">
+    <Panel title="Where applications are now">
       <div className="flex flex-col gap-4">
         <p className="flex items-baseline gap-2">
           <span className="text-2xl font-semibold text-foreground tabular-nums">

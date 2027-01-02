@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
+- **Amended:** 2027-01-02 — the funnel says what became of the applications at each stage, and names the
+  one where the search stalls. See _Revision history_.
 
 ## Context
 
@@ -31,6 +33,11 @@ route to what the table already gives.
 **Every mark prints its value**, zeros included. A tooltip is an extra for a pointer and never the
 only place a figure appears.
 
+**One chart has a list under it instead of a table.** A bar of the stall chart is in up to four parts,
+and on a phone a part can be a few pixels wide, with no room for a figure. So each stage has a row under
+the chart with every count beside a swatch of its part. The row is the key as well, and a table below it
+would say the same things a third time.
+
 ### Absent is not zero
 
 A figure that can be absent is typed as nullable from the response to the component, which has to say
@@ -41,11 +48,27 @@ Only the drawn window is filled in: 26 weeks, or 24 months. Both dates are typed
 filling from the first of them could mean filling from the year 1. The table lists everything
 recorded.
 
+### The stall is a share of what has left a stage
+
+A funnel invites the reader to take one step from the one before and call the difference lost. That
+difference also holds the applications still waiting and the ones that skipped a stage, so two weeks into
+a search with no replies it says that everything has been lost. Each bar is therefore split into what
+went further, what is still waiting and what stopped.
+
+- **Stopped is rejected or ghosted.** Withdrawing is the user's own choice. It is drawn and counted, and
+  it never makes a stage the one where the search stalls.
+- **The stage named is the one that stops the largest share of the applications that are no longer
+  waiting there**, the earlier one on a tie. By number it would be Applied in nearly every search,
+  because every application passes through it.
+- **At least five have to have left a stage before it can be named.** Until then the sentence says that
+  nothing has stopped yet, or that there are too few to tell.
+- **Nothing goes further than an offer**, so there the first part is the offers accepted.
+
 ### Funnel percentages are of everything applied to
 
 Not of the stage before. The pipeline lets an application skip a stage, and the read model records
 only stages actually reached, so more can reach Interview than Screening. Conversion between the two
-would then pass 100%. The largest drop is still named, in text, counting only steps that fall.
+would then pass 100%.
 
 ### The weekly goal is drawn only against every campaign
 
@@ -73,3 +96,13 @@ says why.
   that needs an apology is the wrong figure.
 - **A date-range control on the trend.** Not built. Nobody has asked for one, and the table already
   holds what falls outside the window.
+
+## Revision history
+
+- **2026-12-24 — original.** Recharts on the client, a table beside every chart, absent told from zero,
+  percentages of everything applied to, and a goal that is never drawn against one campaign.
+- **2027-01-02 — where the search stalls.** The largest drop was worked out by taking one step of the
+  funnel from the one before. Of 35 applications it called lost in a search of 57, 21 had stopped, 11 were
+  waiting and 3 had gone further without that stage. The API now says what became of them (backend ADR
+  0016), the chart draws it, and the stage is picked by share. Recharts stayed for it, with the chips and
+  the times in a list under the chart, because nothing it draws can hold them.

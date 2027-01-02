@@ -1,7 +1,7 @@
-import { toStage, type Stage, type UnknownStage } from "@/lib/enums";
+import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
 
 import { toBreakdown, type Breakdown, type SliceResponse } from "./breakdown";
-import { toFunnel, type FunnelResponse, type FunnelStep } from "./funnel";
+import { toProgress, type StageProgress, type StageProgressResponse } from "./progress";
 import type { WeekResponse } from "./trend";
 
 /** A median and how many applications it rests on. */
@@ -12,11 +12,12 @@ export interface Duration {
 
 export interface Insights {
   total: number;
-  funnel: FunnelStep[];
+  progress: StageProgress[];
   rates: { response: number | null; interview: number | null; offer: number | null };
   toFirstResponse: Duration;
   toOffer: Duration;
-  inStage: ({ stage: Stage | UnknownStage } & Duration)[];
+  /** Only the stages an application has left. */
+  inStage: Partial<Record<ActiveStage, Duration>>;
   /** As sent. The weeks are filled in where the current week is known. */
   trend: WeekResponse[];
   sources: Breakdown;
@@ -25,7 +26,8 @@ export interface Insights {
 
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface InsightsResponse {
-  funnel: FunnelResponse;
+  funnel: { total: number };
+  stages: StageProgressResponse[];
   rates: Insights["rates"];
   timing: {
     medianDaysToFirstResponse: number | null;
@@ -40,6 +42,7 @@ export interface InsightsResponse {
 
 export function toInsights({
   funnel,
+  stages,
   rates,
   timing,
   trend,
@@ -47,18 +50,18 @@ export function toInsights({
 }: InsightsResponse): Insights {
   return {
     total: funnel.total,
-    funnel: toFunnel(funnel),
+    progress: toProgress(stages, funnel.total),
     rates: { response: rates.response, interview: rates.interview, offer: rates.offer },
     toFirstResponse: {
       days: timing.medianDaysToFirstResponse,
       samples: timing.firstResponseSamples,
     },
     toOffer: { days: timing.medianDaysToOffer, samples: timing.offerSamples },
-    inStage: timing.timeInStage.map(({ stage, medianDays, samples }) => ({
-      stage: toStage(stage),
-      days: medianDays,
-      samples,
-    })),
+    inStage: Object.fromEntries(
+      timing.timeInStage
+        .filter(({ stage }) => (ACTIVE_STAGES as readonly string[]).includes(stage))
+        .map(({ stage, medianDays, samples }) => [stage, { days: medianDays, samples }]),
+    ),
     trend: trend.map(({ weekStarting, count }) => ({ weekStarting, count })),
     sources: toBreakdown(breakdowns.source),
     workModes: toBreakdown(breakdowns.workMode),

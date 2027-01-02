@@ -5,13 +5,13 @@ import type { WeeklyGoal } from "../goal";
 import type { InsightsRead } from "../queries/read-insights";
 
 import { BreakdownPanel } from "./breakdown-panel";
-import { FunnelPanel } from "./funnel-panel";
+import { ProgressPanel } from "./progress-panel";
 import { RatesPanel } from "./rates-panel";
 import { TimingPanel } from "./timing-panel";
 import { TrendPanel } from "./trend-panel";
 
 const INCLUDED = [
-  "How far applications get, and where most of them stop",
+  "How far applications get, where they stall, and how they end",
   "Response, interview and offer rates",
   "How long a reply takes, and how long each stage lasts",
   "Applications sent each week",
@@ -67,7 +67,7 @@ export function InsightsSection({ read, goal, scoped }: InsightsSectionProps) {
 
   return (
     <>
-      <FunnelPanel steps={insights.funnel} />
+      <ProgressPanel steps={insights.progress} times={insights.inStage} />
       <TrendPanel points={insights.trend} goal={goal} scoped={scoped} />
       <div className="grid gap-6 lg:grid-cols-2">
         <RatesPanel rates={insights.rates} total={insights.total} />

@@ -2,9 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NOT_RECORDED, SHOWN_SLICES, toBreakdown } from "@/features/analytics/breakdown";
 import { formatDays, formatShare, shareOf } from "@/features/analytics/format";
-import { largestDrop, toFunnel } from "@/features/analytics/funnel";
 import { toWeeklyGoal } from "@/features/analytics/goal";
 import { describePipeline, describeUnplaced, toOverview } from "@/features/analytics/pipeline";
+import {
+  describeStall,
+  FEWEST_TO_NAME_A_STALL,
+  findStall,
+  toProgress,
+  type StageProgress,
+} from "@/features/analytics/progress";
 import { STAGES, UNKNOWN_STAGE } from "@/lib/enums";
 
 afterEach(() => {
@@ -77,33 +83,120 @@ describe("the pipeline snapshot", () => {
   });
 });
 
-describe("the funnel", () => {
-  const funnel = (total: number, screening: number, interview: number, offer: number) =>
-    toFunnel({
-      total,
-      reachedScreening: screening,
-      reachedInterview: interview,
-      reachedOffer: offer,
-    });
+describe("what became of them at each stage", () => {
+  const sent = (
+    stage: string,
+    wentFurther: number,
+    stillThere: number,
+    ended: Record<string, number> = {},
+  ) => {
+    const counts = Object.entries(ended).map(([outcome, count]) => ({ outcome, count }));
+    const reached = wentFurther + stillThere + counts.reduce((sum, { count }) => sum + count, 0);
+    return { stage, reached, wentFurther, stillThere, ended: counts };
+  };
 
-  it("measures every step against everything applied to", () => {
-    // Two went straight to Interview. Against the step before this would be 167%.
-    const steps = funnel(10, 3, 5, 1);
+  const say = (steps: StageProgress[]) => describeStall(steps, findStall(steps));
+
+  it("measures every stage against everything applied to", () => {
+    // Two went straight to Interview. Against the stage before this would be 167%.
+    const steps = toProgress(
+      [
+        sent("Applied", 5, 5),
+        sent("Screening", 3, 0),
+        sent("Interview", 1, 4),
+        sent("Offer", 0, 1),
+      ],
+      10,
+    );
 
     expect(steps.map(({ share }) => share)).toEqual([1, 0.3, 0.5, 0.1]);
   });
 
   it("has no shares when there is nothing to share", () => {
-    expect(funnel(0, 0, 0, 0).every(({ share }) => share === null)).toBe(true);
+    expect(toProgress([sent("Applied", 0, 0)], 0)[0]?.share).toBeNull();
   });
 
-  it("names the step that loses most, ignoring one that gains", () => {
-    expect(largestDrop(funnel(10, 3, 5, 1))).toEqual({ from: "Applied", to: "Screening", lost: 7 });
+  it("keeps every application in exactly one part", () => {
+    const [offer] = toProgress(
+      [sent("Offer", 0, 2, { Accepted: 3, Rejected: 1, Withdrawn: 4, Ghosted: 1 })],
+      40,
+    );
+
+    // An offer accepted is as far as anything goes, and not an ending to show
+    // among the others.
+    expect(offer).toMatchObject({
+      wentFurther: 3,
+      stillThere: 2,
+      stopped: 2,
+      left: 4,
+      reached: 11,
+    });
+    expect(offer?.ended.map(({ outcome }) => outcome)).toEqual([
+      "Rejected",
+      "Withdrawn",
+      "Ghosted",
+    ]);
   });
 
-  it("names none when nothing was lost", () => {
-    expect(largestDrop(funnel(2, 2, 2, 2))).toBeNull();
-    expect(largestDrop(funnel(0, 0, 0, 0))).toBeNull();
+  it("keeps an outcome it does not know, without calling it stopped", () => {
+    const [applied] = toProgress([sent("Applied", 0, 0, { Archived: 2 })], 2);
+
+    expect(applied).toMatchObject({ stopped: 0, left: 2 });
+    expect(applied?.ended).toEqual([{ outcome: UNKNOWN_STAGE, count: 2 }]);
+  });
+
+  it("names the stage that stops the largest share, not the largest number", () => {
+    const steps = toProgress(
+      [
+        sent("Applied", 25, 11, { Rejected: 14, Ghosted: 7 }),
+        sent("Interview", 4, 0, { Rejected: 7, Ghosted: 3 }),
+      ],
+      57,
+    );
+
+    expect(say(steps)).toBe("Interview is where the search stalls: 10 of 14 stopped there.");
+  });
+
+  it("leaves out the ones still waiting, and says how many they are", () => {
+    const steps = toProgress([sent("Applied", 4, 11, { Rejected: 6 })], 21);
+
+    expect(say(steps)).toBe(
+      "Applied is where the search stalls: 6 of 10 stopped there. 11 more are still waiting.",
+    );
+  });
+
+  it("does not count withdrawing as the search stalling", () => {
+    const steps = toProgress([sent("Applied", 1, 0, { Withdrawn: 8, Rejected: 1 })], 10);
+
+    expect(findStall(steps)).toMatchObject({ stopped: 1, settled: 10 });
+  });
+
+  it("names the earlier stage on a tie", () => {
+    const steps = toProgress(
+      [sent("Applied", 5, 0, { Rejected: 5 }), sent("Screening", 5, 0, { Ghosted: 5 })],
+      10,
+    );
+
+    expect(findStall(steps)?.stage).toBe("Applied");
+  });
+
+  it("does not let a handful decide", () => {
+    const few = FEWEST_TO_NAME_A_STALL - 1;
+    const steps = toProgress([sent("Applied", 0, 3, { Rejected: few })], few + 3);
+
+    expect(say(steps)).toBe("Too few to say where it stalls yet.");
+  });
+
+  it("does not call an application that is waiting one that stopped", () => {
+    expect(say(toProgress([sent("Applied", 0, 5)], 5))).toBe(
+      "Nothing has stopped yet. 5 are waiting for a first reply.",
+    );
+    expect(say(toProgress([sent("Applied", 0, 1)], 1))).toBe(
+      "Nothing has stopped yet. 1 is waiting for a first reply.",
+    );
+    expect(say(toProgress([sent("Applied", 1, 0), sent("Offer", 0, 1)], 1))).toBe(
+      "Nothing has stopped yet.",
+    );
   });
 });
 

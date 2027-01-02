@@ -6,13 +6,8 @@
 import { Bar, BarChart, LabelList, ResponsiveContainer, XAxis, YAxis } from "recharts";
 
 import { BarShape } from "./bar-shape";
+import { labelOf } from "./labels";
 import { atLeastOne, type BarDatum } from "./types";
-
-const LONGEST_LABEL = 16;
-
-function shorten(label: string): string {
-  return label.length > LONGEST_LABEL ? `${label.slice(0, LONGEST_LABEL - 1)}…` : label;
-}
 
 export default function BarCanvas({ data }: { data: BarDatum[] }) {
   return (
@@ -34,9 +29,7 @@ export default function BarCanvas({ data }: { data: BarDatum[] }) {
           tickLine={false}
           interval={0}
           tick={{ fill: "var(--foreground)", fontSize: 13 }}
-          tickFormatter={(id: string) =>
-            shorten(data.find((datum) => datum.id === id)?.label ?? "")
-          }
+          tickFormatter={labelOf(data)}
         />
         {/* Each datum carries its own `fill`, which Recharts reads per bar. */}
         <Bar dataKey="value" shape={BarShape} isAnimationActive={false} radius={2}>
