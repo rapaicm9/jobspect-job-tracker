@@ -203,23 +203,23 @@ describe("what became of them at each stage", () => {
 describe("a breakdown", () => {
   it("keeps the applications that recorded nothing, last", () => {
     const { shown } = toBreakdown([
-      { value: null, count: 9 },
-      { value: "LinkedIn", count: 3 },
+      { value: null, count: 9, responded: 4 },
+      { value: "LinkedIn", count: 3, responded: 0 },
     ]);
 
     expect(shown.map(({ label }) => label)).toEqual(["LinkedIn", NOT_RECORDED]);
-    expect(shown[1]).toMatchObject({ recorded: false, share: 0.75 });
+    expect(shown[1]).toMatchObject({ recorded: false, count: 9, replied: 4 });
   });
 
   it("stands when nobody recorded anything", () => {
-    expect(toBreakdown([{ value: null, count: 4 }]).shown).toHaveLength(1);
+    expect(toBreakdown([{ value: null, count: 4, responded: 0 }]).shown).toHaveLength(1);
     expect(toBreakdown([]).shown).toEqual([]);
   });
 
   it("tells a source called Not recorded from one that was not", () => {
     const { shown } = toBreakdown([
-      { value: NOT_RECORDED, count: 1 },
-      { value: null, count: 1 },
+      { value: NOT_RECORDED, count: 1, responded: 0 },
+      { value: null, count: 1, responded: 0 },
     ]);
 
     expect(shown.map(({ recorded }) => recorded)).toEqual([true, false]);
@@ -229,8 +229,9 @@ describe("a breakdown", () => {
     const many = Array.from({ length: 11 }, (_, index) => ({
       value: `Board ${String(index)}`,
       count: 20 - index,
+      responded: 0,
     }));
-    const { shown, hidden, all } = toBreakdown([...many, { value: null, count: 1 }]);
+    const { shown, hidden, all } = toBreakdown([...many, { value: null, count: 1, responded: 0 }]);
 
     expect(shown).toHaveLength(SHOWN_SLICES + 1);
     expect(shown.at(-1)?.label).toBe(NOT_RECORDED);
@@ -243,14 +244,16 @@ describe("the weekly goal", () => {
   const weekStart = "2026-08-17";
 
   it("carries no number when no target is set", () => {
-    expect(toWeeklyGoal({ target: null, applied: null, weekStart })).toEqual({
+    expect(toWeeklyGoal({ target: null, applied: null, weekStart, targetSince: null })).toEqual({
       kind: "unset",
       weekStart,
     });
   });
 
   it("keeps a real zero when one is", () => {
-    expect(toWeeklyGoal({ target: 8, applied: 0, weekStart })).toMatchObject({
+    expect(
+      toWeeklyGoal({ target: 8, applied: 0, weekStart, targetSince: weekStart }),
+    ).toMatchObject({
       kind: "set",
       applied: 0,
     });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import {
+  applications,
   CustomFieldChartPanel,
   GoalPanel,
   InsightsSection,
@@ -11,9 +12,11 @@ import {
   readInsights,
   readOverview,
   type Access,
+  type Insights,
   type InsightsRead,
 } from "@/features/analytics";
 import { dropUnknownScope } from "@/features/campaigns/server";
+import { formatDate } from "@/lib/dates";
 import { requireSession } from "@/server/dal";
 import { Skeleton } from "@/ui/skeleton";
 
@@ -32,6 +35,19 @@ async function insightsFor(
     case "unknown":
       return { kind: "failed" };
   }
+}
+
+/** What the figures cover, which is everything there is unless somebody says so. */
+function Period({ insights: { total, since } }: { insights: Insights }) {
+  const from = formatDate(since);
+  if (total === 0 || from === null) return null;
+
+  return (
+    <span className="tabular-nums">
+      {" "}
+      {applications(total)} since {from}.
+    </span>
+  );
 }
 
 export default async function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
@@ -61,6 +77,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Analytics</h1>
         <p className="text-sm text-muted-foreground">
           How the search is going: where applications stall, and how long each stage takes.
+          {insights.kind === "loaded" && <Period insights={insights.insights} />}
         </p>
       </div>
 

@@ -1,13 +1,11 @@
 import { ChartFrame } from "@/ui/charts/chart-frame";
-import { Bars } from "@/ui/charts/charts";
+import { SplitBars } from "@/ui/charts/charts";
 import { Panel, PanelNote } from "@/ui/panel";
 
 import type { Breakdown, Slice } from "../breakdown";
-import { formatShare } from "../format";
 
-function withShare(slice: Slice): string {
-  const share = formatShare(slice.share);
-  return share === null ? String(slice.count) : `${String(slice.count)} (${share})`;
+function sentAndReplied({ count, replied }: Slice): string {
+  return `${String(count)} sent, ${String(replied)} replied`;
 }
 
 /** A label is the user's own text, so it cannot be told from the absence of one. */
@@ -30,33 +28,41 @@ export function BreakdownPanel({ title, noun, breakdown }: BreakdownPanelProps) 
         <PanelNote>Nothing recorded yet.</PanelNote>
       ) : (
         <ChartFrame
-          summary={`Applications by ${noun}: ${shown.map((slice) => `${slice.label} ${withShare(slice)}`).join(", ")}.`}
-          caption={
+          summary={`Applications by ${noun}: ${shown.map((slice) => `${slice.label} ${sentAndReplied(slice)}`).join("; ")}.`}
+          caption={`The solid part is what got a reply, and a rejection counts as one.${
             hidden > 0
-              ? `The largest are drawn. ${hidden === 1 ? "1 more is" : `${String(hidden)} more are`} in the table.`
-              : undefined
-          }
+              ? ` The largest are drawn. ${hidden === 1 ? "1 more is" : `${String(hidden)} more are`} in the table.`
+              : ""
+          }`}
           table={{
             caption: `Applications by ${noun}`,
-            columns: [title, "Applications", "Share"],
+            columns: [title, "Sent", "Replied"],
             rows: all.map((slice) => ({
               key: idOf(slice),
-              cells: [
-                slice.label,
-                String(slice.count),
-                formatShare(slice.share) ?? "Not enough data",
-              ],
+              cells: [slice.label, String(slice.count), String(slice.replied)],
             })),
           }}
         >
-          <Bars
-            data={shown.map((slice) => ({
-              id: idOf(slice),
-              label: slice.label,
-              value: slice.count,
-              valueLabel: withShare(slice),
-              fill: slice.recorded ? "var(--chart-series)" : "var(--chart-neutral)",
-            }))}
+          <SplitBars
+            labelWidth={96}
+            valueWidth={136}
+            data={shown.map((slice) => {
+              const fill = slice.recorded ? "var(--chart-series)" : "var(--chart-neutral)";
+
+              return {
+                id: idOf(slice),
+                label: slice.label,
+                valueLabel: sentAndReplied(slice),
+                done: slice.replied,
+                open: slice.count - slice.replied,
+                stopped: 0,
+                rest: 0,
+                fill,
+                tint: `color-mix(in oklab, ${fill} 16%, var(--card))`,
+                restFill: fill,
+                marked: false,
+              };
+            })}
           />
         </ChartFrame>
       )}

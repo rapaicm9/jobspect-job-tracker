@@ -12,6 +12,8 @@ export interface Duration {
 
 export interface Insights {
   total: number;
+  /** The earliest applied date behind the figures. */
+  since: string | null;
   progress: StageProgress[];
   rates: { response: number | null; interview: number | null; offer: number | null };
   toFirstResponse: Duration;
@@ -26,6 +28,7 @@ export interface Insights {
 
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface InsightsResponse {
+  firstApplied: string | null;
   funnel: { total: number };
   stages: StageProgressResponse[];
   rates: Insights["rates"];
@@ -41,6 +44,7 @@ export interface InsightsResponse {
 }
 
 export function toInsights({
+  firstApplied,
   funnel,
   stages,
   rates,
@@ -50,6 +54,7 @@ export function toInsights({
 }: InsightsResponse): Insights {
   return {
     total: funnel.total,
+    since: firstApplied,
     progress: toProgress(stages, funnel.total),
     rates: { response: rates.response, interview: rates.interview, offer: rates.offer },
     toFirstResponse: {

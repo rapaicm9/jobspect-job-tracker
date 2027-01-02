@@ -15,7 +15,7 @@ const INCLUDED = [
   "Response, interview and offer rates",
   "How long a reply takes, and how long each stage lasts",
   "Applications sent each week",
-  "Which sources and work modes you apply to",
+  "Which sources and work modes get replies",
   "Charts of your own custom fields",
 ];
 

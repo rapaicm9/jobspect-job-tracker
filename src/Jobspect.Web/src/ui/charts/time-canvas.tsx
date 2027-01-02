@@ -23,8 +23,12 @@ export interface TimeCanvasProps {
   shape: "line" | "columns";
   /** What one value counts, for the tooltip. */
   unit: string;
-  reference?: { value: number; label: string };
+  /** `from` is the first point it applies to, by its place in the data. */
+  reference?: { value: number; label: string; from: number };
 }
+
+/** Long enough to be seen as a line, when it applies to the last point alone. */
+const SHORTEST_REFERENCE = 16;
 
 const TICK = { fill: "var(--muted-foreground)", fontSize: 12 };
 
@@ -89,6 +93,21 @@ export default function TimeCanvas({ data, shape, unit, reference }: TimeCanvasP
               stroke="var(--chart-neutral)"
               strokeWidth={2}
               strokeDasharray="6 4"
+              shape={({ x1, x2, y1 }: { x1: number; x2: number; y1: number }) => {
+                const start = x1 + ((x2 - x1) * reference.from) / Math.max(1, data.length - 1);
+                return (
+                  <line
+                    className="recharts-reference-line-line"
+                    x1={Math.min(start, x2 - SHORTEST_REFERENCE)}
+                    x2={x2}
+                    y1={y1}
+                    y2={y1}
+                    stroke="var(--chart-neutral)"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                  />
+                );
+              }}
               label={{
                 value: reference.label,
                 position: "right",

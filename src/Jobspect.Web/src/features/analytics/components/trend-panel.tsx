@@ -22,6 +22,12 @@ export function TrendPanel({ points, goal, scoped }: TrendPanelProps) {
   const sent = weeks.reduce((sum, { count }) => sum + count, 0);
   const current = weeks.find(({ inProgress }) => inProgress);
   const target = goal?.kind === "set" ? goal.target : null;
+  const since = goal?.kind === "set" ? goal.since : null;
+  // Zero when it was set before the line starts, or when nobody can say.
+  const goalFrom = Math.max(
+    0,
+    weeks.findIndex(({ weekStarting }) => since !== null && weekStarting >= since),
+  );
 
   if (weeks.length < FEWEST_WEEKS_FOR_A_LINE) {
     return (
@@ -71,6 +77,10 @@ export function TrendPanel({ points, goal, scoped }: TrendPanelProps) {
             {target !== null &&
               scoped &&
               "Your weekly goal covers all campaigns, so it is not drawn against this one. "}
+            {target !== null &&
+              !scoped &&
+              goalFrom > 0 &&
+              "The goal line starts in the week you set it. "}
             {left.length > 0 && `Not drawn: ${left.join(", ")}. `}
             The table lists the weeks you applied in.
           </>
@@ -87,7 +97,7 @@ export function TrendPanel({ points, goal, scoped }: TrendPanelProps) {
           reference={
             target === null || scoped
               ? undefined
-              : { value: target, label: `Goal ${String(target)}` }
+              : { value: target, label: `Goal ${String(target)}`, from: goalFrom }
           }
         />
       </ChartFrame>

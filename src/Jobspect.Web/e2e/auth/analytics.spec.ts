@@ -287,6 +287,18 @@ test.describe("insights", () => {
     await expect(progress.locator("[data-part=stall], [data-part=stopped]")).toHaveCount(0);
   });
 
+  test("say what period they cover", async ({ page }) => {
+    await openAsPro(page);
+
+    const day = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(`${FIRST_APPLIED}T00:00:00Z`));
+    await expect(page.getByText(`20 applications since ${day}.`)).toBeVisible();
+  });
+
   test("say what each rate is of, and name a median nobody has yet", async ({ page }) => {
     await openAsPro(page);
 
@@ -297,13 +309,13 @@ test.describe("insights", () => {
     await expect(timing).toContainText("To an offerNot enough data");
   });
 
-  test("keep the applications that recorded no source", async ({ page }) => {
+  test("say which sources heard back, and keep the ones not recorded", async ({ page }) => {
     await openAsPro(page);
 
-    await expect(panel(page, "Source")).toContainText("12 (60%)");
-    await expect(panel(page, "Source").locator("svg.recharts-surface")).toContainText(
-      "Not recorded",
-    );
+    const chart = panel(page, "Source").locator("svg.recharts-surface");
+    await expect(chart).toContainText("8 sent, 5 replied");
+    await expect(chart).toContainText("12 sent, 4 replied");
+    await expect(chart).toContainText("Not recorded");
   });
 
   test("draw a line with its gaps filled, or no line at all", async ({ page }) => {
@@ -399,6 +411,31 @@ test.describe("the weekly goal", () => {
 
     await expect(goal).toContainText("That goal was not saved.");
     await expect(goal.getByLabel("Applications a week")).toHaveValue("8");
+  });
+
+  test("is drawn from the week it was set, and not before", async ({ page }) => {
+    const email = await openAsPro(page, {
+      goal: { target: 8, applied: 5, targetSince: monday(2) },
+    });
+    const trend = panel(page, "Applications a week");
+    const line = trend.locator(".recharts-reference-line line");
+    const dots = trend.locator(".recharts-line-dot");
+    await expect(dots).toHaveCount(6);
+
+    const startsAt = async () => Number(await line.getAttribute("x1"));
+    const dotAt = async (index: number) => Number(await dots.nth(index).getAttribute("cx"));
+    expect(Math.abs((await startsAt()) - (await dotAt(3)))).toBeLessThan(1);
+    await expect(trend).toContainText("The goal line starts in the week you set it.");
+
+    // Set long before the line begins, it runs the whole way and needs no note.
+    await seedAnalytics(email, {
+      insights: INSIGHTS,
+      goal: { target: 8, applied: 5, targetSince: monday(40) },
+    });
+    await page.reload();
+    await expect(dots).toHaveCount(6);
+    expect(Math.abs((await startsAt()) - (await dotAt(0)))).toBeLessThan(1);
+    await expect(trend).not.toContainText("The goal line starts");
   });
 
   test("is drawn against every campaign and never against one", async ({ page }) => {

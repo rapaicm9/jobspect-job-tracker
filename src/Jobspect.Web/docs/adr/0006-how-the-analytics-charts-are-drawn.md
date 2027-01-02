@@ -76,6 +76,21 @@ The goal belongs to the account. Drawn across one campaign's line it would measu
 against a number nobody set for it, so with a campaign chosen the line is left out and the caption
 says why.
 
+It starts in the week the target was last changed. Run across the whole chart, a goal set this morning
+would read as half a year of missing it.
+
+### Sources and work modes say how many heard back
+
+Each bar is what was sent, with the part that got a reply solid, and it prints both counts. Which board
+most applications went through is something the user already knows. There is no percentage, because most
+sources hold a handful.
+
+### The figures say what period they cover, and compare it with nothing
+
+The page names the earliest applied date. It does not set the last three months against the ones before:
+recent applications are the ones still waiting, so the comparison would always say that things are
+getting worse.
+
 ## Consequences
 
 - A chart appears a moment after its panel. The space is held at its final height, so nothing moves.
@@ -105,4 +120,5 @@ says why.
   funnel from the one before. Of 35 applications it called lost in a search of 57, 21 had stopped, 11 were
   waiting and 3 had gone further without that stage. The API now says what became of them (backend ADR
   0016), the chart draws it, and the stage is picked by share. Recharts stayed for it, with the chips and
-  the times in a list under the chart, because nothing it draws can hold them.
+  the times in a list under the chart, because nothing it draws can hold them. Source and work mode gained
+  their replies, the goal line its start, and the page the period it covers.

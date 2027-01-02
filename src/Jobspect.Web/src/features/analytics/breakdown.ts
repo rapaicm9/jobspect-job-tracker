@@ -1,5 +1,3 @@
-import { shareOf } from "./format";
-
 export const NOT_RECORDED = "Not recorded";
 
 /** Sources are free text, so there is no bound on how many there are. */
@@ -8,12 +6,14 @@ export const SHOWN_SLICES = 8;
 export interface SliceResponse {
   value: string | null;
   count: number;
+  responded: number;
 }
 
 export interface Slice {
   label: string;
   count: number;
-  share: number | null;
+  /** How many of them heard back, a rejection being an answer. */
+  replied: number;
   /** False for the applications that left the field empty. */
   recorded: boolean;
 }
@@ -26,13 +26,11 @@ export interface Breakdown {
 }
 
 export function toBreakdown(slices: SliceResponse[]): Breakdown {
-  const total = slices.reduce((sum, { count }) => sum + count, 0);
-
   const all = slices
-    .map(({ value, count }) => ({
+    .map(({ value, count, responded }) => ({
       label: value ?? NOT_RECORDED,
       count,
-      share: shareOf(count, total),
+      replied: responded,
       recorded: value !== null,
     }))
     // Last whatever its size: it is what is left over rather than a category
