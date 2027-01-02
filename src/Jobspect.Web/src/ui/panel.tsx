@@ -50,10 +50,19 @@ export function PanelNote({ children }: { children: React.ReactNode }) {
  * question a reader has: the rest of this screen loaded, so is what they are
  * looking at complete?
  */
-export function PanelUnavailable({ subject }: { subject: string }) {
+export function PanelUnavailable({
+  subject,
+  isAlone = true,
+}: {
+  subject: string;
+  /** False when something else on the page failed too. */
+  isAlone?: boolean;
+}) {
   return (
     <div className="flex flex-col items-start gap-3">
-      <PanelNote>{subject} could not be loaded. The rest of this page is up to date.</PanelNote>
+      <PanelNote>
+        {subject} could not be loaded.{isAlone && " The rest of this page is up to date."}
+      </PanelNote>
       <RefreshButton />
     </div>
   );
