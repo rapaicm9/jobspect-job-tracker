@@ -162,57 +162,104 @@ export function RemindersPicture() {
   );
 }
 
-// Widths as classes, because the content security policy refuses a style.
+// Widths as classes, because the content security policy refuses a style. The
+// parts of a bar share out its width by their counts.
 const REACHED = [
-  { stage: "Applied", value: "24 (100%)", width: "w-full", fill: "bg-stage-applied" },
-  { stage: "Screening", value: "12 (50%)", width: "w-1/2", fill: "bg-stage-screening", lost: 12 },
-  { stage: "Interview", value: "6 (25%)", width: "w-1/4", fill: "bg-stage-interview" },
-  { stage: "Offer", value: "2 (8%)", width: "w-1/12", fill: "bg-stage-offer" },
+  {
+    stage: "Applied",
+    value: "24 (100%)",
+    width: "w-full",
+    further: "grow-11 bg-stage-applied",
+    waiting: "grow-6 border-stage-applied bg-stage-applied-surface",
+    stopped: 7,
+  },
+  {
+    stage: "Screening",
+    value: "11 (46%)",
+    width: "w-11/24",
+    further: "grow-6 bg-stage-screening",
+    waiting: "grow-3 border-stage-screening bg-stage-screening-surface",
+    ended: "grow-2 border-border-strong",
+  },
+  {
+    stage: "Interview",
+    value: "6 (25%)",
+    width: "w-6/24",
+    further: "grow-2 bg-stage-interview",
+    waiting: "grow-2 border-stage-interview bg-stage-interview-surface",
+    ended: "grow-2 border-border-strong",
+  },
+  {
+    stage: "Offer",
+    value: "2 (8%)",
+    width: "w-2/24",
+    waiting: "grow-1 border-stage-offer bg-stage-offer-surface",
+    ended: "grow-1 border-transparent bg-outcome-withdrawn",
+  },
 ];
 
 const ENDED = [
   { stage: "Rejected", count: 4 },
-  { stage: "Withdrawn", count: 1 },
   { stage: "Ghosted", count: 7 },
+  { stage: "Withdrawn", count: 1 },
 ] as const;
+
+function Key({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className={cn("size-3 shrink-0 rounded-xs border", className)} />
+      {children}
+    </span>
+  );
+}
 
 export function FunnelPicture() {
   return (
     <Picture
-      label="A chart of 24 applications: 12 reached screening, 6 an interview and 2 an offer. The largest drop is the 12 between applied and screening. 12 are still open, 4 were rejected, 1 was withdrawn and 7 were ghosted."
+      label="A chart of 24 applications: 11 reached screening, 6 an interview and 2 an offer. Applied is where the search stalls: 7 of 18 stopped there, and 6 more are still waiting. Altogether 12 are still waiting, 4 were rejected, 7 were ghosted and 1 was withdrawn."
       className="rounded-lg border border-border bg-card p-4 sm:p-6"
     >
+      <p className="mb-4 font-medium text-pretty text-foreground md:mb-5 md:text-lg">
+        Applied is where the search stalls: 7 of 18 stopped there. 6 more are still waiting.
+      </p>
+
       <div className="flex flex-col gap-2 text-sm text-foreground md:text-base">
-        {REACHED.map(({ stage, value, width, fill, lost }) => (
+        {REACHED.map(({ stage, value, width, further, waiting, stopped, ended }) => (
           <div key={stage} className="flex items-center gap-2 sm:gap-4">
             <span className="w-18 shrink-0 md:w-24">{stage}</span>
-            <div className="flex h-9 min-w-0 flex-1 md:h-12">
-              {/* A high contrast theme drops every background but its own colours. */}
-              <div className={cn("rounded-xs forced-colors:bg-[CanvasText]", width, fill)} />
-              {lost !== undefined && (
-                <div className="relative ml-1 flex flex-1 items-center justify-center font-semibold md:text-2xl md:tracking-tight">
-                  <Corners arm="size-3.5 md:size-5" className="inset-0 text-primary" />−{lost}
-                </div>
-              )}
+            <div className="h-9 min-w-0 flex-1 md:h-12">
+              <div className={cn("flex h-full gap-0.5", width)}>
+                {/* A high contrast theme drops every background but its own colours. */}
+                {further !== undefined && (
+                  <div
+                    className={cn("basis-0 rounded-xs forced-colors:bg-[CanvasText]", further)}
+                  />
+                )}
+                <div className={cn("basis-0 rounded-xs border", waiting)} />
+                {ended !== undefined && <div className={cn("basis-0 rounded-xs border", ended)} />}
+                {stopped !== undefined && (
+                  <div className="relative ml-0.5 flex grow-7 basis-0 items-center justify-center font-semibold md:text-2xl md:tracking-tight">
+                    <Corners arm="size-3.5 md:size-5" className="inset-0 text-primary" />
+                    {stopped}
+                  </div>
+                )}
+              </div>
             </div>
             <span className="w-17 shrink-0 text-right tabular-nums md:w-20">{value}</span>
           </div>
         ))}
       </div>
 
-      <div className="mt-5 flex flex-col gap-x-6 gap-y-4 border-t border-border-strong/40 pt-4 text-sm text-foreground tabular-nums lg:flex-row lg:items-center lg:justify-between">
-        <p className="font-medium text-pretty">
-          Largest drop: 12 applications between Applied and Screening.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <span className="max-sm:w-full">12 still open</span>
-          {ENDED.map(({ stage, count }) => (
-            <span key={stage} className="flex items-center gap-2">
-              <StageChip stage={stage} />
-              {count}
-            </span>
-          ))}
-        </div>
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border-strong/40 pt-4 text-sm text-foreground tabular-nums">
+        <Key className="border-stage-applied bg-stage-applied">Went further</Key>
+        <Key className="border-stage-applied bg-stage-applied-surface">12 still waiting</Key>
+        <Key className="border-border-strong">11 stopped</Key>
+        {ENDED.map(({ stage, count }) => (
+          <span key={stage} className="flex items-center gap-2">
+            <StageChip stage={stage} />
+            {count}
+          </span>
+        ))}
       </div>
     </Picture>
   );

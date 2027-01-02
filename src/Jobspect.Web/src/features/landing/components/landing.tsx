@@ -101,8 +101,8 @@ export function Landing({ returning }: LandingProps) {
               <Badge variant="outline">Pro</Badge>
             </div>
             <p className={PARAGRAPH}>
-              See how many applications get a reply, how far they go, and where most of them stop.
-              On the free plan, you see how many are at each stage.
+              See how many applications get a reply, how far they go, and where they stop. On the
+              free plan, you see how many are at each stage.
             </p>
           </div>
           <FunnelPicture />
