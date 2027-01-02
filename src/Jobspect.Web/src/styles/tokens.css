@@ -176,7 +176,7 @@
    the cookie the settings screen writes. `:root.light` outweighs the bare
    `:root` above on specificity, so the order of the two blocks does not
    matter. */
-:root.light {
+@utility light-palette {
   --background: var(--ink-50);
   --foreground: var(--ink-900);
   --card: oklch(1 0 0);
@@ -236,6 +236,17 @@
 
   --chart-series: var(--teal-600);
   --chart-neutral: oklch(0.62 0 0);
+}
+
+:root.light {
+  @apply light-palette;
+}
+
+/* Whatever is on the screen, it is printed on white. */
+@media print {
+  :root {
+    @apply light-palette;
+  }
 }
 
 /* ------------------------------------------------- layer 2, non-colour  */

@@ -153,12 +153,61 @@
     }
   }
 
+  /* Text in a drawing keeps the page's colours, which a high contrast theme of the
+     other lightness makes the same as its ground. */
+  @media (forced-colors: active) {
+    svg text {
+      fill: CanvasText !important;
+    }
+
+    /* The ground behind a figure, where a line passes under it. */
+    svg text[paint-order="stroke"] {
+      stroke: Canvas !important;
+    }
+  }
+
+  /* Paper is white, and nothing on it can be pressed. */
+  @media print {
+    html,
+    html.light {
+      color-scheme: light;
+    }
+
+    button,
+    summary,
+    select {
+      display: none !important;
+    }
+
+    section,
+    li {
+      break-inside: avoid;
+    }
+
+    /* Drawn for the screen it was on, and paper is another width. Bars stretch, since
+       their names are text beside them, and a line keeps its shape. */
+    .recharts-wrapper,
+    .recharts-surface {
+      width: 100% !important;
+    }
+
+    figure .recharts-wrapper:has(.recharts-line),
+    figure .recharts-surface:has(.recharts-line) {
+      height: auto !important;
+    }
+  }
+
   /* Proportional digits make a column of figures ragged, which is the specific
      readability problem a dense table has. */
   table,
   [data-numeric] {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* A ground that says something, and not decoration a printer may leave out. */
+@utility print-exact {
+  print-color-adjust: exact;
 }
 
 /* Base UI hides the native input behind a combobox, a select or a checkbox with

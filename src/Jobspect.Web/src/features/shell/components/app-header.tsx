@@ -21,7 +21,7 @@ export interface AppHeaderProps {
  */
 export function AppHeader({ email, campaigns }: AppHeaderProps) {
   return (
-    <header className="border-b border-border bg-background">
+    <header className="border-b border-border bg-background print:hidden">
       <div className="mx-auto flex w-full max-w-384 flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3 max-sm:gap-x-3 max-sm:gap-y-2">
         <BrandLink />
 

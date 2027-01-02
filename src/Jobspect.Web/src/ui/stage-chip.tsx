@@ -34,7 +34,7 @@ export function StageChip({ stage }: { stage: Stage | UnknownStage }) {
     <span
       data-slot="stage-chip"
       className={cn(
-        "inline-flex h-5 w-fit items-center rounded-4xl px-2 text-xs font-medium whitespace-nowrap",
+        "print-exact inline-flex h-5 w-fit items-center rounded-4xl px-2 text-xs font-medium whitespace-nowrap",
         TREATMENT[stage],
       )}
     >
