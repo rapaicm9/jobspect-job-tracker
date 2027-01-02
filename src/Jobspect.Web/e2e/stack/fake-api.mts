@@ -2476,9 +2476,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
 
         if (target === null || target < 1 || target > 100) {
           sendValidationProblem(response, {
-            target: [
-              "The weekly target must be between 1 and 100. Delete the goal to stop tracking one.",
-            ],
+            target: ["Choose a number from 1 to 100."],
           });
           return;
         }

@@ -5,12 +5,14 @@ import { Bars, OverTime } from "@/ui/charts/charts";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 import { isChartable, type CustomFieldChart } from "../custom-field-chart";
+import type { Failures } from "../failures";
 import { applications } from "../format";
 import { readCustomFieldChart } from "../queries/read-custom-field-chart";
 import { nameOf, type Scope } from "../scope";
 
 import { FieldPicker } from "./field-picker";
 import { Figure } from "./figure";
+import { PendingRegion } from "./pending-region";
 
 const TITLE = "Custom field";
 
@@ -18,16 +20,22 @@ export interface CustomFieldChartPanelProps {
   /** The field the URL names, or null for whichever comes first. */
   field: string | null;
   scope: Scope | null;
+  /** What else on the page failed, for when this has. */
+  failures: () => Promise<Failures>;
 }
 
 /** Reads its own data: which chart to ask for depends on the definitions. */
-export async function CustomFieldChartPanel({ field, scope }: CustomFieldChartPanelProps) {
+export async function CustomFieldChartPanel({
+  field,
+  scope,
+  failures,
+}: CustomFieldChartPanelProps) {
   const definitions = await listCustomFieldDefinitions();
 
   if (definitions.kind === "failed") {
     return (
       <Panel title={TITLE}>
-        <PanelUnavailable subject="Your custom fields" />
+        <PanelUnavailable subject="Your custom fields" isAlone={(await failures()) === "none"} />
       </Panel>
     );
   }
@@ -66,13 +74,21 @@ export async function CustomFieldChartPanel({ field, scope }: CustomFieldChartPa
       title={TITLE}
       action={fields.length > 0 && <FieldPicker fields={fields} selected={known ? wanted : ""} />}
     >
-      {read.kind === "loaded" ? (
-        <Chart chart={read.chart} scope={scope} />
-      ) : read.kind === "absent" ? (
-        <PanelNote>That field cannot be charted. It may have been removed.</PanelNote>
-      ) : (
-        <PanelUnavailable subject="This chart" />
-      )}
+      <PendingRegion
+        param="field"
+        drawnFor={wanted}
+        byDefault={fields[0]?.id ?? null}
+        names={Object.fromEntries(fields.map(({ id, label }) => [id, label]))}
+        none="the chart"
+      >
+        {read.kind === "loaded" ? (
+          <Chart chart={read.chart} scope={scope} />
+        ) : read.kind === "absent" ? (
+          <PanelNote>That field cannot be charted. It may have been removed.</PanelNote>
+        ) : (
+          <PanelUnavailable subject="This chart" isAlone={(await failures()) === "none"} />
+        )}
+      </PendingRegion>
     </Panel>
   );
 }

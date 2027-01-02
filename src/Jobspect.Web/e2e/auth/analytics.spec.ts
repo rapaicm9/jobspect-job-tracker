@@ -13,6 +13,7 @@ import {
   seedCampaign,
   seedCustomFields,
   seedPlan,
+  setOutage,
 } from "./support";
 
 // Figures that are absent must read as absent, one broken panel must leave the
@@ -212,12 +213,27 @@ test.describe("the charts", () => {
 });
 
 test.describe("the overview", () => {
-  test("says nothing is recorded rather than drawing zeros", async ({ page }) => {
-    await registerThroughTheForm(page, anEmail());
+  test("offers the first application instead of drawing zeros", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
     await page.goto("/analytics");
 
-    await expect(panel(page, "Where applications are now")).toContainText("Nothing recorded yet.");
+    const main = page.getByRole("main");
+    await expect(main).toContainText("Nothing to measure yet");
+    await expect(main.getByRole("link", { name: "Add application" })).toHaveCount(1);
     await expect(page.locator("svg.recharts-surface")).toHaveCount(0);
+
+    // A goal is worth setting before the first one is sent.
+    await seedPlan(email, "Pro");
+    await page.reload();
+    await expect(panelTitles(page)).toHaveText(["Weekly goal"]);
+    await expect(main).toContainText("Nothing to measure yet");
+    await expect(page.getByText("0%")).toHaveCount(0);
+
+    const second = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [{}]);
+    await page.goto(`/analytics?campaignId=${second}`);
+    await expect(main).toContainText("Nothing in Contracting yet");
   });
 
   test("counts one campaign when one is chosen", async ({ page }) => {
@@ -345,22 +361,12 @@ test.describe("insights", () => {
     await expect(trend.locator("svg")).toHaveCount(0);
   });
 
-  test("have nothing to say before anything is recorded", async ({ page }) => {
-    const email = anEmail();
-    await registerThroughTheForm(page, email);
-    await seedPlan(email, "Pro");
-    await page.goto("/analytics");
-
-    await expect(panel(page, "Insights")).toContainText("Nothing to measure yet.");
-    await expect(page.getByText("0%")).toHaveCount(0);
-  });
-
   test("fail without taking the rest of the page down", async ({ page }) => {
     const email = await openAsPro(page, { goal: { target: 8, applied: 3 } });
     await failCalls(email, ["analytics-insights"]);
     await page.reload();
 
-    await expect(panel(page, "Insights")).toContainText("could not be loaded");
+    await expect(panel(page, "How far applications got")).toContainText("could not be loaded");
     await expect(panel(page, "Where applications are now")).toContainText("1 open");
     await expect(weeklyGoal(page)).toContainText("3 of 8");
   });
@@ -375,7 +381,7 @@ test.describe("the weekly goal", () => {
     await goal.getByRole("button", { name: "Set a goal" }).click();
     await goal.getByLabel("Applications a week").fill("0");
     await goal.getByRole("button", { name: "Save goal" }).click();
-    await expect(goal).toContainText("must be between 1 and 100");
+    await expect(goal).toContainText("Choose a number from 1 to 100.");
 
     await goal.getByLabel("Applications a week").fill("8");
     await goal.getByRole("button", { name: "Save goal" }).click();
@@ -412,9 +418,15 @@ test.describe("the weekly goal", () => {
     await expect(goal).toContainText("goal met");
     await expect(goal.getByRole("button", { name: "Change goal" })).toHaveCount(0);
 
+    // Setting one again is paid, so there would be no undoing it.
     await goal.getByRole("button", { name: "Clear goal" }).click();
+    const question = page.getByRole("dialog");
+    await expect(question).toContainText("Setting one again is part of Pro");
+    await question.getByRole("button", { name: "Clear goal" }).click();
+
     await expect(goal).toHaveCount(0);
     await expect(panel(page, "Insights")).toContainText("A weekly goal");
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
   test("keeps what was typed when it could not be saved", async ({ page }) => {
@@ -506,9 +518,9 @@ test.describe("reading order", () => {
     await page.reload();
 
     await expect(panelTitles(page)).toHaveText([
+      "How far applications got",
       "Where applications are now",
       "Weekly goal",
-      "Insights",
       "Custom field",
     ]);
     await expect(weeklyGoal(page)).toContainText("3 of 8");
@@ -606,6 +618,230 @@ test.describe("the way to the applications behind a figure", () => {
   });
 });
 
+test.describe("a search too short to measure", () => {
+  const SHORT = {
+    firstApplied: FIRST_APPLIED,
+    stages: [
+      { stage: "Applied", reached: 5, wentFurther: 0, stillThere: 5, ended: [] },
+      { stage: "Screening", reached: 0, wentFurther: 0, stillThere: 0, ended: [] },
+      { stage: "Interview", reached: 0, wentFurther: 0, stillThere: 0, ended: [] },
+      { stage: "Offer", reached: 0, wentFurther: 0, stillThere: 0, ended: [] },
+    ],
+    funnel: { total: 5, responded: 0, reachedScreening: 0, reachedInterview: 0, reachedOffer: 0 },
+    rates: { response: 0, interview: 0, offer: 0 },
+    timing: {
+      medianDaysToFirstResponse: null,
+      firstResponseSamples: 0,
+      medianDaysToOffer: null,
+      offerSamples: 0,
+      timeInStage: [],
+    },
+    trend: [{ weekStarting: monday(0), count: 5 }],
+    breakdowns: {
+      source: [{ value: null, count: 5, responded: 0 }],
+      workMode: [{ value: null, count: 5, responded: 0 }],
+    },
+  };
+
+  test("is not told that none of it worked", async ({ page }) => {
+    const email = await openAsPro(page, { insights: SHORT });
+
+    await expect(panel(page, "Replies")).toContainText("Got a replyNone yet5 still waiting");
+    await expect(page.getByRole("main")).not.toContainText("%");
+
+    // Two of five is two of five, and not 40%.
+    await seedAnalytics(email, {
+      insights: { ...SHORT, funnel: { ...SHORT.funnel, responded: 2 } },
+    });
+    await page.reload();
+    await expect(panel(page, "Replies")).toContainText("Got a reply2 of 5");
+    await expect(page.getByRole("main")).not.toContainText("%");
+  });
+
+  test("is not given a typical time from a handful", async ({ page }) => {
+    const four = { medianDaysToFirstResponse: 9, firstResponseSamples: 4 };
+    await openAsPro(page, {
+      insights: {
+        ...INSIGHTS,
+        timing: {
+          ...INSIGHTS.timing,
+          ...four,
+          timeInStage: [{ stage: "Applied", medianDays: 9, samples: 4 }],
+        },
+      },
+    });
+
+    await expect(panel(page, "Replies")).toContainText(
+      "To a first replyNot enough datafrom 4 applications",
+    );
+    await expect(panel(page, "How far applications got")).not.toContainText("Usually");
+  });
+});
+
+test.describe("on a slow connection", () => {
+  const SLOW = { mode: "slow", times: 200 } as const;
+
+  test("says that it is loading, and shows each part as it arrives", async ({ page }) => {
+    const email = await openAsPro(page);
+    await setOutage(email, SLOW);
+    await page.reload({ waitUntil: "commit" });
+
+    const main = page.getByRole("main");
+    await expect(main.getByRole("status").first()).toHaveText("Loading your analytics…");
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText("Analytics");
+
+    // The figures a free account gets too do not wait for the ones behind the plan.
+    const now = panel(page, "Where applications are now");
+    const answer = page.getByText("Interview is where the search stalls");
+    await expect(now).toContainText("1 open", { timeout: 15_000 });
+    await expect(answer).toHaveCount(0);
+    const before = await now.boundingBox();
+
+    // And nothing moves when the rest comes in above it.
+    await expect(answer).toBeVisible({ timeout: 15_000 });
+    const after = await now.boundingBox();
+    expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(8);
+  });
+
+  test("does not pass one campaign's figures off as another's", async ({ page }) => {
+    const email = await openAsPro(page);
+    await seedCampaign(email, "Contracting");
+    await page.reload();
+    await setOutage(email, SLOW);
+
+    await page.getByLabel("Campaign").selectOption({ label: "Contracting" });
+
+    // The old figures as old, or the loading screen where Next has it at hand.
+    const main = page.getByRole("main");
+    await expect(
+      main.locator("[aria-busy=true]").or(main.getByText("Loading your analytics…")).first(),
+    ).toBeAttached();
+    await expect(main).toContainText("Nothing in Contracting yet", { timeout: 20_000 });
+    await expect(main.locator("[aria-busy=true]")).toHaveCount(0);
+  });
+});
+
+test.describe("when reads fail", () => {
+  const ALL = ["analytics-overview", "analytics-insights", "analytics-goal"];
+
+  test("says it once when it is all of them", async ({ page }) => {
+    const email = await openAsPro(page);
+    await failCalls(email, ALL);
+    await page.reload();
+
+    const main = page.getByRole("main");
+    await expect(main).toContainText(
+      "Your analytics could not be loaded. Nothing you recorded has changed.",
+    );
+    await expect(main.getByRole("button", { name: "Try again" })).toHaveCount(1);
+    await expect(main).not.toContainText("up to date");
+  });
+
+  test("does not claim the rest is up to date when it is not", async ({ page }) => {
+    const email = await openAsPro(page);
+    await failCalls(email, ["analytics-overview", "analytics-insights"]);
+    await page.reload();
+
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: "Try again" })).toHaveCount(2);
+    await expect(main).not.toContainText("up to date");
+  });
+
+  test("keeps its place for a keyboard, whether trying again works or not", async ({ page }) => {
+    const email = await openAsPro(page);
+    await failCalls(email, ["analytics-overview"]);
+    await page.reload();
+
+    const now = panel(page, "Where applications are now");
+    const retry = now.getByRole("button", { name: "Try again" });
+    await expect(async () => {
+      await retry.focus();
+      await page.keyboard.press("Enter");
+      await expect(now.getByRole("status")).toHaveText("Still could not be loaded.", {
+        timeout: 2_000,
+      });
+    }).toPass();
+    await expect(retry).toBeFocused();
+
+    await failCalls(email, []);
+    await page.keyboard.press("Enter");
+    await expect(now).toContainText("1 open");
+    await expect(now.getByRole("heading", { level: 2 })).toBeFocused();
+  });
+
+  test("says why the goal is not in the chart", async ({ page }) => {
+    const email = await openAsPro(page, { goal: { target: 8, applied: 5 } });
+    await failCalls(email, ["analytics-goal"]);
+    await page.reload();
+
+    await expect(weeklyGoal(page)).toContainText(
+      "Your weekly goal could not be loaded, so it is not in the chart.",
+    );
+  });
+});
+
+test.describe("the goal on a keyboard", () => {
+  test("keeps focus where the work is, and says what happened", async ({ page }) => {
+    await openAsPro(page);
+    const goal = weeklyGoal(page);
+    const field = goal.getByLabel("Applications a week");
+    const status = goal.getByRole("status").first();
+
+    await expect(async () => {
+      await goal.getByRole("button", { name: "Set a goal" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(field).toBeFocused({ timeout: 1_000 });
+    }).toPass();
+    await expect(goal).toContainText("From 1 to 100.");
+
+    // Escape is Cancel.
+    await page.keyboard.press("Escape");
+    await expect(goal.getByRole("button", { name: "Set a goal" })).toBeFocused();
+
+    // Refused by the API, whose answer is about the field.
+    await page.keyboard.press("Enter");
+    await field.fill("5000");
+    await goal.getByRole("button", { name: "Save goal" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    await expect(status).toHaveText("Choose a number from 1 to 100.");
+
+    await field.fill("7");
+    await page.keyboard.press("Enter");
+    await expect(goal).toContainText("0 of 7");
+    await expect(goal.getByRole("button", { name: "Change goal" })).toBeFocused();
+    await expect(status).toHaveText("Goal saved: 7 a week.");
+
+    // What is there is ready to be typed over.
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+    await page.keyboard.type("9");
+    await expect(field).toHaveValue("9");
+    await page.keyboard.press("Escape");
+
+    await goal.getByRole("button", { name: "Clear goal" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(goal.getByRole("button", { name: "Set a goal" })).toBeFocused();
+    await expect(page.getByText("Weekly goal cleared.")).toBeVisible();
+
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    await expect(goal).toContainText("0 of 7");
+  });
+
+  test("can be read while it is being refused", async ({ page }) => {
+    await openAsPro(page);
+    const goal = weeklyGoal(page);
+
+    await goal.getByRole("button", { name: "Set a goal" }).click();
+    await goal.getByLabel("Applications a week").fill("0");
+    await goal.getByRole("button", { name: "Save goal" }).click();
+    await expect(goal).toContainText("Choose a number from 1 to 100.");
+
+    const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+    expect(results.violations.flatMap(({ nodes }) => nodes.map(({ html }) => html))).toEqual([]);
+  });
+});
+
 test.describe("the custom-field chart", () => {
   const REMOTE = "11111111-1111-4111-8111-111111111111";
   const SALARY = "22222222-2222-4222-8222-222222222222";
@@ -662,6 +898,47 @@ test.describe("the custom-field chart", () => {
     await expect(field.getByLabel("Field")).toHaveValue(SALARY);
   });
 
+  test("shows a choice at once and the old chart as old, until the new one is here", async ({
+    page,
+  }) => {
+    const email = await openWithFields(page);
+    const field = panel(page, "Custom field");
+    await expect(field.locator("svg.recharts-surface")).toBeVisible();
+    await setOutage(email, { mode: "slow", times: 200 });
+
+    await field.getByLabel("Field").selectOption(SALARY);
+    await expect(field.locator("[aria-busy=true]")).toHaveCount(1);
+    await expect(field.getByLabel("Field")).toHaveValue(SALARY);
+    await expect(field.getByRole("status")).toHaveText("Loading Salary asked (archived)…");
+
+    await expect(field.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 });
+    await expect(field).toContainText("None of 4 applications has an answer for this.");
+    await expect(field.getByRole("status")).toHaveText("Showing Salary asked (archived).");
+  });
+
+  test("asks once for a choice that passed through others", async ({ page }) => {
+    const email = await openWithFields(page);
+    const picker = panel(page, "Custom field").getByLabel("Field");
+    await expect(picker).toHaveValue(REMOTE);
+    const asked = async () =>
+      (await analyticsRequests(email)).filter((path) => path.startsWith("custom-fields/")).length;
+    const before = await asked();
+
+    // As far apart as somebody holding an arrow key down makes them.
+    await picker.evaluate(
+      async (select: HTMLSelectElement, choices) => {
+        for (const choice of choices) {
+          select.value = choice;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      },
+      [SALARY, REMOTE, SALARY],
+    );
+    await expect(panel(page, "Custom field")).toContainText("None of 4 applications");
+    expect((await asked()) - before).toBe(1);
+  });
+
   test("is unavailable by name, never empty, and alone in it", async ({ page }) => {
     const email = await openWithFields(page);
     await failCalls(email, ["analytics-chart"]);
@@ -704,9 +981,7 @@ test.describe("accessibility", () => {
 
       await page.goto("/analytics");
       await expectTheme(page, theme);
-      await expect(panel(page, "Where applications are now")).toContainText(
-        "Nothing recorded yet.",
-      );
+      await expect(page.getByRole("main")).toContainText("Nothing to measure yet");
       expect(await violations(page), "empty and locked").toEqual([]);
 
       await seedPlan(email, "Pro");

@@ -6,7 +6,7 @@ import {
   type UnknownStage,
 } from "@/lib/enums";
 
-import { formatShare, shareOf } from "./format";
+import { FEWEST_FOR_A_SHARE, formatShare, shareOf } from "./format";
 
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface StageProgressResponse {
@@ -32,7 +32,8 @@ export interface StageProgress {
   /**
    * Of everything applied to, not of the stage before. An application can skip a
    * stage, so more can reach Interview than Screening, and dividing one by the
-   * other would report a conversion above 100%.
+   * other would report a conversion above 100%. Null for a search too short for a
+   * percentage to mean anything.
    */
   share: number | null;
   /** Nothing goes further than an offer, so there it is the ones accepted. */
@@ -69,7 +70,7 @@ export function toProgress(stages: StageProgressResponse[], total: number): Stag
       {
         stage,
         reached: sent.reached,
-        share: shareOf(sent.reached, total),
+        share: total < FEWEST_FOR_A_SHARE ? null : shareOf(sent.reached, total),
         wentFurther: sent.wentFurther + sum(all) - sum(ended),
         stillThere: sent.stillThere,
         stopped: sum(ended.filter(isStop)),

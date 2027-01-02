@@ -3,9 +3,10 @@ import { Suspense } from "react";
 
 import {
   applications,
-  CustomFieldChartPanel,
   Dashboard,
   nameOf,
+  PageIntro,
+  PendingRegion,
   readAccess,
   readGoal,
   readInsights,
@@ -14,10 +15,10 @@ import {
   type InsightsRead,
   type Scope,
 } from "@/features/analytics";
+import { ALL_CAMPAIGNS_LABEL } from "@/features/campaigns";
 import { dropUnknownScope, listCampaigns } from "@/features/campaigns/server";
 import { formatDate } from "@/lib/dates";
 import { requireSession } from "@/server/dal";
-import { Skeleton } from "@/ui/skeleton";
 
 export const metadata: Metadata = { title: "Analytics — Jobspect" };
 
@@ -76,55 +77,64 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
   const scope = typeof campaignId === "string" ? campaignId : null;
   const wantedField = typeof field === "string" && field !== "" ? field : null;
 
-  // Each of these answers with its own failure, so one that is down costs its
-  // own panel and nothing else.
+  // All of them asked for now, and each answers with its own failure, so one that is
+  // down costs its own panel and nothing else.
   const entitled = readAccess();
-  const [access, goal, overview, insights, campaigns] = await Promise.all([
+  const goal = readGoal();
+  const insights = insightsFor(entitled, scope);
+  // Whoever shows these waits for them, which may be after they have thrown.
+  for (const reading of [goal, insights]) reading.catch(() => undefined);
+
+  const [access, overview, campaigns] = await Promise.all([
     entitled,
-    readGoal(),
     readOverview(scope),
-    insightsFor(entitled, scope),
     // The header reads them too, so this asks for nothing twice.
     listCampaigns(),
   ]);
 
-  const campaign: Scope | null =
-    scope === null
-      ? null
-      : { id: scope, name: campaigns.find(({ id }) => id === scope)?.name ?? null };
-
-  const loaded = insights.kind === "loaded" ? insights.insights : null;
-  const counted = overview.kind === "loaded" ? overview.overview.total : null;
+  const names = Object.fromEntries(campaigns.map(({ id, name }) => [id, name]));
+  const campaign: Scope | null = scope === null ? null : { id: scope, name: names[scope] ?? null };
+  const total = overview.kind === "loaded" ? overview.overview.total : null;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Analytics</h1>
-        <p className="text-sm text-muted-foreground">
-          How the search is going: where applications stall, and how long each stage takes.
-        </p>
-        <Period
-          scope={campaign}
-          total={loaded === null ? counted : loaded.total}
-          since={loaded === null ? null : loaded.since}
-        />
-      </div>
-
-      <Dashboard
-        insights={insights}
-        overview={overview}
-        goal={goal}
-        access={access}
-        scope={campaign}
-      />
-
-      {/* Behind its own boundary: it has to read the definitions before it knows
-          which chart to ask for, and nothing above should wait on that. */}
-      {access === "full" && insights.kind !== "locked" && (
-        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-          <CustomFieldChartPanel field={wantedField} scope={campaign} />
+      <PageIntro>
+        {/* Everything but the date, until the date is known. */}
+        <Suspense fallback={<Period scope={campaign} total={total} since={null} />}>
+          <MeasuredPeriod scope={campaign} total={total} insights={insights} />
         </Suspense>
-      )}
+      </PageIntro>
+
+      <PendingRegion
+        label="Figures"
+        param="campaignId"
+        drawnFor={scope}
+        byDefault={null}
+        names={names}
+        none={ALL_CAMPAIGNS_LABEL}
+        className="flex flex-col gap-6"
+      >
+        <Dashboard
+          access={access}
+          overview={overview}
+          goal={goal}
+          insights={insights}
+          scope={campaign}
+          field={wantedField}
+        />
+      </PendingRegion>
     </div>
   );
+}
+
+async function MeasuredPeriod({
+  scope,
+  total,
+  insights: reading,
+}: Omit<PeriodProps, "since"> & { insights: Promise<InsightsRead> }) {
+  const read = await reading;
+  if (read.kind !== "loaded") return <Period scope={scope} total={total} since={null} />;
+
+  const { insights } = read;
+  return <Period scope={scope} total={insights.total} since={insights.since} />;
 }

@@ -84,8 +84,10 @@ export function ProgressPanel({ steps, scope, times }: ProgressPanelProps) {
         </ul>
 
         <PanelNote>
-          Percentages are of everything applied to, and an application can skip a stage. Times are
-          medians. They leave out ghosted applications, which end on the day you marked them.
+          {steps.some(({ share }) => share !== null) &&
+            "Percentages are of everything applied to. "}
+          An application can skip a stage. Times are medians. They leave out ghosted applications,
+          which end on the day you marked them.
         </PanelNote>
       </figure>
     </Panel>

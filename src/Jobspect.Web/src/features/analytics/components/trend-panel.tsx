@@ -28,7 +28,7 @@ export function TrendPanel({ points, goalRead, access, scope }: TrendPanelProps)
   return (
     <Panel title="Applications a week" action={<ScopeName scope={scope} />}>
       <div className="flex flex-col gap-4">
-        <WeeklyGoal read={goalRead} access={access} scoped={scope !== null} />
+        <WeeklyGoal read={goalRead} access={access} scoped={scope !== null} isCharted />
         <div className="border-t border-border pt-4">
           <Trend
             points={points}

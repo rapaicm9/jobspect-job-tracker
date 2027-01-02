@@ -1,13 +1,18 @@
 import { ACTIVE_STAGES, type ActiveStage } from "@/lib/enums";
 
+import { FEWEST_FOR_A_MEDIAN, FEWEST_FOR_A_SHARE } from "./format";
 import { toBreakdown, type Breakdown, type SliceResponse } from "./breakdown";
 import { toProgress, type StageProgress, type StageProgressResponse } from "./progress";
 import type { WeekResponse } from "./trend";
 
-/** A median and how many applications it rests on. */
+/** A median and how many applications it rests on. Null when those are too few. */
 export interface Duration {
   days: number | null;
   samples: number;
+}
+
+function toDuration(days: number | null, samples: number): Duration {
+  return { days: samples < FEWEST_FOR_A_MEDIAN ? null : days, samples };
 }
 
 export interface Insights {
@@ -15,7 +20,7 @@ export interface Insights {
   /** The earliest applied date behind the figures. */
   since: string | null;
   progress: StageProgress[];
-  /** How many heard back, and what part of everything applied to that is. */
+  /** How many heard back, and what part that is of a search long enough to say. */
   replied: { count: number; share: number | null };
   toFirstResponse: Duration;
   toOffer: Duration;
@@ -57,16 +62,16 @@ export function toInsights({
     total: funnel.total,
     since: firstApplied,
     progress: toProgress(stages, funnel.total),
-    replied: { count: funnel.responded, share: rates.response },
-    toFirstResponse: {
-      days: timing.medianDaysToFirstResponse,
-      samples: timing.firstResponseSamples,
+    replied: {
+      count: funnel.responded,
+      share: funnel.total < FEWEST_FOR_A_SHARE ? null : rates.response,
     },
-    toOffer: { days: timing.medianDaysToOffer, samples: timing.offerSamples },
+    toFirstResponse: toDuration(timing.medianDaysToFirstResponse, timing.firstResponseSamples),
+    toOffer: toDuration(timing.medianDaysToOffer, timing.offerSamples),
     inStage: Object.fromEntries(
       timing.timeInStage
         .filter(({ stage }) => (ACTIVE_STAGES as readonly string[]).includes(stage))
-        .map(({ stage, medianDays, samples }) => [stage, { days: medianDays, samples }]),
+        .map(({ stage, medianDays, samples }) => [stage, toDuration(medianDays, samples)]),
     ),
     trend: trend.map(({ weekStarting, count }) => ({ weekStarting, count })),
     sources: toBreakdown(breakdowns.source),

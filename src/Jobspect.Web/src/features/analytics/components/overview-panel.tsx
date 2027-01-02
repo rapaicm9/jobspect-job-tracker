@@ -22,25 +22,23 @@ import { ScopeName } from "./scope-name";
 
 const TITLE = "Where applications are now";
 
-export function OverviewPanel({ read, scope }: { read: OverviewRead; scope: Scope | null }) {
+export interface OverviewPanelProps {
+  read: OverviewRead;
+  scope: Scope | null;
+  /** False when something else on the page failed too. */
+  isAlone?: boolean;
+}
+
+export function OverviewPanel({ read, scope, isAlone }: OverviewPanelProps) {
   if (read.kind === "failed") {
     return (
       <Panel title={TITLE}>
-        <PanelUnavailable subject="The stage counts" />
+        <PanelUnavailable subject="The stage counts" isAlone={isAlone} />
       </Panel>
     );
   }
 
   const { overview } = read;
-
-  if (overview.total === 0) {
-    return (
-      <Panel title={TITLE} action={<ScopeName scope={scope} />}>
-        <PanelNote>Nothing recorded yet. Your stages will be counted here.</PanelNote>
-      </Panel>
-    );
-  }
-
   const campaignId = scope?.id ?? null;
   const { open, closed, unknown } = toGroups(overview);
   // One scale for both, or four offers would be drawn as long as thirty rejections.
@@ -99,7 +97,7 @@ function Group({ name, href, group, max, campaignId, className }: GroupProps) {
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <h3 className="text-sm font-medium text-foreground tabular-nums">
+      <h3 className="flex min-h-(--target-min) items-center text-sm font-medium text-foreground tabular-nums">
         {group.count === 0 ? title : <FigureLink href={href}>{title}</FigureLink>}
       </h3>
 

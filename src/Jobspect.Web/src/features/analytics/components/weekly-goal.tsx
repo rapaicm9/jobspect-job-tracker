@@ -1,6 +1,7 @@
 import { PanelNote } from "@/ui/panel";
 import { RefreshButton } from "@/ui/refresh-button";
 
+import type { WeeklyGoal as Goal } from "../goal";
 import type { Access } from "../queries/read-access";
 import type { GoalRead } from "../queries/read-goal";
 
@@ -11,6 +12,8 @@ export interface WeeklyGoalProps {
   access: Access;
   /** Whether one campaign is being read rather than all of them. */
   scoped: boolean;
+  /** Whether it stands over the weekly chart, which draws it too. */
+  isCharted?: boolean;
 }
 
 /**
@@ -18,60 +21,57 @@ export interface WeeklyGoalProps {
  * account's, whichever campaign the rest of the screen is on: a target measured
  * against one campaign is a number nobody set.
  */
-export function WeeklyGoal({ read, access, scoped }: WeeklyGoalProps) {
+export function WeeklyGoal({ read, access, scoped, isCharted = false }: WeeklyGoalProps) {
   return (
     <div
       role="group"
       aria-label="Weekly goal"
       className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3"
     >
-      <Goal read={read} access={access} scoped={scoped} />
+      {read.kind === "failed" ? (
+        <>
+          <PanelNote>
+            Your weekly goal could not be loaded{isCharted && ", so it is not in the chart"}.
+          </PanelNote>
+          <RefreshButton />
+        </>
+      ) : (
+        <>
+          <Progress goal={read.goal} scoped={scoped} />
+          {/* One element in the same place whether or not there is a goal, so that it
+              is still there to say what became of the last one. */}
+          <GoalControls
+            target={read.goal.kind === "set" ? read.goal.target : null}
+            canSet={access !== "free"}
+          />
+        </>
+      )}
     </div>
   );
 }
 
-function Goal({ read, access, scoped }: WeeklyGoalProps) {
-  if (read.kind === "failed") {
-    return (
-      <>
-        <PanelNote>Your weekly goal could not be loaded.</PanelNote>
-        <RefreshButton />
-      </>
-    );
-  }
-
-  const { goal } = read;
-  const canSet = access !== "free";
-
+function Progress({ goal, scoped }: { goal: Goal; scoped: boolean }) {
   if (goal.kind === "unset") {
     return (
-      <>
-        <PanelNote>
-          Decide how many applications to send each week, and see how far this one has got.
-        </PanelNote>
-        {canSet && <GoalControls target={null} canSet />}
-      </>
+      <PanelNote>
+        Decide how many applications to send each week, and see how far this one has got.
+      </PanelNote>
     );
   }
 
   const { target, applied } = goal;
 
   return (
-    <>
-      <p className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-        <span className="text-base font-medium text-foreground tabular-nums">
-          {applied === null
-            ? `${String(target)} a week`
-            : `${String(applied)} of ${String(target)}`}
+    <p className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+      <span className="text-base font-medium text-foreground tabular-nums">
+        {applied === null ? `${String(target)} a week` : `${String(applied)} of ${String(target)}`}
+      </span>
+      {applied !== null && (
+        <span>
+          this week{scoped && " in all campaigns"}
+          {applied >= target && ", goal met"}
         </span>
-        {applied !== null && (
-          <span>
-            this week{scoped && " in all campaigns"}
-            {applied >= target && ", goal met"}
-          </span>
-        )}
-      </p>
-      <GoalControls target={target} canSet={canSet} />
-    </>
+      )}
+    </p>
   );
 }

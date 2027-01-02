@@ -22,13 +22,11 @@ internal static class SetWeeklyGoalRequestValidator
         }
         else if (target is < MinTarget or > MaxTarget)
         {
-            // Zero is refused with the rest, and the message says where to go
-            // instead: tracking no goal is the absence of the goal, so there is
-            // exactly one way to express it and it is not a number.
-            errors.Add(
-                "target",
-                $"The weekly target must be between {MinTarget} and {MaxTarget}. "
-                    + "Delete the goal to stop tracking one.");
+            // Zero is refused with the rest: tracking no goal is the absence of the
+            // goal, so there is exactly one way to express it and it is not a number.
+            // The message does not say so, because the caller may have no goal to
+            // delete and a client has its own name for deleting one.
+            errors.Add("target", $"Choose a number from {MinTarget} to {MaxTarget}.");
         }
 
         return errors.ToResultOrNull();

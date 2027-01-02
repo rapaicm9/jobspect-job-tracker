@@ -44,6 +44,10 @@ A figure that can be absent is typed as nullable from the response to the compon
 something about it by name. Zeros are supplied in exactly two places, where an absence means one: a
 stage missing from the snapshot, and a week or month missing between two known ones.
 
+A true zero can mislead as well. Five applications sent last week with no reply are a rate of 0%, and a
+median of two waits is two people's inboxes. Under ten applications the screen gives counts and no
+percentages, and under five it gives no typical time. It says how many there are instead.
+
 Only the drawn window is filled in: 26 weeks, or 24 months. Both dates are typed by the user, and
 filling from the first of them could mean filling from the year 1. The table lists everything
 recorded.
@@ -63,6 +67,13 @@ went further, what is still waiting and what stopped.
 - **At least five have to have left a stage before it can be named.** Until then the sentence says that
   nothing has stopped yet, or that there are too few to tell.
 - **Nothing goes further than an offer**, so there the first part is the offers accepted.
+
+### Every panel waits for itself
+
+The plan and the overview decide which panels there are, so the page waits for those two. Each of the
+others has a boundary of its own and a placeholder of its final height, so a slow read holds up one panel
+and moves none. A panel that fails says so without vouching for the rest, unless it has asked. When
+everything has failed it is said once.
 
 ### Funnel percentages are of everything applied to
 
@@ -122,3 +133,6 @@ getting worse.
   0016), the chart draws it, and the stage is picked by share. Recharts stayed for it, with the chips and
   the times in a list under the chart, because nothing it draws can hold them. Source and work mode gained
   their replies, the goal line its start, and the page the period it covers.
+- **2027-01-02 — short searches, slow reads and failures.** The original told a search two weeks old that
+  0% of it had worked. It also read everything before drawing anything, and had each of four failed panels
+  say that the rest of the page was up to date.

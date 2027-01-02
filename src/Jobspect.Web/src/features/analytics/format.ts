@@ -9,6 +9,12 @@ export function shareOf(count: number, total: number): number | null {
   return total > 0 ? count / total : null;
 }
 
+/** Out of fewer than this, one more reply moves a percentage by ten points or more. */
+export const FEWEST_FOR_A_SHARE = 10;
+
+/** The middle of fewer than this is the wait for one particular answer. */
+export const FEWEST_FOR_A_MEDIAN = 5;
+
 /** "38%", or "<1%" for a share too small to round to one but not nothing. */
 export function formatShare(share: number | null): string | null {
   if (share === null) return null;
