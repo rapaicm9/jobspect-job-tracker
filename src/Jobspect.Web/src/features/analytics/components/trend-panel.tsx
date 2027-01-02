@@ -1,5 +1,5 @@
 import { formatDate, formatDayAndMonth } from "@/lib/dates";
-import { ChartFrame, type ChartTable } from "@/ui/charts/chart-frame";
+import { ChartFrame, FITS_ANYWHERE, OnlyTheLatest, type ChartTable } from "@/ui/charts/chart-frame";
 import { OverTime } from "@/ui/charts/charts";
 import { Panel, PanelNote } from "@/ui/panel";
 
@@ -109,6 +109,7 @@ function Trend({ points, goal, scoped }: TrendProps) {
             "The goal line starts in the week you set it. "}
           {left.length > 0 && `Not drawn: ${left.join(", ")}. `}
           The table lists the weeks you applied in.
+          {weeks.length > FITS_ANYWHERE && <OnlyTheLatest what="weeks" />}
         </>
       }
       table={table}

@@ -162,7 +162,7 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
         fallback={
           <PanelSkeleton
             title="How far applications got"
-            className="h-125 max-lg:h-177 max-sm:h-256"
+            className="h-125 max-lg:h-177 max-sm:h-264"
           />
         }
       >
@@ -184,7 +184,7 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
       </Suspense>
 
       <Suspense
-        fallback={<PanelSkeleton title="Applications a week" className="h-93 max-sm:h-117" />}
+        fallback={<PanelSkeleton title="Applications a week" className="h-93 max-sm:h-122" />}
       >
         <TrendSlot {...slot} />
       </Suspense>
@@ -192,8 +192,8 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
       <Suspense
         fallback={
           <div className="grid items-start gap-6 lg:grid-cols-2">
-            <PanelSkeleton title="Source" className="h-65 max-sm:h-75" />
-            <PanelSkeleton title="Work mode" className="h-49 max-sm:h-59" />
+            <PanelSkeleton title="Source" className="h-65 max-sm:h-99" />
+            <PanelSkeleton title="Work mode" className="h-49 max-sm:h-75" />
           </div>
         }
       >
@@ -202,7 +202,7 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
 
       {/* Two reads of its own, one after the other. */}
       {access === "full" && (
-        <Suspense fallback={<PanelSkeleton title="Custom field" className="h-49 max-sm:h-54" />}>
+        <Suspense fallback={<PanelSkeleton title="Custom field" className="h-49 max-sm:h-70" />}>
           <CustomFieldChartPanel field={field} scope={scope} failures={failures} />
         </Suspense>
       )}
@@ -281,7 +281,7 @@ async function BreakdownSlot({ insights: reading, scope }: SlotProps) {
 
   return (
     // Each as tall as what is in it, or opening one table stretches both.
-    <div className="grid items-start gap-6 lg:grid-cols-2">
+    <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
       <BreakdownPanel title="Source" noun="source" breakdown={insights.sources} scope={scope} />
       <BreakdownPanel
         title="Work mode"

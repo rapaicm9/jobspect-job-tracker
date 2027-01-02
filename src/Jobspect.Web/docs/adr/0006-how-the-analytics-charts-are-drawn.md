@@ -24,9 +24,14 @@ on the server that attribute is dropped, the container measures no height, and n
 from script, the same style is allowed. Loading the drawing code on demand also keeps it away from
 every screen without a chart.
 
-**Every chart is one labelled image beside a table.** The image carries a sentence stating its
+**A chart over time is one labelled image beside a table.** The image carries a sentence stating its
 figures. The table is server-rendered and holds every value, so it does not depend on the drawing
-code arriving, and a drawing that cannot be fetched says so and leaves the table standing. Recharts'
+code arriving, and a drawing that cannot be fetched says so and leaves the table standing.
+
+**In a bar chart only the bars are drawn.** Names and figures are text in the page, and the drawing is
+hidden from assistive technology, which has the text. Text can wrap, be a link, grow with the reader's
+font and take the colours of a high contrast theme, and Recharts' labels do none of the four. The
+drawing asks where each row came out and puts its bar there, so a name on two lines moves nothing else. Recharts'
 own accessibility layer is off: it makes each chart a focusable `application`, a second and worse
 route to what the table already gives.
 
@@ -136,3 +141,7 @@ getting worse.
 - **2027-01-02 — short searches, slow reads and failures.** The original told a search two weeks old that
   0% of it had worked. It also read everything before drawing anything, and had each of four failed panels
   say that the rest of the page was up to date.
+- **2027-01-02 — narrow screens, large text, high contrast and paper.** Every label was part of the
+  drawing. On a phone the names and the room kept for figures took 216 of 308 pixels, names were cut at 16
+  characters at any width, and at twice the text size nothing in a chart grew. In a high contrast theme of
+  the other lightness, and printed from dark, the names and figures were not there at all.

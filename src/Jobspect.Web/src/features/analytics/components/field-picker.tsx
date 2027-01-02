@@ -29,7 +29,7 @@ export function FieldPicker({ fields, selected }: FieldPickerProps) {
   const shown = fields.some(({ id }) => id === chosen) && chosen !== null ? chosen : selected;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex max-w-full min-w-0 items-center gap-2 print:hidden">
       <label htmlFor="chart-field" className="text-sm text-muted-foreground">
         Field
       </label>

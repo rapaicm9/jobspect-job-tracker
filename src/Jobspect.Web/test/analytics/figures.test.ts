@@ -3,12 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOT_RECORDED, SHOWN_SLICES, toBreakdown } from "@/features/analytics/breakdown";
 import { formatDays, formatShare, shareOf } from "@/features/analytics/format";
 import { toWeeklyGoal } from "@/features/analytics/goal";
-import {
-  describeGroup,
-  describeUnplaced,
-  toGroups,
-  toOverview,
-} from "@/features/analytics/pipeline";
+import { describeUnplaced, toGroups, toOverview } from "@/features/analytics/pipeline";
 import {
   describeStall,
   FEWEST_TO_NAME_A_STALL,
@@ -98,7 +93,7 @@ describe("the pipeline snapshot", () => {
     );
 
     expect([open.count, closed.count, unknown]).toEqual([4, 5, 2]);
-    expect(describeGroup(open)).toBe("Applied 3, Screening 0, Interview 0, Offer 1.");
+    expect(open.stages.map(({ count }) => count)).toEqual([3, 0, 0, 1]);
     expect(closed.stages.map(({ stage }) => stage)).toEqual([
       "Accepted",
       "Rejected",

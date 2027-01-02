@@ -1,5 +1,5 @@
 import { ChartFrame } from "@/ui/charts/chart-frame";
-import { SplitBars } from "@/ui/charts/charts";
+import { BarRows } from "@/ui/charts/bar-rows";
 import { Panel, PanelNote } from "@/ui/panel";
 
 import type { Breakdown, Slice } from "../breakdown";
@@ -32,7 +32,6 @@ export function BreakdownPanel({ title, noun, breakdown, scope }: BreakdownPanel
         <PanelNote>Nothing recorded yet.</PanelNote>
       ) : (
         <ChartFrame
-          summary={`Applications by ${noun}: ${shown.map((slice) => `${slice.label} ${sentAndReplied(slice)}`).join("; ")}.`}
           caption={`The solid part is what got a reply, and a rejection counts as one.${
             hidden > 0
               ? ` The largest are drawn. ${hidden === 1 ? "1 more is" : `${String(hidden)} more are`} in the table.`
@@ -47,24 +46,18 @@ export function BreakdownPanel({ title, noun, breakdown, scope }: BreakdownPanel
             })),
           }}
         >
-          <SplitBars
-            labelWidth={96}
-            valueWidth={136}
-            data={shown.map((slice) => {
+          <BarRows
+            rows={shown.map((slice) => {
               const fill = slice.recorded ? "var(--chart-series)" : "var(--chart-neutral)";
 
               return {
                 id: idOf(slice),
-                label: slice.label,
-                valueLabel: sentAndReplied(slice),
+                name: slice.label,
+                value: sentAndReplied(slice),
                 done: slice.replied,
                 open: slice.count - slice.replied,
-                stopped: 0,
-                rest: 0,
                 fill,
                 tint: `color-mix(in oklab, ${fill} 16%, var(--card))`,
-                restFill: fill,
-                marked: false,
               };
             })}
           />

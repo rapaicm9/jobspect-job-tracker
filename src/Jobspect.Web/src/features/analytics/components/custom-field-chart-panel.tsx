@@ -1,7 +1,8 @@
 import { listCustomFieldDefinitions } from "@/features/applications";
 import { formatMonth } from "@/lib/dates";
-import { ChartFrame } from "@/ui/charts/chart-frame";
-import { Bars, OverTime } from "@/ui/charts/charts";
+import { ChartFrame, FITS_ANYWHERE, OnlyTheLatest } from "@/ui/charts/chart-frame";
+import { BarRows } from "@/ui/charts/bar-rows";
+import { OverTime } from "@/ui/charts/charts";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 import { isChartable, type CustomFieldChart } from "../custom-field-chart";
@@ -105,7 +106,6 @@ function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null 
 
       return (
         <ChartFrame
-          summary={`${chart.label}: ${chart.shown.map(({ label, count }) => `${label} ${String(count)}`).join(", ")}.`}
           caption={[
             `From ${of}.`,
             chart.multiple &&
@@ -124,12 +124,12 @@ function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null 
             })),
           }}
         >
-          <Bars
-            data={chart.shown.map(({ label, count, answered }) => ({
+          <BarRows
+            rows={chart.shown.map(({ label, count, answered }) => ({
               id: answered ? `value:${label}` : "none",
-              label,
+              name: label,
               value: count,
-              valueLabel: String(count),
+              done: count,
               fill: answered ? "var(--chart-series)" : "var(--chart-neutral)",
             }))}
           />
@@ -167,7 +167,13 @@ function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null 
       return (
         <ChartFrame
           summary={`${chart.label}, by month: ${applications(answered)} over ${String(chart.months.length)} months.`}
-          caption={`${String(answered)} of ${of} answered.${chart.earlier > 0 ? " Earlier months are in the table." : ""}`}
+          caption={
+            <>
+              {answered} of {of} answered.
+              {chart.earlier > 0 && " Earlier months are in the table."}
+              {chart.months.length > FITS_ANYWHERE && <OnlyTheLatest what="months" />}
+            </>
+          }
           table={{
             caption: `${chart.label} by month`,
             columns: ["Month", "Applications"],

@@ -1,6 +1,6 @@
 import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
-import { SplitBars } from "@/ui/charts/charts";
+import { BarRows } from "@/ui/charts/bar-rows";
 import { Panel, PanelNote } from "@/ui/panel";
 import { StageChip } from "@/ui/stage-chip";
 
@@ -8,7 +8,6 @@ import { applications, formatDays } from "../format";
 import type { Duration } from "../insights";
 import { endedHref, openHref } from "../links";
 import {
-  describeProgress,
   describeStall,
   findStall,
   reachedWithShare,
@@ -41,34 +40,33 @@ export function ProgressPanel({ steps, scope, times }: ProgressPanelProps) {
             {describeStall(steps, stall)}
           </span>
           {stall !== null && (
-            <FigureLink href={endedHref(campaignId, STOPS, stall.stage)} className="text-sm">
+            <FigureLink
+              href={endedHref(campaignId, STOPS, stall.stage)}
+              className="text-sm whitespace-normal"
+            >
               See the {stall.stopped} that stopped
             </FigureLink>
           )}
         </figcaption>
 
-        <div role="img" aria-label={describeProgress(steps)}>
-          <SplitBars
-            tall
-            labelWidth={76}
-            valueWidth={88}
-            data={steps.map((step) => ({
-              id: step.stage,
-              label: step.stage,
-              valueLabel: reachedWithShare(step),
-              done: step.wentFurther,
-              open: step.stillThere,
-              stopped: step.stopped,
-              rest: step.left,
-              fill: STAGE_FILL[step.stage],
-              tint: STAGE_TINT[step.stage],
-              restFill: "var(--outcome-withdrawn)",
-              marked: step.stage === stall?.stage,
-            }))}
-          />
-        </div>
+        <BarRows
+          tall
+          rows={steps.map((step) => ({
+            id: step.stage,
+            name: step.stage,
+            value: reachedWithShare(step),
+            done: step.wentFurther,
+            open: step.stillThere,
+            stopped: step.stopped,
+            rest: step.left,
+            fill: STAGE_FILL[step.stage],
+            tint: STAGE_TINT[step.stage],
+            restFill: "var(--outcome-withdrawn)",
+            marked: step.stage === stall?.stage,
+          }))}
+        />
 
-        {/* Every figure in the chart, in words, and the key to its parts. */}
+        {/* What each part of a bar comes to, and the key to them. */}
         <ul
           aria-label="What became of them at each stage"
           className="grid divide-y divide-border border-t border-border text-sm lg:grid-cols-[auto_auto_auto_auto_1fr_auto] lg:gap-x-5"
@@ -200,7 +198,10 @@ const TINTED: Record<ActiveStage, string> = {
 function Part({ swatch, children }: { swatch: string; children: React.ReactNode }) {
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap">
-      <span aria-hidden="true" className={cn("size-3 shrink-0 rounded-xs", swatch)} />
+      <span
+        aria-hidden="true"
+        className={cn("size-3 shrink-0 rounded-xs forced-color-adjust-none print-exact", swatch)}
+      />
       {children}
     </span>
   );

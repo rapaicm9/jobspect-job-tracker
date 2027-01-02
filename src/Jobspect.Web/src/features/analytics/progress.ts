@@ -135,8 +135,3 @@ export function reachedWithShare({ reached, share }: StageProgress): string {
   const percent = formatShare(share);
   return percent === null ? String(reached) : `${String(reached)} (${percent})`;
 }
-
-/** The chart in one sentence, for anybody who cannot see it. */
-export function describeProgress(steps: StageProgress[]): string {
-  return `How far applications got: ${steps.map((step) => `${step.stage} ${reachedWithShare(step)}`).join(", ")}.`;
-}

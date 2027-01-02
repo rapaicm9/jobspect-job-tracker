@@ -12,8 +12,11 @@ export interface ChartTable {
 }
 
 export interface ChartFrameProps {
-  /** The chart in a sentence. What somebody who cannot see it is given instead. */
-  summary: string;
+  /**
+   * The chart in a sentence, where the drawing is all there is of it. A chart whose
+   * names and figures are text has no need of one.
+   */
+  summary?: string;
   /** What the figures do and do not mean, for everybody. */
   caption?: React.ReactNode;
   table: ChartTable;
@@ -23,16 +26,20 @@ export interface ChartFrameProps {
 /**
  * A chart, and the same figures without it.
  *
- * The drawing is one image to assistive technology, named by its summary, and the
+ * A chart over time is one image to assistive technology, named by its summary. The
  * table holds every value. The table is server-rendered, so it is there whether
  * or not the code that draws ever arrives.
  */
 export function ChartFrame({ summary, caption, table, children }: ChartFrameProps) {
   return (
-    <figure className="flex flex-col gap-3">
-      <div role="img" aria-label={summary}>
-        {children}
-      </div>
+    <figure className="@container flex flex-col gap-3">
+      {summary === undefined ? (
+        children
+      ) : (
+        <div role="img" aria-label={summary}>
+          {children}
+        </div>
+      )}
 
       {caption !== undefined && (
         <figcaption className="max-w-prose text-sm text-muted-foreground">{caption}</figcaption>
@@ -41,6 +48,17 @@ export function ChartFrame({ summary, caption, table, children }: ChartFrameProp
       <FiguresTable {...table} />
     </figure>
   );
+}
+
+/** As many points as even the narrowest phone has room for. */
+export const FITS_ANYWHERE = 8;
+
+/**
+ * Said where a chart over time may have left its older points out for want of room,
+ * which depends on how wide it came out. From 36rem all of them fit.
+ */
+export function OnlyTheLatest({ what }: { what: "weeks" | "months" }) {
+  return <span className="@xl:hidden"> On a narrow screen only the latest {what} are drawn.</span>;
 }
 
 /** The figures of a chart, behind a press. */

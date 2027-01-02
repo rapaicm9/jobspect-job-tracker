@@ -22,7 +22,7 @@ export function Panel({ title, level = 2, titleSize = "sm", action, children }: 
 
   return (
     <section className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <Heading
           className={cn(
             "text-foreground",

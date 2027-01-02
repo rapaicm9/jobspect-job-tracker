@@ -149,10 +149,11 @@ test.describe("the charts", () => {
       // Four rows, as tall as the names beside them.
       expect(box?.height).toBe(128);
     }
-    await expect(charts.locator(".recharts-bar-rectangle path")).toHaveCount(3);
+    await expect(charts.locator("[data-part=done]")).toHaveCount(3);
 
     // A stage with nothing in it still says so. Five of the eight here.
-    await expect(charts.locator(".recharts-label-list text", { hasText: /^0$/ })).toHaveCount(5);
+    const figures = panel(page, "Where applications are now").getByRole("definition");
+    await expect(figures.filter({ hasText: /^0$/ })).toHaveCount(5);
 
     expect(await violations()).toHaveLength(shell.length);
     expect(errors).toEqual([]);
@@ -286,7 +287,7 @@ test.describe("insights", () => {
       "Interview is where the search stalls: 4 of 5 stopped there.",
     );
     await expect(progress.locator("[data-part=stall]")).toHaveCount(1);
-    await expect(progress.locator("svg.recharts-surface")).toContainText("5 (25%)");
+    await expect(progress).toContainText("5 (25%)");
 
     const applied = progress.getByRole("listitem").filter({ hasText: /^Applied/ });
     await expect(applied).toContainText("5 went further");
@@ -342,7 +343,7 @@ test.describe("insights", () => {
   test("say which sources heard back, and keep the ones not recorded", async ({ page }) => {
     await openAsPro(page);
 
-    const chart = panel(page, "Source").locator("svg.recharts-surface");
+    const chart = panel(page, "Source");
     await expect(chart).toContainText("8 sent, 5 replied");
     await expect(chart).toContainText("12 sent, 4 replied");
     await expect(chart).toContainText("Not recorded");
@@ -842,6 +843,187 @@ test.describe("the goal on a keyboard", () => {
   });
 });
 
+test.describe("with little room", () => {
+  const LONG = "Referral from a former colleague at Northbeam";
+  /** Two figures in most weeks, which is what has no room to stand side by side. */
+  const BUSY = {
+    ...INSIGHTS,
+    trend: Array.from({ length: 26 }, (_, week) => ({
+      weekStarting: monday(25 - week),
+      count: 10 + ((week * 7) % 9),
+    })),
+    breakdowns: {
+      source: [
+        { value: "LinkedIn", count: 11, responded: 5 },
+        { value: LONG, count: 8, responded: 4 },
+        { value: null, count: 1, responded: 0 },
+      ],
+      workMode: [{ value: "Remote", count: 20, responded: 9 }],
+    },
+  };
+
+  /** The longest bar of a chart, as a part of the room its panel has. */
+  async function longestBar(page: Page, title: string): Promise<number> {
+    return panel(page, title).evaluate((section) => {
+      const room = section.lastElementChild!.getBoundingClientRect().width;
+      const rows = new Map<number, [number, number]>();
+      for (const part of section.querySelectorAll("[data-part]")) {
+        const { top, left, right } = part.getBoundingClientRect();
+        const [from, to] = rows.get(Math.round(top / 8)) ?? [left, right];
+        rows.set(Math.round(top / 8), [Math.min(from, left), Math.max(to, right)]);
+      }
+      return Math.max(...[...rows.values()].map(([from, to]) => to - from)) / room;
+    });
+  }
+
+  for (const width of [390, 320]) {
+    test.describe(`at ${String(width)}px`, () => {
+      test.use({ viewport: { width, height: 800 } });
+
+      test("bars have the whole width, and names are not cut", async ({ page }) => {
+        await openAsPro(page, { insights: BUSY });
+        await expect(panel(page, "Source").locator("[data-part]").first()).toBeVisible();
+
+        for (const title of ["How far applications got", "Source", "Work mode"]) {
+          expect(await longestBar(page, title), title).toBeGreaterThan(0.9);
+        }
+
+        const name = panel(page, "Source").getByText(LONG).first();
+        expect(await name.evaluate((text) => text.scrollHeight <= text.clientHeight + 1)).toBe(
+          true,
+        );
+      });
+
+      test("no weekly figure is printed over another", async ({ page }) => {
+        await openAsPro(page, { insights: BUSY });
+        const trend = panel(page, "Applications a week");
+        await expect(trend.locator(".recharts-line-dot").first()).toBeVisible();
+
+        const collisions = await trend.evaluate((section) => {
+          const boxes = [...section.querySelectorAll(".recharts-label-list text")].map((text) =>
+            text.getBoundingClientRect(),
+          );
+          return boxes.flatMap((a, index) =>
+            boxes
+              .slice(index + 1)
+              .filter(
+                (b) =>
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5,
+              ),
+          ).length;
+        });
+        expect(collisions).toBe(0);
+        await expect(trend).toContainText("On a narrow screen only the latest weeks are drawn.");
+      });
+
+      test("nothing runs off the side, at twice the text size as well", async ({ page }) => {
+        await openWithPicker(page);
+        const fits = () =>
+          page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+        expect(await fits()).toBe(true);
+
+        const picker = await panel(page, "Custom field").getByLabel("Field").boundingBox();
+        const room = await panel(page, "Custom field").boundingBox();
+        expect(picker!.x + picker!.width).toBeLessThanOrEqual(room!.x + room!.width);
+
+        const figure = panel(page, "Applications a week").locator(
+          ".recharts-label-list text, .recharts-cartesian-axis-tick text",
+        );
+        const sizeOf = () =>
+          figure.first().evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
+        const before = await sizeOf();
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await expect.poll(sizeOf).toBe(before * 2);
+        expect(await fits()).toBe(true);
+      });
+    });
+  }
+
+  async function openWithPicker(page: Page): Promise<void> {
+    const id = "55555555-5555-4555-8555-555555555555";
+    const email = await openAsPro(page, {
+      insights: BUSY,
+      goal: { target: 8, applied: 5 },
+      charts: [
+        {
+          definitionId: id,
+          label: "How many days in the office",
+          type: "SingleSelect",
+          applications: 20,
+          categories: [{ value: "Two days", count: 12 }],
+          numbers: null,
+          periods: null,
+        },
+      ],
+    });
+    await seedCustomFields(email, [
+      {
+        id,
+        label: "How many days in the office",
+        type: "SingleSelect",
+        options: ["Two days"],
+      },
+    ]);
+    await page.reload();
+    await expect(panel(page, "Custom field").getByLabel("Field")).toBeVisible();
+    await expect(panel(page, "Applications a week").locator("svg text").first()).toBeVisible();
+  }
+});
+
+test.describe("where the colours are not ours", () => {
+  test("the charts can be read in a high contrast theme of the other lightness", async ({
+    page,
+  }) => {
+    await openAsPro(page);
+    await page.emulateMedia({ forcedColors: "active", colorScheme: "light" });
+    await expect(
+      panel(page, "Applications a week").locator(".recharts-label-list text").first(),
+    ).toBeVisible();
+
+    const unreadable = await page.getByRole("main").evaluate((main) => {
+      const probe = document.createElement("i");
+      probe.style.color = "CanvasText";
+      main.append(probe);
+      const text = getComputedStyle(probe).color;
+      probe.remove();
+
+      // Painted over by its own outline, text is no more there than in the wrong colour.
+      const isOutlined = (label: Element) =>
+        getComputedStyle(label).stroke !== "none" &&
+        !getComputedStyle(label).paintOrder.startsWith("stroke");
+
+      return [...main.querySelectorAll("svg text")]
+        .filter((label) => getComputedStyle(label).fill !== text || isOutlined(label))
+        .map((label) => label.textContent);
+    });
+    expect(unreadable).toEqual([]);
+  });
+
+  test("the page prints dark on white, without what can only be pressed", async ({ page }) => {
+    await openAsPro(page);
+    await page.emulateMedia({ media: "print" });
+
+    const printed = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const light = document.createElement("canvas").getContext("2d")!;
+      const lightnessOf = (token: string) => {
+        light.fillStyle = style.getPropertyValue(token).trim();
+        light.fillRect(0, 0, 1, 1);
+        return light.getImageData(0, 0, 1, 1).data[0]!;
+      };
+      return { text: lightnessOf("--foreground"), ground: lightnessOf("--card") };
+    });
+    expect(printed.text).toBeLessThan(80);
+    expect(printed.ground).toBe(255);
+
+    await expect(page.getByRole("banner")).toBeHidden();
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  });
+});
+
 test.describe("the custom-field chart", () => {
   const REMOTE = "11111111-1111-4111-8111-111111111111";
   const SALARY = "22222222-2222-4222-8222-222222222222";
@@ -884,7 +1066,7 @@ test.describe("the custom-field chart", () => {
     await openWithFields(page);
     const field = panel(page, "Custom field");
 
-    await expect(field.locator("svg.recharts-surface")).toContainText("Not answered");
+    await expect(field).toContainText("Not answered");
     await expect(field.getByRole("option")).toHaveText([
       "Remote policy",
       "Salary asked (archived)",

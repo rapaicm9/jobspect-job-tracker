@@ -140,7 +140,7 @@ export function GoalControls({ target, canSet }: GoalControlsProps) {
           />
         </div>
       ) : (
-        <div key="buttons" className="flex items-center gap-2">
+        <div key="buttons" className="flex flex-wrap items-center gap-2">
           {canSet && (
             <Button ref={opener} type="button" size="sm" variant="outline" onClick={open}>
               {target === null ? "Set a goal" : "Change goal"}

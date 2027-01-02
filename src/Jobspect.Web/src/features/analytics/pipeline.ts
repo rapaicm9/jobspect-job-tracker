@@ -83,11 +83,6 @@ export function toGroups({ stages }: Overview): {
   };
 }
 
-/** One group of the chart in a sentence, for anybody who cannot see it. */
-export function describeGroup({ stages }: StageGroup): string {
-  return `${stages.map(({ stage, count }) => `${stage} ${String(count)}`).join(", ")}.`;
-}
-
 export function describeUnplaced(unplaced: number): string | null {
   if (unplaced === 0) return null;
 

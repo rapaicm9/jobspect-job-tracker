@@ -1,18 +1,12 @@
 import { isActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { FiguresTable } from "@/ui/charts/chart-frame";
-import { Bars } from "@/ui/charts/charts";
+import { BarRows } from "@/ui/charts/bar-rows";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 import { applications } from "../format";
 import { endedHref, openHref } from "../links";
-import {
-  describeGroup,
-  describeUnplaced,
-  toGroups,
-  type StageCount,
-  type StageGroup,
-} from "../pipeline";
+import { describeUnplaced, toGroups, type StageCount, type StageGroup } from "../pipeline";
 import type { OverviewRead } from "../queries/read-overview";
 import type { Scope } from "../scope";
 import { STAGE_FILL } from "../stage-fill";
@@ -101,50 +95,28 @@ function Group({ name, href, group, max, campaignId, className }: GroupProps) {
         {group.count === 0 ? title : <FigureLink href={href}>{title}</FigureLink>}
       </h3>
 
-      <div className="grid grid-cols-[4.75rem_1fr] gap-x-2">
-        {/* The names are text rather than part of the drawing, so that they can be
-            pressed. Each is as tall as the bar beside it. */}
-        <ul className="text-sm">
-          {group.stages.map((stage) => (
-            <li key={stage.stage} className="flex h-8 pointer-coarse:h-11">
-              <StageName {...stage} campaignId={campaignId} />
-            </li>
-          ))}
-        </ul>
-
-        <div
-          role="img"
-          aria-label={`Applications that are ${name}: ${describeGroup(group)}`}
-          className="relative"
-        >
-          <div className="absolute inset-0">
-            <Bars
-              unnamed
-              max={max}
-              data={group.stages.map(({ stage, count }) => ({
-                id: stage,
-                label: stage,
-                value: count,
-                valueLabel: String(count),
-                fill: STAGE_FILL[stage],
-              }))}
-            />
-          </div>
-        </div>
-      </div>
+      <BarRows
+        max={max}
+        rows={group.stages.map((stage) => ({
+          id: stage.stage,
+          name: <StageName {...stage} campaignId={campaignId} />,
+          value: stage.count,
+          done: stage.count,
+          fill: STAGE_FILL[stage.stage],
+        }))}
+      />
     </div>
   );
 }
 
 function StageName({ stage, count, campaignId }: StageCount & { campaignId: string | null }) {
   if (count === 0 || stage === "Unknown") {
-    return <span className="self-center text-muted-foreground">{stage}</span>;
+    return <span className="text-muted-foreground">{stage}</span>;
   }
 
   return (
     <FigureLink
       href={isActiveStage(stage) ? openHref(campaignId, stage) : endedHref(campaignId, [stage])}
-      className="w-full"
     >
       {stage}
       <span className="sr-only">, {applications(count)}</span>

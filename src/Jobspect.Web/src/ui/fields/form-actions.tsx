@@ -45,7 +45,7 @@ export function FormActions({
   cancelLabel = "Cancel",
 }: FormActionsProps) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Still there to hold focus while it waits. Otherwise a keyboard that pressed
           it is at the top of the page by the time there is an answer. */}
       <Button type="submit" disabled={pending} focusableWhenDisabled>
