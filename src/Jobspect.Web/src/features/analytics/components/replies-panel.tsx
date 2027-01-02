@@ -4,6 +4,7 @@ import { applications, formatDays, formatShare } from "../format";
 import type { Duration, Insights } from "../insights";
 import type { Scope } from "../scope";
 
+import { Figure, Figures } from "./figure";
 import { ScopeName } from "./scope-name";
 
 /** The sample beside the median, which is what says how far to believe it. */
@@ -31,39 +32,20 @@ export function RepliesPanel({ insights, scope }: { insights: Insights; scope: S
   return (
     <Panel title="Replies" action={<ScopeName scope={scope} />}>
       <div className="flex flex-col gap-4">
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
-          <Reply name="Got a reply" {...replyFigure(insights)} />
-          <Reply
+        <Figures>
+          <Figure name="Got a reply" {...replyFigure(insights)} />
+          <Figure
             name="To a first reply"
             value={formatDays(toFirstResponse.days)}
             note={from(toFirstResponse)}
           />
-          <Reply name="To an offer" value={formatDays(toOffer.days)} note={from(toOffer)} />
-        </dl>
+          <Figure name="To an offer" value={formatDays(toOffer.days)} note={from(toOffer)} />
+        </Figures>
         <PanelNote>
           A rejection counts as a reply. Being ghosted or withdrawing does not. Times are medians,
           so one very late reply does not move them.
         </PanelNote>
       </div>
     </Panel>
-  );
-}
-
-/** An absent figure is said in words, never as a zero, and keeps its place. */
-function Reply({ name, value, note }: { name: string; value: string | null; note?: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 max-sm:flex-row max-sm:items-baseline max-sm:justify-between max-sm:gap-4">
-      <dt className="text-sm text-muted-foreground">{name}</dt>
-      <dd className="max-sm:text-right">
-        {value === null ? (
-          <span className="text-sm text-muted-foreground">Not enough data</span>
-        ) : (
-          <span className="font-medium text-foreground tabular-nums">{value}</span>
-        )}
-        {note !== undefined && (
-          <span className="block text-xs text-muted-foreground tabular-nums">{note}</span>
-        )}
-      </dd>
-    </div>
   );
 }

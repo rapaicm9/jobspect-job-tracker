@@ -267,9 +267,12 @@ test.describe("insights", () => {
     await seedApplications(email, [{}]);
     await page.goto("/analytics");
 
-    const locked = panel(page, "Insights");
-    await expect(locked).toContainText("Part of Pro.");
-    await expect(locked).toContainText("Response, interview and offer rates");
+    const locked = panel(page, "What Pro adds");
+    await expect(locked).toContainText("From what you have already recorded, Pro shows:");
+    await expect(locked).toContainText("How many get a reply, and how long it takes");
+    // Once, for the whole page.
+    await expect(page.getByRole("link", { name: "See what Pro includes" })).toHaveCount(1);
+    await expect(page.getByRole("main")).not.toContainText("how long each stage takes");
 
     const requests = await analyticsRequests(email);
     expect(requests).toContain("overview");
@@ -343,7 +346,7 @@ test.describe("insights", () => {
   test("say which sources heard back, and keep the ones not recorded", async ({ page }) => {
     await openAsPro(page);
 
-    const chart = panel(page, "Source");
+    const chart = panel(page, "Where you found them");
     await expect(chart).toContainText("8 sent, 5 replied");
     await expect(chart).toContainText("12 sent, 4 replied");
     await expect(chart).toContainText("Not recorded");
@@ -354,7 +357,7 @@ test.describe("insights", () => {
 
     const trend = panel(page, "Applications a week");
     await expect(trend.locator(".recharts-line-dot")).toHaveCount(6);
-    await expect(trend).toContainText("The last point is this week");
+    await expect(trend).toContainText("The last point is this week so far.");
 
     await seedAnalytics(email, { insights: { ...INSIGHTS, trend: INSIGHTS.trend.slice(-1) } });
     await page.reload();
@@ -404,7 +407,7 @@ test.describe("the weekly goal", () => {
     await registerThroughTheForm(page, anEmail());
     await page.goto("/analytics");
 
-    await expect(panel(page, "Insights")).toContainText("A weekly goal");
+    await expect(panel(page, "What Pro adds")).toContainText("against a goal you set");
     await expect(weeklyGoal(page)).toHaveCount(0);
   });
 
@@ -426,7 +429,7 @@ test.describe("the weekly goal", () => {
     await question.getByRole("button", { name: "Clear goal" }).click();
 
     await expect(goal).toHaveCount(0);
-    await expect(panel(page, "Insights")).toContainText("A weekly goal");
+    await expect(panel(page, "What Pro adds")).toContainText("against a goal you set");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
@@ -477,7 +480,9 @@ test.describe("the weekly goal", () => {
     await expect(trend.locator(".recharts-reference-line")).toHaveCount(1);
 
     await page.goto(`/analytics?campaignId=${second}`);
-    await expect(trend).toContainText("Your weekly goal covers all campaigns");
+    await expect(trend).toContainText(
+      "Your weekly goal covers all campaigns, so this chart leaves it out.",
+    );
     await expect(trend.locator(".recharts-line-dot")).toHaveCount(6);
     await expect(trend.locator(".recharts-reference-line")).toHaveCount(0);
     await expect(weeklyGoal(page)).toContainText("5 of 8");
@@ -493,7 +498,7 @@ test.describe("reading order", () => {
       "Where applications are now",
       "Replies",
       "Applications a week",
-      "Source",
+      "Where you found them",
       "Work mode",
       "Custom field",
     ]);
@@ -510,7 +515,7 @@ test.describe("reading order", () => {
     await seedApplications(email, [{}]);
     await page.goto("/analytics");
 
-    await expect(panelTitles(page)).toHaveText(["Where applications are now", "Insights"]);
+    await expect(panelTitles(page)).toHaveText(["Where applications are now", "What Pro adds"]);
   });
 
   test("keeps the goal when the chart it sits in could not be read", async ({ page }) => {
@@ -605,7 +610,11 @@ test.describe("the way to the applications behind a figure", () => {
     await page.goto(`/analytics?campaignId=${second}`);
 
     await expect(page.getByText(/^Contracting: 20 applications since /)).toBeVisible();
-    for (const title of ["How far applications got", "Where applications are now", "Source"]) {
+    for (const title of [
+      "How far applications got",
+      "Where applications are now",
+      "Where you found them",
+    ]) {
       await expect(panel(page, title)).toContainText("Contracting");
     }
     // The goal is the account's, whichever campaign is being read.
@@ -684,8 +693,16 @@ test.describe("on a slow connection", () => {
 
   test("says that it is loading, and shows each part as it arrives", async ({ page }) => {
     const email = await openAsPro(page);
+    // From another screen, which is when there is a wait to fill. On a first load the
+    // header waits for the same slow reads, and nothing at all is sent before them. The
+    // loading screen is fetched ahead, by the link to it, so that has to be done.
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
     await setOutage(email, SLOW);
-    await page.reload({ waitUntil: "commit" });
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: "Analytics" })
+      .click();
 
     const main = page.getByRole("main");
     await expect(main.getByRole("status").first()).toHaveText("Loading your analytics…");
@@ -843,6 +860,76 @@ test.describe("the goal on a keyboard", () => {
   });
 });
 
+test.describe("in words", () => {
+  test("every table says whose it is, and how to put it away", async ({ page }) => {
+    await openAsPro(page);
+
+    const toggles = page.getByRole("main").locator("summary");
+    const names = await toggles.allInnerTexts();
+    expect(new Set(names).size, names.join(" | ")).toBe(names.length);
+
+    const now = panel(page, "Where applications are now").locator("summary");
+    await expect(now).toContainText("Show as a table");
+    await now.click();
+    await expect(now.getByText("Hide the table")).toBeVisible();
+    await expect(now.getByText("Show as a table")).toBeHidden();
+  });
+
+  test("the weekly chart says what its dates are, and its table has the empty weeks", async ({
+    page,
+  }) => {
+    await openAsPro(page, { goal: { target: 8, applied: 5 } });
+    const trend = panel(page, "Applications a week");
+
+    await expect(trend).toContainText("Each date is the Monday the week began.");
+    // The most, this week and the goal, for whoever cannot see the line.
+    await expect(trend.locator("div[role=img]")).toHaveAccessibleName(
+      /^20 applications sent over 6 weeks, most in the week of .+ with 8\. This week so far: 5\. Weekly goal: 8\.$/,
+    );
+
+    await trend.locator("summary").click();
+    await expect(trend.getByRole("row")).toHaveCount(1 + 6);
+
+    // First and last, whatever there is room for between them.
+    const dates = trend.locator(".recharts-cartesian-axis-tick-value");
+    await expect(dates.first()).toHaveText(dayAndMonth(monday(5)));
+    await expect(dates.last()).toHaveText(dayAndMonth(monday(0)));
+  });
+
+  test("a point says which week it is", async ({ page }) => {
+    await openAsPro(page);
+    const dot = panel(page, "Applications a week").locator(".recharts-line-dot").nth(2);
+    await dot.scrollIntoViewIfNeeded();
+    await dot.hover({ force: true });
+
+    await expect(page.locator(".recharts-tooltip-wrapper")).toHaveText(
+      `Week of ${dayAndMonth(monday(3))}: 7 applications`,
+    );
+  });
+
+  test("skipping a stage is only brought up where it happened", async ({ page }) => {
+    const email = await openAsPro(page);
+    const progress = panel(page, "How far applications got");
+    await expect(progress).toContainText("Some applications skipped a stage");
+
+    const stages = INSIGHTS.stages.map((stage) =>
+      stage.stage === "Screening" ? { ...stage, reached: 6, wentFurther: 6 } : stage,
+    );
+    await seedAnalytics(email, { insights: { ...INSIGHTS, stages } });
+    await page.reload();
+    await expect(progress).toContainText("Percentages are of everything you applied to.");
+    await expect(progress).not.toContainText("skipped a stage");
+  });
+
+  function dayAndMonth(date: string): string {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+    }).format(new Date(`${date}T00:00:00Z`));
+  }
+});
+
 test.describe("with little room", () => {
   const LONG = "Referral from a former colleague at Northbeam";
   /** Two figures in most weeks, which is what has no room to stand side by side. */
@@ -864,6 +951,9 @@ test.describe("with little room", () => {
 
   /** The longest bar of a chart, as a part of the room its panel has. */
   async function longestBar(page: Page, title: string): Promise<number> {
+    // Each chart is drawn when it is ready, and not with the others.
+    await expect(panel(page, title).locator("[data-part]").first()).toBeVisible();
+
     return panel(page, title).evaluate((section) => {
       const room = section.lastElementChild!.getBoundingClientRect().width;
       const rows = new Map<number, [number, number]>();
@@ -882,13 +972,11 @@ test.describe("with little room", () => {
 
       test("bars have the whole width, and names are not cut", async ({ page }) => {
         await openAsPro(page, { insights: BUSY });
-        await expect(panel(page, "Source").locator("[data-part]").first()).toBeVisible();
-
-        for (const title of ["How far applications got", "Source", "Work mode"]) {
+        for (const title of ["How far applications got", "Where you found them", "Work mode"]) {
           expect(await longestBar(page, title), title).toBeGreaterThan(0.9);
         }
 
-        const name = panel(page, "Source").getByText(LONG).first();
+        const name = panel(page, "Where you found them").getByText(LONG).first();
         expect(await name.evaluate((text) => text.scrollHeight <= text.clientHeight + 1)).toBe(
           true,
         );
@@ -928,7 +1016,7 @@ test.describe("with little room", () => {
         expect(picker!.x + picker!.width).toBeLessThanOrEqual(room!.x + room!.width);
 
         const figure = panel(page, "Applications a week").locator(
-          ".recharts-label-list text, .recharts-cartesian-axis-tick text",
+          ".recharts-label-list text, .recharts-cartesian-axis-tick-value",
         );
         const sizeOf = () =>
           figure.first().evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
@@ -1066,7 +1154,7 @@ test.describe("the custom-field chart", () => {
     await openWithFields(page);
     const field = panel(page, "Custom field");
 
-    await expect(field).toContainText("Not answered");
+    await expect(field).toContainText("1 of 4 applications answered.");
     await expect(field.getByRole("option")).toHaveText([
       "Remote policy",
       "Salary asked (archived)",
@@ -1078,6 +1166,56 @@ test.describe("the custom-field chart", () => {
 
     await page.reload();
     await expect(field.getByLabel("Field")).toHaveValue(SALARY);
+  });
+
+  test("does not let the ones without an answer be the longest bar", async ({ page }) => {
+    await openWithFields(page);
+    const field = panel(page, "Custom field");
+
+    await expect(field.getByRole("definition")).toHaveText(["1"]);
+    await expect(field).toContainText("1 of 4 applications answered.");
+    await field.locator("summary").click();
+    await expect(field.getByRole("row", { name: "Not answered 3" })).toBeVisible();
+  });
+
+  test("says what a number field comes to without statistics", async ({ page }) => {
+    const figures = (answered: number) => ({
+      charts: [
+        chart(SALARY, "Salary asked", {
+          type: "Number",
+          numbers: {
+            answered,
+            minimum: 38000,
+            lowerQuartile: 46500,
+            median: 54000,
+            upperQuartile: 61250,
+            maximum: 82000,
+          },
+        }),
+      ],
+    });
+    const email = await openAsPro(page, figures(34));
+    await seedCustomFields(email, [{ id: SALARY, label: "Salary asked", type: "Number" }]);
+    await page.reload();
+
+    const field = panel(page, "Custom field");
+    await expect(field).toContainText("The middle54,000");
+    await expect(field).toContainText("Half are between46,500 and 61,250");
+    await expect(field).toContainText("Lowest and highest38,000 and 82,000");
+
+    await seedAnalytics(email, { insights: INSIGHTS, ...figures(3) });
+    await page.reload();
+    await expect(field).toContainText("Lowest and highest38,000 and 82,000");
+    await expect(field).not.toContainText("The middle");
+  });
+
+  test("leads to where a field is made, when there is none to chart", async ({ page }) => {
+    await openAsPro(page);
+
+    const field = panel(page, "Custom field");
+    await expect(field).toContainText("You have no select, number or date fields yet.");
+    await field.getByRole("link", { name: "Add a custom field" }).click();
+    await expect(page).toHaveURL(/\/settings\/custom-fields$/);
   });
 
   test("shows a choice at once and the old chart as old, until the new one is here", async ({
@@ -1138,11 +1276,6 @@ test.describe("the custom-field chart", () => {
     await expect(field).toContainText("That field cannot be charted.");
     await field.getByLabel("Field").selectOption(REMOTE);
     await expect(field.locator("svg.recharts-surface")).toBeVisible();
-  });
-
-  test("says what could be charted when nothing can", async ({ page }) => {
-    await openAsPro(page);
-    await expect(panel(page, "Custom field")).toContainText("this account has none yet");
   });
 });
 

@@ -54,7 +54,7 @@ function Progress({ goal, scoped }: { goal: Goal; scoped: boolean }) {
   if (goal.kind === "unset") {
     return (
       <PanelNote>
-        Decide how many applications to send each week, and see how far this one has got.
+        Choose how many applications to send each week, and see this week&apos;s count against it.
       </PanelNote>
     );
   }

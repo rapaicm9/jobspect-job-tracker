@@ -22,8 +22,8 @@ import { useBox, type Box } from "./use-box";
 export interface TimeCanvasProps {
   data: TimeDatum[];
   shape: "line" | "columns";
-  /** What one value counts, for the tooltip. */
-  unit: string;
+  /** What one point stands for. A week goes by the day it began. */
+  span: "week" | "month";
   /** `from` is the first point it applies to, by its place in the data. */
   reference?: { value: number; label: string; from: number };
 }
@@ -33,6 +33,12 @@ const SHORTEST_REFERENCE = 16;
 
 /** From one point to the next, in rem. Two figures side by side need this much. */
 const LEAST_PER_POINT = 1.2;
+
+/** In rem, so that the first and the last date stay on the page. */
+const HALF_A_DATE = 1.375;
+
+/** From one date to the next, in rem. "Sept 2026" is longer than "14 Sept". */
+const DATE_NEEDS = { week: 3.5, month: 4.75 };
 
 const TICK = { fill: "var(--muted-foreground)", fontSize: "0.75rem" };
 
@@ -49,7 +55,7 @@ export default function TimeCanvas(props: TimeCanvasProps) {
 function Drawing({
   data: all,
   shape,
-  unit,
+  span,
   reference: asked,
   box: { width, height, rem },
 }: TimeCanvasProps & { box: Box }) {
@@ -57,9 +63,9 @@ function Drawing({
   const isNamedBeside = width >= 14 * rem;
   const margin = {
     top: 1.5 * rem,
-    right: (asked !== undefined && isNamedBeside ? 4 : 1) * rem,
+    right: (asked !== undefined && isNamedBeside ? 4 : HALF_A_DATE) * rem,
     bottom: 0,
-    left: rem,
+    left: HALF_A_DATE * rem,
   };
   const room = width - margin.left - margin.right;
   // The latest that fit. The table has the rest.
@@ -78,20 +84,28 @@ function Drawing({
         tickLine={false}
         tick={TICK}
         height={1.875 * rem}
-        minTickGap={rem}
+        interval={0}
+        ticks={datesFor(data, room / (DATE_NEEDS[span] * rem))}
       />
       <YAxis hide allowDecimals={false} domain={[0, atLeastOne]} />
-      {/* An extra for a pointer. Every value is already on its mark. */}
+      {/* An extra for a pointer. Every value is already on its mark, and this has the
+          date of the ones the axis has no room for. */}
       <Tooltip
         isAnimationActive={false}
         cursor={{ stroke: "var(--border-strong)", fill: "var(--muted)" }}
-        formatter={(value) => [String(value), unit]}
-        contentStyle={{
-          background: "var(--popover)",
-          borderColor: "var(--border)",
-          borderRadius: 8,
-          color: "var(--popover-foreground)",
-          fontSize: "0.8125rem",
+        // Over the plot. Beside its point it hides the figures of the next ones.
+        position={{ y: -8 }}
+        allowEscapeViewBox={{ x: false, y: true }}
+        content={({ active, payload, label }) => {
+          const count = payload[0]?.value;
+          if (!active || count === undefined) return null;
+
+          return (
+            <p className="rounded-lg border border-border-strong bg-popover px-2.5 py-1 shadow-md text-sm whitespace-nowrap text-popover-foreground">
+              {span === "week" && "Week of "}
+              {label}: {count} {Number(count) === 1 ? "application" : "applications"}
+            </p>
+          );
         }}
       />
     </>
@@ -164,6 +178,19 @@ function Drawing({
       </Bar>
     </BarChart>
   );
+}
+
+/**
+ * The dates the axis prints: the last, every so many before it, and the first. Evenly
+ * spaced from the end, because the end is now. The one the first would run into goes.
+ */
+function datesFor(data: TimeDatum[], fit: number): string[] {
+  const last = data.length - 1;
+  const step = Math.max(1, Math.ceil(last / Math.max(1, fit)));
+  const at = data.map((_, index) => index).filter((index) => (last - index) % step === 0);
+  if (at[0] !== 0) at.splice(0, at.length > 1 ? 1 : 0, 0);
+
+  return at.flatMap((index) => data[index]?.label ?? []);
 }
 
 interface FigureProps extends LabelProps {

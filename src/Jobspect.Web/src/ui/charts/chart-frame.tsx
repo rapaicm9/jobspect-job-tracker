@@ -72,7 +72,11 @@ export function FiguresTable({ caption, columns, rows }: ChartTable) {
           aria-hidden="true"
           className="size-4 transition-transform group-open:rotate-90"
         />
-        Show as a table
+        <span className="group-open:hidden">Show as a table</span>
+        <span className="hidden group-open:inline">Hide the table</span>
+        {/* There is one of these under most charts, and a list of them has to tell them
+            apart. */}
+        <span className="sr-only">: {caption}</span>
       </summary>
       {/* No wider than a name and its figure can be read across. */}
       <Table

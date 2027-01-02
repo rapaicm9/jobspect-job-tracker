@@ -135,3 +135,8 @@ export function reachedWithShare({ reached, share }: StageProgress): string {
   const percent = formatShare(share);
   return percent === null ? String(reached) : `${String(reached)} (${percent})`;
 }
+
+/** Whether more got to some stage than to the one before it, which looks like a mistake. */
+export function skippedAStage(steps: StageProgress[]): boolean {
+  return steps.some((step, index) => step.reached > (steps[index - 1]?.reached ?? step.reached));
+}

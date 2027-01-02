@@ -23,26 +23,30 @@ import { TrendPanel } from "./trend-panel";
 
 const INCLUDED = [
   "How far applications get, where they stall, and how they end",
-  "Response, interview and offer rates",
-  "How long a reply takes, and how long each stage lasts",
-  "Applications sent each week",
+  "How many get a reply, and how long it takes",
+  "How long each stage lasts",
+  "How many you send each week, against a goal you set",
   "Which sources and work modes get replies",
-  "A weekly goal, and how close you are to it",
   "Charts of your own custom fields",
 ];
 
 /** What the plan would add, said in full rather than left out of the screen. */
-function LockedInsights() {
+function LockedInsights({ isEmpty = false }: { isEmpty?: boolean }) {
   return (
-    <Panel title="Insights">
+    <Panel title="What Pro adds">
       <div className="flex flex-col gap-3">
-        <PanelNote>Part of Pro. It would show, from what you have already recorded:</PanelNote>
+        <PanelNote>
+          {isEmpty
+            ? "Once you have recorded applications, Pro shows:"
+            : "From what you have already recorded, Pro shows:"}
+        </PanelNote>
         <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
           {INCLUDED.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-        <UpgradePrompt entitlement="FullAnalytics" />
+        {/* The link alone. The heading has said whose these are. */}
+        <UpgradePrompt entitlement="FullAnalytics">{""}</UpgradePrompt>
       </div>
     </Panel>
   );
@@ -67,7 +71,8 @@ function NothingRecorded({ scope }: { scope: Scope | null }) {
         {scope === null ? "Nothing to measure yet" : `Nothing in ${nameOf(scope)} yet`}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Record your first application and this page starts filling in.
+        {scope === null ? "Record your first application" : "Add an application to it"} and this
+        page starts filling in.
       </p>
       <div className="mt-4 flex justify-center">
         <AddApplicationButton campaignId={scope?.id ?? null} />
@@ -133,7 +138,7 @@ export async function Dashboard(props: DashboardProps) {
         {(read.kind === "failed" || read.goal.kind === "set") && (
           <GoalPanel read={read} access={access} scoped={scope !== null} />
         )}
-        <LockedInsights />
+        <LockedInsights isEmpty={isEmpty} />
       </>
     );
   }
@@ -192,7 +197,7 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
       <Suspense
         fallback={
           <div className="grid items-start gap-6 lg:grid-cols-2">
-            <PanelSkeleton title="Source" className="h-65 max-sm:h-99" />
+            <PanelSkeleton title="Where you found them" className="h-65 max-sm:h-99" />
             <PanelSkeleton title="Work mode" className="h-49 max-sm:h-75" />
           </div>
         }
@@ -202,7 +207,7 @@ function FullDashboard({ access, overview, goal, insights, scope, field }: Dashb
 
       {/* Two reads of its own, one after the other. */}
       {access === "full" && (
-        <Suspense fallback={<PanelSkeleton title="Custom field" className="h-49 max-sm:h-70" />}>
+        <Suspense fallback={<PanelSkeleton title="Custom field" className="h-41 max-sm:h-58" />}>
           <CustomFieldChartPanel field={field} scope={scope} failures={failures} />
         </Suspense>
       )}
@@ -282,7 +287,12 @@ async function BreakdownSlot({ insights: reading, scope }: SlotProps) {
   return (
     // Each as tall as what is in it, or opening one table stretches both.
     <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
-      <BreakdownPanel title="Source" noun="source" breakdown={insights.sources} scope={scope} />
+      <BreakdownPanel
+        title="Where you found them"
+        noun="source"
+        breakdown={insights.sources}
+        scope={scope}
+      />
       <BreakdownPanel
         title="Work mode"
         noun="work mode"

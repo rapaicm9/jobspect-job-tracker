@@ -40,7 +40,12 @@ describe("the weekly trend", () => {
 
     expect(trend.weeks).toHaveLength(TREND_WEEKS);
     expect(trend.earlier).toBe(1);
-    expect(trend.recorded).toHaveLength(2);
+
+    // The table has the line's own weeks, the empty ones too, and outside it only the
+    // weeks there is something to say about.
+    expect(trend.listed).toHaveLength(TREND_WEEKS + 1);
+    expect(trend.listed[0]).toEqual({ weekStarting: "0021-08-02", count: 1 });
+    expect(trend.listed.at(-1)).toEqual({ weekStarting: "2026-08-17", count: 0 });
   });
 
   it("does not let a future date push the present off the line", () => {

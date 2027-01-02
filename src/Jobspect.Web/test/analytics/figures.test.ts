@@ -8,6 +8,7 @@ import {
   describeStall,
   FEWEST_TO_NAME_A_STALL,
   findStall,
+  skippedAStage,
   toProgress,
   type StageProgress,
 } from "@/features/analytics/progress";
@@ -163,6 +164,23 @@ describe("what became of them at each stage", () => {
 
     expect(applied).toMatchObject({ stopped: 0, left: 2 });
     expect(applied?.ended).toEqual([{ outcome: UNKNOWN_STAGE, count: 2 }]);
+  });
+
+  it("says when more got to a stage than to the one before it", () => {
+    const steps = (screening: number, interview: number) =>
+      toProgress(
+        [
+          sent("Applied", 5, 5),
+          sent("Screening", 0, screening),
+          sent("Interview", 0, interview),
+          sent("Offer", 0, 1),
+        ],
+        10,
+      );
+
+    expect(skippedAStage(steps(3, 5))).toBe(true);
+    expect(skippedAStage(steps(5, 3))).toBe(false);
+    expect(skippedAStage(steps(3, 3))).toBe(false);
   });
 
   it("names the stage that stops the largest share, not the largest number", () => {

@@ -5,9 +5,7 @@ export function PageIntro({ children }: { children: React.ReactNode }) {
       <h1 className="text-2xl font-semibold tracking-tight text-foreground outline-none">
         Analytics
       </h1>
-      <p className="text-sm text-muted-foreground">
-        How the search is going: where applications stall, and how long each stage takes.
-      </p>
+      <p className="text-sm text-muted-foreground">How your search is going.</p>
       {children}
     </div>
   );

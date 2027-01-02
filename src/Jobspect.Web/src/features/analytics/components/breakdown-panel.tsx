@@ -2,7 +2,7 @@ import { ChartFrame } from "@/ui/charts/chart-frame";
 import { BarRows } from "@/ui/charts/bar-rows";
 import { Panel, PanelNote } from "@/ui/panel";
 
-import type { Breakdown, Slice } from "../breakdown";
+import { SHOWN_SLICES, type Breakdown, type Slice } from "../breakdown";
 import type { Scope } from "../scope";
 
 import { ScopeName } from "./scope-name";
@@ -16,8 +16,13 @@ function idOf({ recorded, label }: Slice): string {
   return recorded ? `value:${label}` : "none";
 }
 
+function capitalise(noun: string): string {
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`;
+}
+
 export interface BreakdownPanelProps {
   title: string;
+  /** What the field is called where it is filled in. */
   noun: string;
   breakdown: Breakdown;
   scope: Scope | null;
@@ -32,14 +37,14 @@ export function BreakdownPanel({ title, noun, breakdown, scope }: BreakdownPanel
         <PanelNote>Nothing recorded yet.</PanelNote>
       ) : (
         <ChartFrame
-          caption={`The solid part is what got a reply, and a rejection counts as one.${
+          caption={`The solid part got a reply, and a rejection counts as one.${
             hidden > 0
-              ? ` The largest are drawn. ${hidden === 1 ? "1 more is" : `${String(hidden)} more are`} in the table.`
+              ? ` The chart has the ${String(SHOWN_SLICES)} largest, and the table has them all.`
               : ""
           }`}
           table={{
             caption: `Applications by ${noun}`,
-            columns: [title, "Sent", "Replied"],
+            columns: [capitalise(noun), "Sent", "Replied"],
             rows: all.map((slice) => ({
               key: idOf(slice),
               cells: [slice.label, String(slice.count), String(slice.replied)],

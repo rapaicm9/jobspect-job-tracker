@@ -17,6 +17,10 @@ function weekCount(count: number): string {
   return count === 1 ? "1 week" : `${String(count)} weeks`;
 }
 
+function nameOfWeek({ weekStarting }: { weekStarting: string }): string {
+  return formatDayAndMonth(weekStarting) ?? weekStarting;
+}
+
 export interface TrendPanelProps {
   points: WeekResponse[];
   goalRead: GoalRead;
@@ -49,7 +53,7 @@ interface TrendProps {
 }
 
 function Trend({ points, goal, scoped }: TrendProps) {
-  const { weeks, recorded, earlier, later } = toTrend(points, goal?.weekStart ?? null);
+  const { weeks, listed, earlier, later } = toTrend(points, goal?.weekStart ?? null);
   const sent = weeks.reduce((sum, { count }) => sum + count, 0);
   const current = weeks.find(({ inProgress }) => inProgress);
   const target = goal?.kind === "set" ? goal.target : null;
@@ -61,7 +65,7 @@ function Trend({ points, goal, scoped }: TrendProps) {
   );
 
   if (weeks.length === 0) {
-    return <PanelNote>No application has an applied date up to this week.</PanelNote>;
+    return <PanelNote>You have no application dated this week or earlier.</PanelNote>;
   }
 
   if (weeks.length < FEWEST_WEEKS_FOR_A_LINE) {
@@ -73,22 +77,31 @@ function Trend({ points, goal, scoped }: TrendProps) {
           {current !== undefined && `, ${String(current.count)} of them this week`}
         </p>
         <PanelNote>
-          A line appears after {FEWEST_WEEKS_FOR_A_LINE} weeks. Fewer than that shows a direction
-          that may not be there.
+          The chart appears after {FEWEST_WEEKS_FOR_A_LINE} weeks. With fewer, it could show a trend
+          that is not there.
         </PanelNote>
       </div>
     );
   }
 
-  const left = [
-    earlier > 0 && `${weekCount(earlier)} further back`,
+  const beyond = [
+    earlier > 0 && `${weekCount(earlier)} from before`,
     later > 0 && `${weekCount(later)} after this one`,
   ].filter((part) => part !== false);
+
+  const most = weeks.reduce((best, week) => (week.count > best.count ? week : best));
+  const summary = [
+    `${applications(sent)} sent over ${weekCount(weeks.length)}, most in the week of ${nameOfWeek(most)} with ${String(most.count)}.`,
+    current !== undefined && `This week so far: ${String(current.count)}.`,
+    target !== null && !scoped && `Weekly goal: ${String(target)}.`,
+  ]
+    .filter((sentence) => sentence !== false)
+    .join(" ");
 
   const table: ChartTable = {
     caption: "Applications sent each week",
     columns: ["Week starting", "Applications"],
-    rows: recorded.map(({ weekStarting, count }) => ({
+    rows: listed.map(({ weekStarting, count }) => ({
       key: weekStarting,
       cells: [formatDate(weekStarting) ?? weekStarting, String(count)],
     })),
@@ -96,19 +109,19 @@ function Trend({ points, goal, scoped }: TrendProps) {
 
   return (
     <ChartFrame
-      summary={`${applications(sent)} sent over ${String(weeks.length)} weeks, at most ${String(Math.max(...weeks.map(({ count }) => count)))} in one.`}
+      summary={summary}
       caption={
         <>
-          {current !== undefined && "The last point is this week, which is still going. "}
+          Each date is the Monday the week began.
+          {current !== undefined && " The last point is this week so far."}
           {target !== null &&
             scoped &&
-            "Your weekly goal covers all campaigns, so it is not drawn against this one. "}
+            " Your weekly goal covers all campaigns, so this chart leaves it out."}
           {target !== null &&
             !scoped &&
             goalFrom > 0 &&
-            "The goal line starts in the week you set it. "}
-          {left.length > 0 && `Not drawn: ${left.join(", ")}. `}
-          The table lists the weeks you applied in.
+            " The goal line starts in the week you set it."}
+          {beyond.length > 0 && ` The table also has ${beyond.join(" and ")}.`}
           {weeks.length > FITS_ANYWHERE && <OnlyTheLatest what="weeks" />}
         </>
       }
@@ -116,9 +129,9 @@ function Trend({ points, goal, scoped }: TrendProps) {
     >
       <OverTime
         shape="line"
-        unit="applications"
+        span="week"
         data={weeks.map(({ weekStarting, count }) => ({
-          label: formatDayAndMonth(weekStarting) ?? weekStarting,
+          label: nameOfWeek({ weekStarting }),
           value: count,
         }))}
         reference={

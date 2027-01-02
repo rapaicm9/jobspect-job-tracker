@@ -58,8 +58,11 @@ describe("a custom-field chart", () => {
       response({ categories: [...categories, { value: null, count: 1 }] }),
     );
 
-    expect(chart.kind === "select" && chart.shown).toHaveLength(SHOWN_SLICES + 1);
-    expect(chart.kind === "select" && chart.shown.at(-1)?.label).toBe(NOT_ANSWERED);
+    // The ones without an answer are counted beside the chart, where they cannot be the
+    // longest bar in it.
+    expect(chart.kind === "select" && chart.shown).toHaveLength(SHOWN_SLICES);
+    expect(chart.kind === "select" && chart.shown.every(({ answered }) => answered)).toBe(true);
+    expect(chart.kind === "select" && chart.buckets.at(-1)?.label).toBe(NOT_ANSWERED);
     expect(chart.kind === "select" && chart.buckets).toHaveLength(13);
   });
 

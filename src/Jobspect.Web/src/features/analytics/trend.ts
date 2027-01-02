@@ -21,8 +21,11 @@ export interface TrendWeek {
 export interface Trend {
   /** The latest weeks with no gaps, oldest first. What the line is drawn from. */
   weeks: TrendWeek[];
-  /** Every week the account recorded something in, oldest first. */
-  recorded: WeekResponse[];
+  /**
+   * What the table lists, oldest first: every week the line is drawn from, and outside
+   * it the weeks something was recorded in.
+   */
+  listed: WeekResponse[];
   /** Recorded weeks before the line starts. */
   earlier: number;
   /** Recorded weeks after the current one, from an applied date in the future. */
@@ -60,7 +63,7 @@ export function toTrend(points: WeekResponse[], currentWeek: string | null): Tre
   const startsAt = first === undefined ? null : toInstant(first.weekStarting);
 
   if (end === null || endsAt === null || startsAt === null) {
-    return { weeks: [], recorded, earlier: 0, later: recorded.length };
+    return { weeks: [], listed: recorded, earlier: 0, later: recorded.length };
   }
 
   const counts = new Map(drawable.map((point) => [point.weekStarting, point.count]));
@@ -76,14 +79,18 @@ export function toTrend(points: WeekResponse[], currentWeek: string | null): Tre
     });
   }
 
-  const windowStart = weeks[0]?.weekStarting;
+  const from = weeks[0]?.weekStarting ?? end;
+  const before = drawable.filter(({ weekStarting }) => weekStarting < from);
+  const after = recorded.filter(({ weekStarting }) => weekStarting > end);
 
   return {
     weeks,
-    recorded,
-    earlier: drawable.filter(
-      (point) => windowStart !== undefined && point.weekStarting < windowStart,
-    ).length,
-    later: recorded.length - drawable.length,
+    listed: [
+      ...before,
+      ...weeks.map(({ weekStarting, count }) => ({ weekStarting, count })),
+      ...after,
+    ],
+    earlier: before.length,
+    later: after.length,
   };
 }

@@ -54,8 +54,8 @@ median of two waits is two people's inboxes. Under ten applications the screen g
 percentages, and under five it gives no typical time. It says how many there are instead.
 
 Only the drawn window is filled in: 26 weeks, or 24 months. Both dates are typed by the user, and
-filling from the first of them could mean filling from the year 1. The table lists everything
-recorded.
+filling from the first of them could mean filling from the year 1. The table lists the drawn window,
+zeros included, and everything recorded outside it.
 
 ### The stall is a share of what has left a stage
 
@@ -145,3 +145,7 @@ getting worse.
   drawing. On a phone the names and the room kept for figures took 216 of 308 pixels, names were cut at 16
   characters at any width, and at twice the text size nothing in a chart grew. In a high contrast theme of
   the other lightness, and printed from dark, the names and figures were not there at all.
+- **2027-01-02 — in plainer words.** The table left out the weeks the chart drew as zeros. A custom field
+  drew the applications without an answer as a bar, which was often the longest, and a number field was
+  given in quartiles. Those without an answer are a count beside the chart, as they already were for
+  numbers and dates, and a number field says what the middle one is and what half of them are between.

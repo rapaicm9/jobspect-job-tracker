@@ -36,9 +36,18 @@ export interface Bucket {
 }
 
 export type CustomFieldChart = { label: string; applications: number } &
-  /** `shown` is what a chart has room for; `buckets` is every option chosen. */
+  /**
+   * `shown` is what a chart has room for, and `buckets` is every option chosen and the
+   * ones without an answer. Those are often most of them, and would be the longest bar.
+   */
   (
-    | { kind: "select"; multiple: boolean; buckets: Bucket[]; shown: Bucket[] }
+    | {
+        kind: "select";
+        multiple: boolean;
+        answered: number;
+        buckets: Bucket[];
+        shown: Bucket[];
+      }
     /** Null when nobody answered: there is nothing to summarise. */
     | { kind: "number"; figures: NumberFigures | null }
     | { kind: "date"; months: MonthCount[]; recorded: MonthCount[]; earlier: number }
@@ -112,11 +121,9 @@ export function toCustomFieldChart(response: CustomFieldChartResponse): CustomFi
         ...base,
         kind: "select",
         multiple: type === "MultiSelect",
+        answered: applications - (categories.find(({ value }) => value === null)?.count ?? 0),
         buckets,
-        shown: [
-          ...buckets.filter(({ answered }) => answered).slice(0, SHOWN_SLICES),
-          ...buckets.filter(({ answered }) => !answered),
-        ],
+        shown: buckets.filter(({ answered }) => answered).slice(0, SHOWN_SLICES),
       };
     }
 

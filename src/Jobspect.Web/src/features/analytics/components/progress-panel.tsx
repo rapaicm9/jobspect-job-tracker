@@ -1,7 +1,7 @@
 import type { ActiveStage } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { BarRows } from "@/ui/charts/bar-rows";
-import { Panel, PanelNote } from "@/ui/panel";
+import { Panel } from "@/ui/panel";
 import { StageChip } from "@/ui/stage-chip";
 
 import { applications, formatDays } from "../format";
@@ -11,6 +11,7 @@ import {
   describeStall,
   findStall,
   reachedWithShare,
+  skippedAStage,
   STOPS,
   type EndedCount,
   type StageProgress,
@@ -81,12 +82,16 @@ export function ProgressPanel({ steps, scope, times }: ProgressPanelProps) {
           ))}
         </ul>
 
-        <PanelNote>
+        {/* Room for the second line with or without the sentence that makes one, so that
+            the panels under this do not move when it turns out to be there. */}
+        <p className="text-sm text-muted-foreground lg:min-h-10">
           {steps.some(({ share }) => share !== null) &&
-            "Percentages are of everything applied to. "}
-          An application can skip a stage. Times are medians. They leave out ghosted applications,
-          which end on the day you marked them.
-        </PanelNote>
+            "Percentages are of everything you applied to. "}
+          {skippedAStage(steps) &&
+            "Some applications skipped a stage, so a later one can have more than the one before. "}
+          Times are medians, and leave out ghosted applications, which end on the day you marked
+          them.
+        </p>
       </figure>
     </Panel>
   );
