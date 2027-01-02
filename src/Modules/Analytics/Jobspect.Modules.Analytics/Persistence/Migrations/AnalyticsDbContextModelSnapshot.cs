@@ -18,7 +18,7 @@ namespace Jobspect.Modules.Analytics.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("analytics")
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -44,6 +44,15 @@ namespace Jobspect.Modules.Analytics.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
+
+                    b.Property<string>("ClosedFrom")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("closed_from");
+
+                    b.Property<DateTimeOffset?>("ClosedFromRecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_from_recorded_at");
 
                     b.Property<Guid?>("CompanyId")
                         .HasColumnType("uuid")

@@ -112,6 +112,7 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
 
         facts.Stage.ShouldBe("Rejected");
         facts.Outcome.ShouldBe("Rejected");
+        facts.ClosedFrom.ShouldBe("Applied");
         facts.ClosedAt.ShouldNotBeNull();
     }
 
@@ -264,6 +265,83 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
         facts.Stage.ShouldBe("Ghosted");
         facts.Outcome.ShouldBe("Ghosted");
         facts.ClosedAt.ShouldBe(T1);
+    }
+
+    [Fact]
+    public async Task An_application_stopped_where_it_was_closed_from_and_not_at_the_furthest_it_got()
+    {
+        // Moved to Interview by mistake, put back, and rejected after the screening.
+        // The funnel column cannot take the mistake back, so it is no witness to
+        // where this ended.
+        var (id, owner) = NewApplication();
+
+        await ApplyAsync(new ApplicationStageChanged(
+            Guid.CreateVersion7(), id, owner, "Screening", "Interview", T1));
+        await ApplyAsync(new ApplicationStageChanged(
+            Guid.CreateVersion7(), id, owner, "Interview", "Screening", T2));
+        await ApplyAsync(new ApplicationStageChanged(
+            Guid.CreateVersion7(), id, owner, "Screening", "Rejected", T3));
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), id, owner, "Screening", "Rejected", T3));
+
+        var facts = await FactsAsync(id);
+        facts.ReachedInterviewAt.ShouldBe(T1);
+        facts.ClosedFrom.ShouldBe("Screening");
+    }
+
+    [Fact]
+    public async Task Correcting_an_outcome_does_not_move_where_it_stopped_whichever_arrives_first()
+    {
+        // A correction names the outcome it replaced, which is not a stage anything
+        // stops at. It is also the newer event, so delivered first it must not turn
+        // away the closure that does know.
+        var (inOrderId, inOrderOwner) = NewApplication();
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), inOrderId, inOrderOwner, "Interview", "Ghosted", T1));
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), inOrderId, inOrderOwner, "Ghosted", "Rejected", T2));
+
+        var (reversedId, reversedOwner) = NewApplication();
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), reversedId, reversedOwner, "Ghosted", "Rejected", T2));
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), reversedId, reversedOwner, "Interview", "Ghosted", T1));
+
+        foreach (var id in new[] { inOrderId, reversedId })
+        {
+            var facts = await FactsAsync(id);
+            facts.Outcome.ShouldBe("Rejected");
+            facts.ClosedFrom.ShouldBe("Interview");
+        }
+    }
+
+    [Fact]
+    public async Task The_last_closure_says_where_it_stopped_whichever_order_they_arrive_in()
+    {
+        // Closed, reopened, taken further and closed again.
+        var (id, owner) = NewApplication();
+
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), id, owner, "Offer", "Withdrawn", T3));
+        await ApplyAsync(new ApplicationReopened(
+            Guid.CreateVersion7(), id, owner, "Ghosted", "Offer", T2));
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), id, owner, "Applied", "Ghosted", T1));
+
+        (await FactsAsync(id)).ClosedFrom.ShouldBe("Offer");
+    }
+
+    [Fact]
+    public async Task A_stage_this_module_has_never_heard_of_is_not_where_anything_stopped()
+    {
+        var (id, owner) = NewApplication();
+
+        await ApplyAsync(new ApplicationReachedTerminal(
+            Guid.CreateVersion7(), id, owner, "Assessment", "Rejected", T1));
+
+        var facts = await FactsAsync(id);
+        facts.Outcome.ShouldBe("Rejected");
+        facts.ClosedFrom.ShouldBeNull();
     }
 
     [Fact]
@@ -501,7 +579,8 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
         var tombstone = (await RawFactsAsync(id)).ShouldNotBeNull();
         tombstone.DeletedAt.ShouldBe(T3.AddDays(30));
         Snapshot.Of(tombstone).ShouldBe(new Snapshot(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null));
     }
 
     [Fact]
@@ -529,7 +608,8 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
         // the monotone columns that are otherwise immune to ordering.
         var tombstone = (await RawFactsAsync(id)).ShouldNotBeNull();
         Snapshot.Of(tombstone).ShouldBe(new Snapshot(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null));
     }
 
     [Fact]
@@ -662,7 +742,9 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
         DateTimeOffset? ReachedScreeningAt,
         DateTimeOffset? ReachedInterviewAt,
         DateTimeOffset? ReachedOfferAt,
-        DateTimeOffset? FirstInterviewScheduledAt)
+        DateTimeOffset? FirstInterviewScheduledAt,
+        string? ClosedFrom,
+        DateTimeOffset? ClosedFromRecordedAt)
     {
         public static Snapshot Of(ApplicationFacts facts) => new(
             facts.CampaignId,
@@ -680,7 +762,9 @@ public sealed class AnalyticsProjectionTests(ApiFixture fixture)
             facts.ReachedScreeningAt,
             facts.ReachedInterviewAt,
             facts.ReachedOfferAt,
-            facts.FirstInterviewScheduledAt);
+            facts.FirstInterviewScheduledAt,
+            facts.ClosedFrom,
+            facts.ClosedFromRecordedAt);
     }
 
     private static async Task ShouldSucceedAsync(Task<HttpResponseMessage> request) =>

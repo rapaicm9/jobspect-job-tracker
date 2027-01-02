@@ -54,6 +54,14 @@ internal sealed class ApplicationFactsWriter(AnalyticsDbContext dbContext)
     private const string StageIsNewer =
         "@occurred_at >= COALESCE(f.stage_recorded_at, '-infinity'::timestamptz)";
 
+    /// <summary>
+    /// Closures compete only with other closures. A correction to an outcome is
+    /// newer than the closure it corrects and names no stage, so neither may hold
+    /// the other back.
+    /// </summary>
+    private const string ClosureIsNewer =
+        "excluded.closed_from_recorded_at >= COALESCE(f.closed_from_recorded_at, '-infinity'::timestamptz)";
+
     private const string CampaignIsNewer =
         "@occurred_at >= COALESCE(f.campaign_recorded_at, '-infinity'::timestamptz)";
 
@@ -188,22 +196,35 @@ internal sealed class ApplicationFactsWriter(AnalyticsDbContext dbContext)
     /// which is why this is driven by the events that say so outright rather than
     /// inferred from a stage name.
     /// </para>
+    /// <para>
+    /// <paramref name="closedFrom"/> is null for anything that is not a closure out
+    /// of the live pipeline: a reopening, or a correction from one outcome to
+    /// another. Its timestamp is then null as well, which fails the comparison and
+    /// leaves the stored stage alone.
+    /// </para>
     /// </summary>
     public Task OutcomeAsync(
         Guid applicationId,
         UserId ownerId,
         string? outcome,
+        string? closedFrom,
         DateTimeOffset occurredAt,
         CancellationToken cancellationToken) =>
         ExecuteAsync(
             $"""
             INSERT INTO analytics.application_facts AS f (
-                application_id, owner_id, outcome, closed_at, stage_recorded_at)
-            VALUES (@application_id, @owner_id, @outcome, @closed_at, @occurred_at)
+                application_id, owner_id, outcome, closed_at, stage_recorded_at,
+                closed_from, closed_from_recorded_at)
+            VALUES (
+                @application_id, @owner_id, @outcome, @closed_at, @occurred_at,
+                @closed_from, @closed_from_recorded_at)
             ON CONFLICT (application_id) DO UPDATE SET
                 outcome   = CASE WHEN {StageIsNewer} THEN excluded.outcome   ELSE f.outcome   END,
                 closed_at = CASE WHEN {StageIsNewer} THEN excluded.closed_at ELSE f.closed_at END,
-                stage_recorded_at = GREATEST(f.stage_recorded_at, excluded.stage_recorded_at)
+                stage_recorded_at = GREATEST(f.stage_recorded_at, excluded.stage_recorded_at),
+                closed_from = CASE WHEN {ClosureIsNewer} THEN excluded.closed_from ELSE f.closed_from END,
+                closed_from_recorded_at =
+                    GREATEST(f.closed_from_recorded_at, excluded.closed_from_recorded_at)
             WHERE {NotDeleted}
             """,
             cancellationToken,
@@ -211,7 +232,9 @@ internal sealed class ApplicationFactsWriter(AnalyticsDbContext dbContext)
             Uuid("owner_id", ownerId.Value),
             Text("outcome", outcome),
             Instant("closed_at", outcome is null ? null : occurredAt),
-            Instant("occurred_at", occurredAt));
+            Instant("occurred_at", occurredAt),
+            Text("closed_from", closedFrom),
+            Instant("closed_from_recorded_at", closedFrom is null ? null : occurredAt));
 
     /// <summary>
     /// The campaign an application was moved into. Its own group, and its own
@@ -307,6 +330,8 @@ internal sealed class ApplicationFactsWriter(AnalyticsDbContext dbContext)
                 stage_entered_at = NULL,
                 closed_at = NULL,
                 stage_recorded_at = NULL,
+                closed_from = NULL,
+                closed_from_recorded_at = NULL,
                 first_response_at = NULL,
                 reached_screening_at = NULL,
                 reached_interview_at = NULL,

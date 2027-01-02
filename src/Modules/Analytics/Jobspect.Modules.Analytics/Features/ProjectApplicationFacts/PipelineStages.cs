@@ -60,6 +60,12 @@ internal static class PipelineStages
     }
 
     /// <summary>
+    /// Whether this is one of the four live stages. False for an outcome, and for
+    /// any name this module has never heard of.
+    /// </summary>
+    public static bool IsLive(string stage) => Ordered.Contains(stage);
+
+    /// <summary>
     /// Whether arriving at this stage means the employer came back.
     /// <para>
     /// Deliberately not "any move off Applied". Being ghosted is the <em>absence</em>

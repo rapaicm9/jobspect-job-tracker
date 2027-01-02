@@ -139,6 +139,30 @@ internal sealed class ApplicationFacts
     public DateTimeOffset? StageRecordedAt { get; set; }
 
     /// <summary>
+    /// The stage the application was last closed from, which is where it stopped.
+    /// <para>
+    /// The reached-at columns below cannot answer this. They record that a stage
+    /// was reached and never that the move was taken back, so an application
+    /// stepped back out of Interview and then rejected would read as rejected
+    /// there.
+    /// </para>
+    /// <para>
+    /// Means something only beside an <see cref="Outcome"/>: a reopening clears the
+    /// outcome and leaves this standing. Null on a closed row only until the
+    /// closure itself lands, when a correction to its outcome was delivered first.
+    /// </para>
+    /// </summary>
+    public string? ClosedFrom { get; set; }
+
+    /// <summary>
+    /// The occurrence time of the closure that wrote <see cref="ClosedFrom"/>. A
+    /// group of its own: correcting an outcome is a newer event that knows nothing
+    /// about where the application stopped, and under the stage group's watermark
+    /// it would turn the closure away.
+    /// </summary>
+    public DateTimeOffset? ClosedFromRecordedAt { get; set; }
+
+    /// <summary>
     /// The occurrence time of the newest event to have written
     /// <see cref="CampaignId"/> - the initial attribution on
     /// <c>ApplicationSubmitted</c>, or any later move. Both carry the whole fact, so

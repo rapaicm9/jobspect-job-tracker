@@ -26,6 +26,7 @@ internal sealed class ApplicationReopenedProjection(ApplicationFactsWriter write
             integrationEvent.ApplicationId,
             integrationEvent.OwnerId,
             outcome: null,
+            closedFrom: null,
             integrationEvent.OccurredAt,
             cancellationToken);
 }

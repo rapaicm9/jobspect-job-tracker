@@ -10,8 +10,13 @@ namespace Jobspect.Modules.Analytics.Features.ProjectApplicationFacts;
 /// It exists because <em>which stages are terminal</em> is the Applications
 /// module's knowledge: given a pair of stage names this module cannot tell an
 /// advance from an ending. It accompanies the stage change rather than replacing
-/// it, arrives in either order, and writes only the two columns the stage change
-/// does not - so whichever lands first, both facts survive.
+/// it, arrives in either order, and writes only columns the stage change does not
+/// - so whichever lands first, both facts survive.
+/// </para>
+/// <para>
+/// The <em>from</em> end is where the application stopped. Unlike a stage change's,
+/// reading it invents nothing: it is stored as the stage it names, with no claim
+/// about when the application got there.
 /// </para>
 /// </summary>
 internal sealed class ApplicationReachedTerminalProjection(ApplicationFactsWriter writer)
@@ -22,6 +27,7 @@ internal sealed class ApplicationReachedTerminalProjection(ApplicationFactsWrite
             integrationEvent.ApplicationId,
             integrationEvent.OwnerId,
             integrationEvent.Outcome,
+            PipelineStages.IsLive(integrationEvent.From) ? integrationEvent.From : null,
             integrationEvent.OccurredAt,
             cancellationToken);
 }

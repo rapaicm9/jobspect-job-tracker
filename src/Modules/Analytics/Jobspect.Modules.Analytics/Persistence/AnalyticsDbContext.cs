@@ -52,6 +52,7 @@ internal sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> op
             // the column it lands in.
             facts.Property(f => f.Stage).HasMaxLength(16);
             facts.Property(f => f.Outcome).HasMaxLength(16);
+            facts.Property(f => f.ClosedFrom).HasMaxLength(16);
             facts.Property(f => f.WorkMode).HasMaxLength(16);
             facts.Property(f => f.Source).HasMaxLength(100);
 
