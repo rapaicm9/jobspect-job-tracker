@@ -7,6 +7,7 @@ import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 import { isChartable, type CustomFieldChart } from "../custom-field-chart";
 import { applications } from "../format";
 import { readCustomFieldChart } from "../queries/read-custom-field-chart";
+import { nameOf, type Scope } from "../scope";
 
 import { FieldPicker } from "./field-picker";
 import { Figure } from "./figure";
@@ -16,11 +17,11 @@ const TITLE = "Custom field";
 export interface CustomFieldChartPanelProps {
   /** The field the URL names, or null for whichever comes first. */
   field: string | null;
-  campaignId: string | null;
+  scope: Scope | null;
 }
 
 /** Reads its own data: which chart to ask for depends on the definitions. */
-export async function CustomFieldChartPanel({ field, campaignId }: CustomFieldChartPanelProps) {
+export async function CustomFieldChartPanel({ field, scope }: CustomFieldChartPanelProps) {
   const definitions = await listCustomFieldDefinitions();
 
   if (definitions.kind === "failed") {
@@ -52,7 +53,9 @@ export async function CustomFieldChartPanel({ field, campaignId }: CustomFieldCh
   }
 
   const known = fields.some(({ id }) => id === wanted);
-  const read = known ? await readCustomFieldChart(wanted, campaignId) : { kind: "absent" as const };
+  const read = known
+    ? await readCustomFieldChart(wanted, scope?.id ?? null)
+    : { kind: "absent" as const };
 
   // The plan was read a moment ago and has changed since. The insights beside
   // this say what is locked.
@@ -64,7 +67,7 @@ export async function CustomFieldChartPanel({ field, campaignId }: CustomFieldCh
       action={fields.length > 0 && <FieldPicker fields={fields} selected={known ? wanted : ""} />}
     >
       {read.kind === "loaded" ? (
-        <Chart chart={read.chart} />
+        <Chart chart={read.chart} scope={scope} />
       ) : read.kind === "absent" ? (
         <PanelNote>That field cannot be charted. It may have been removed.</PanelNote>
       ) : (
@@ -76,8 +79,9 @@ export async function CustomFieldChartPanel({ field, campaignId }: CustomFieldCh
 
 const numbers = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 
-function Chart({ chart }: { chart: CustomFieldChart }) {
-  const of = applications(chart.applications);
+function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null }) {
+  const all = applications(chart.applications);
+  const of = scope === null ? all : `${all} in ${nameOf(scope)}`;
 
   switch (chart.kind) {
     case "select": {

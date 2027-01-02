@@ -1,4 +1,12 @@
-import { STAGES, toStage, UNKNOWN_STAGE, type Stage, type UnknownStage } from "@/lib/enums";
+import {
+  ACTIVE_STAGES,
+  STAGES,
+  TERMINAL_STAGES,
+  toStage,
+  UNKNOWN_STAGE,
+  type Stage,
+  type UnknownStage,
+} from "@/lib/enums";
 
 import { applications } from "./format";
 
@@ -51,12 +59,33 @@ export function toOverview(response: OverviewResponse): Overview {
   };
 }
 
-/** The chart in one sentence, for anybody who cannot see it. */
-export function describePipeline({ stages }: Overview): string {
-  const held = stages.filter(({ count }) => count > 0);
-  if (held.length === 0) return "No application has a stage yet.";
+export interface StageGroup {
+  count: number;
+  stages: StageCount[];
+}
 
-  return `${held.map(({ stage, count }) => `${stage} ${String(count)}`).join(", ")}.`;
+function groupOf(stages: StageCount[], members: readonly string[]): StageGroup {
+  const held = stages.filter(({ stage }) => members.includes(stage));
+  return { count: held.reduce((sum, { count }) => sum + count, 0), stages: held };
+}
+
+/** What is still going on and what is over, which is the first thing to know. */
+export function toGroups({ stages }: Overview): {
+  open: StageGroup;
+  closed: StageGroup;
+  /** At a stage this build does not know, which is neither. */
+  unknown: number;
+} {
+  return {
+    open: groupOf(stages, ACTIVE_STAGES),
+    closed: groupOf(stages, TERMINAL_STAGES),
+    unknown: groupOf(stages, [UNKNOWN_STAGE]).count,
+  };
+}
+
+/** One group of the chart in a sentence, for anybody who cannot see it. */
+export function describeGroup({ stages }: StageGroup): string {
+  return `${stages.map(({ stage, count }) => `${stage} ${String(count)}`).join(", ")}.`;
 }
 
 export function describeUnplaced(unplaced: number): string | null {

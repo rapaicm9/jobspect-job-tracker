@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 export interface ChartTable {
@@ -27,8 +28,6 @@ export interface ChartFrameProps {
  * or not the code that draws ever arrives.
  */
 export function ChartFrame({ summary, caption, table, children }: ChartFrameProps) {
-  const [first, ...figures] = table.columns;
-
   return (
     <figure className="flex flex-col gap-3">
       <div role="img" aria-label={summary}>
@@ -39,41 +38,54 @@ export function ChartFrame({ summary, caption, table, children }: ChartFrameProp
         <figcaption className="max-w-prose text-sm text-muted-foreground">{caption}</figcaption>
       )}
 
-      <details className="group">
-        <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring">
-          <ChevronRight
-            aria-hidden="true"
-            className="size-4 transition-transform group-open:rotate-90"
-          />
-          Show as a table
-        </summary>
-        <Table aria-label={table.caption} className="tabular-nums">
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">{first}</TableHead>
-              {figures.map((column) => (
-                <TableHead key={column} scope="col" className="text-right">
-                  {column}
-                </TableHead>
+      <FiguresTable {...table} />
+    </figure>
+  );
+}
+
+/** The figures of a chart, behind a press. */
+export function FiguresTable({ caption, columns, rows }: ChartTable) {
+  const [first, ...figures] = columns;
+
+  return (
+    <details className="group">
+      <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring">
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4 transition-transform group-open:rotate-90"
+        />
+        Show as a table
+      </summary>
+      {/* No wider than a name and its figure can be read across. */}
+      <Table
+        aria-label={caption}
+        className={cn("tabular-nums", figures.length > 1 ? "max-w-xl" : "max-w-md")}
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{first}</TableHead>
+            {figures.map((column) => (
+              <TableHead key={column} scope="col" className="text-right">
+                {column}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ key, cells: [label, ...values] }) => (
+            <TableRow key={key}>
+              <TableHead scope="row" className="font-normal whitespace-normal">
+                {label}
+              </TableHead>
+              {values.map((value, index) => (
+                <TableCell key={figures[index]} className="text-right">
+                  {value}
+                </TableCell>
               ))}
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {table.rows.map(({ key, cells: [label, ...values] }) => (
-              <TableRow key={key}>
-                <TableHead scope="row" className="font-normal whitespace-normal">
-                  {label}
-                </TableHead>
-                {values.map((value, index) => (
-                  <TableCell key={figures[index]} className="text-right">
-                    {value}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </details>
-    </figure>
+          ))}
+        </TableBody>
+      </Table>
+    </details>
   );
 }

@@ -6,29 +6,45 @@ import { StageChip } from "@/ui/stage-chip";
 
 import { applications, formatDays } from "../format";
 import type { Duration } from "../insights";
+import { endedHref, openHref } from "../links";
 import {
   describeProgress,
   describeStall,
   findStall,
   reachedWithShare,
+  STOPS,
+  type EndedCount,
   type StageProgress,
 } from "../progress";
+import type { Scope } from "../scope";
 import { STAGE_FILL, STAGE_TINT } from "../stage-fill";
+
+import { FigureLink } from "./figure-link";
+import { ScopeName } from "./scope-name";
 
 export interface ProgressPanelProps {
   steps: StageProgress[];
+  scope: Scope | null;
   /** How long applications typically spend at each stage they have left. */
   times: Partial<Record<ActiveStage, Duration>>;
 }
 
-export function ProgressPanel({ steps, times }: ProgressPanelProps) {
+export function ProgressPanel({ steps, scope, times }: ProgressPanelProps) {
   const stall = findStall(steps);
+  const campaignId = scope?.id ?? null;
 
   return (
-    <Panel title="How far applications got">
-      <figure className="flex flex-col gap-4">
-        <figcaption className="text-base font-medium text-pretty text-foreground">
-          {describeStall(steps, stall)}
+    <Panel title="How far applications got" action={<ScopeName scope={scope} />}>
+      <figure className="flex flex-col gap-5">
+        <figcaption className="flex flex-col items-start gap-1">
+          <span className="text-lg font-semibold tracking-tight text-pretty text-foreground sm:text-2xl">
+            {describeStall(steps, stall)}
+          </span>
+          {stall !== null && (
+            <FigureLink href={endedHref(campaignId, STOPS, stall.stage)} className="text-sm">
+              See the {stall.stopped} that stopped
+            </FigureLink>
+          )}
         </figcaption>
 
         <div role="img" aria-label={describeProgress(steps)}>
@@ -58,7 +74,12 @@ export function ProgressPanel({ steps, times }: ProgressPanelProps) {
           className="grid divide-y divide-border border-t border-border text-sm lg:grid-cols-[auto_auto_auto_auto_1fr_auto] lg:gap-x-5"
         >
           {steps.map((step) => (
-            <Step key={step.stage} step={step} time={times[step.stage] ?? null} />
+            <Step
+              key={step.stage}
+              step={step}
+              time={times[step.stage] ?? null}
+              campaignId={campaignId}
+            />
           ))}
         </ul>
 
@@ -71,7 +92,13 @@ export function ProgressPanel({ steps, times }: ProgressPanelProps) {
   );
 }
 
-function Step({ step, time }: { step: StageProgress; time: Duration | null }) {
+interface StepProps {
+  step: StageProgress;
+  time: Duration | null;
+  campaignId: string | null;
+}
+
+function Step({ step, time, campaignId }: StepProps) {
   const { stage, reached, wentFurther, stillThere, stopped, ended } = step;
   const isOffer = stage === "Offer";
 
@@ -89,14 +116,25 @@ function Step({ step, time }: { step: StageProgress; time: Duration | null }) {
             <Part swatch={cn(SOLID[stage])}>
               {wentFurther} {isOffer ? "accepted" : "went further"}
             </Part>
-            <Part swatch={cn("border", TINTED[stage])}>{stillThere} still waiting</Part>
+            <Part swatch={cn("border", TINTED[stage])}>
+              {stillThere === 0 ? (
+                "0 still waiting"
+              ) : (
+                <FigureLink href={openHref(campaignId, stage)}>
+                  {stillThere} still waiting<span className="sr-only"> at {stage}</span>
+                </FigureLink>
+              )}
+            </Part>
             <Part swatch="border border-border-strong">{stopped} stopped</Part>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1.5 empty:max-lg:hidden">
               {ended.map(({ outcome, count }) => (
-                <span key={outcome} className="flex items-center gap-1.5">
-                  <StageChip stage={outcome} />
-                  {count}
-                </span>
+                <Ended
+                  key={outcome}
+                  outcome={outcome}
+                  count={count}
+                  stage={stage}
+                  campaignId={campaignId}
+                />
               ))}
             </span>
           </span>
@@ -105,6 +143,33 @@ function Step({ step, time }: { step: StageProgress; time: Duration | null }) {
         </>
       )}
     </li>
+  );
+}
+
+interface EndedProps extends EndedCount {
+  stage: ActiveStage;
+  campaignId: string | null;
+}
+
+function Ended({ outcome, count, stage, campaignId }: EndedProps) {
+  if (outcome === "Unknown") {
+    return (
+      <span className="flex items-center gap-1.5">
+        <StageChip stage={outcome} />
+        {count}
+      </span>
+    );
+  }
+
+  return (
+    // The line goes under the count alone. Through a chip it reads as struck out.
+    <FigureLink href={endedHref(campaignId, [outcome], stage)} className="group/ended no-underline">
+      <StageChip stage={outcome} />
+      <span className="underline decoration-border-strong underline-offset-4 group-hover/ended:decoration-foreground">
+        {count}
+      </span>
+      <span className="sr-only"> at {stage}</span>
+    </FigureLink>
   );
 }
 

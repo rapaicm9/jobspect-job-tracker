@@ -24,6 +24,16 @@ function panel(page: Page, name: string) {
   });
 }
 
+/** Wherever it is: in the weekly chart, or in a panel of its own without one. */
+function weeklyGoal(page: Page) {
+  return page.getByRole("group", { name: "Weekly goal" });
+}
+
+/** The panels in the order they are read. */
+function panelTitles(page: Page) {
+  return page.getByRole("main").getByRole("heading", { level: 2 });
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The Monday a number of weeks ago, in UTC, which is the account's zone. */
@@ -90,7 +100,7 @@ async function openAsPro(page: Page, seed: Record<string, unknown> = {}): Promis
   await seedApplications(email, [{ stage: "Applied" }]);
   await seedAnalytics(email, { insights: INSIGHTS, ...seed });
   await page.goto("/analytics");
-  await expect(panel(page, "Weekly goal")).toBeVisible();
+  await expect(weeklyGoal(page)).toBeVisible();
 
   return email;
 }
@@ -129,16 +139,19 @@ test.describe("the charts", () => {
     const shell = await violations();
 
     await page.goto("/analytics");
-    const chart = panel(page, "Where applications are now").locator("svg.recharts-surface");
-    await expect(chart).toBeVisible();
+    const charts = panel(page, "Where applications are now").locator("svg.recharts-surface");
+    await expect(charts).toHaveCount(2);
 
-    const box = await chart.boundingBox();
-    expect(box?.width).toBeGreaterThan(300);
-    expect(box?.height).toBe(256);
-    await expect(chart.locator(".recharts-bar-rectangle path")).toHaveCount(3);
+    for (const chart of await charts.all()) {
+      const box = await chart.boundingBox();
+      expect(box?.width).toBeGreaterThan(300);
+      // Four rows, as tall as the names beside them.
+      expect(box?.height).toBe(128);
+    }
+    await expect(charts.locator(".recharts-bar-rectangle path")).toHaveCount(3);
 
     // A stage with nothing in it still says so. Five of the eight here.
-    await expect(chart.locator(".recharts-label-list text", { hasText: /^0$/ })).toHaveCount(5);
+    await expect(charts.locator(".recharts-label-list text", { hasText: /^0$/ })).toHaveCount(5);
 
     expect(await violations()).toHaveLength(shell.length);
     expect(errors).toEqual([]);
@@ -171,7 +184,7 @@ test.describe("the charts", () => {
 
     // And the check can see it, on the screen that does have one.
     await page.goto("/analytics");
-    await expect(page.locator("svg.recharts-surface")).toBeVisible();
+    await expect(page.locator("svg.recharts-surface").first()).toBeVisible();
     await Promise.all(reading);
     expect(withRecharts).not.toEqual([]);
   });
@@ -191,7 +204,7 @@ test.describe("the charts", () => {
     await page.goto("/analytics");
 
     const overview = panel(page, "Where applications are now");
-    await expect(overview.getByText("This chart could not be drawn.")).toBeVisible();
+    await expect(overview.getByText("This chart could not be drawn.")).toHaveCount(2);
     await overview.getByText("Show as a table").click();
     await expect(overview.getByRole("row", { name: "Applied 1" })).toBeVisible();
     await expect(overview.getByRole("row", { name: "Offer 0" })).toBeVisible();
@@ -214,10 +227,10 @@ test.describe("the overview", () => {
     await seedApplications(email, [{}, {}, { campaignId: second }]);
 
     await page.goto("/analytics");
-    await expect(panel(page, "Where applications are now")).toContainText("3applied to in total");
+    await expect(panel(page, "Where applications are now")).toContainText("3 open");
 
     await page.getByLabel("Campaign").selectOption(second);
-    await expect(panel(page, "Where applications are now")).toContainText("1applied to in total");
+    await expect(panel(page, "Where applications are now")).toContainText("1 open");
   });
 
   test("says so when it could not be read", async ({ page }) => {
@@ -263,7 +276,7 @@ test.describe("insights", () => {
     await expect(applied).toContainText("5 went further");
     await expect(applied).toContainText("7 still waiting");
     await expect(applied).toContainText("7 stopped");
-    await expect(applied).toContainText("Rejected5Ghosted2Withdrawn1");
+    await expect(applied).toContainText(/Rejected5.*Ghosted2.*Withdrawn1/);
     await expect(applied).toContainText("Usually 6.5 days, from 9 applications");
 
     // Nothing goes further than an offer.
@@ -299,14 +312,15 @@ test.describe("insights", () => {
     await expect(page.getByText(`20 applications since ${day}.`)).toBeVisible();
   });
 
-  test("say what each rate is of, and name a median nobody has yet", async ({ page }) => {
+  test("say how many replied out of how many, and name a median nobody has yet", async ({
+    page,
+  }) => {
     await openAsPro(page);
 
-    await expect(panel(page, "Rates")).toContainText("45%of 20 applications");
-
-    const timing = panel(page, "Timing");
-    await expect(timing).toContainText("6.5 daysfrom 9 applications");
-    await expect(timing).toContainText("To an offerNot enough data");
+    const replies = panel(page, "Replies");
+    await expect(replies).toContainText("Got a reply45%9 of 20 applications");
+    await expect(replies).toContainText("To a first reply6.5 daysfrom 9 applications");
+    await expect(replies).toContainText("To an offerNot enough data");
   });
 
   test("say which sources heard back, and keep the ones not recorded", async ({ page }) => {
@@ -347,15 +361,15 @@ test.describe("insights", () => {
     await page.reload();
 
     await expect(panel(page, "Insights")).toContainText("could not be loaded");
-    await expect(panel(page, "Where applications are now")).toContainText("1applied to in total");
-    await expect(panel(page, "Weekly goal")).toContainText("3 of 8");
+    await expect(panel(page, "Where applications are now")).toContainText("1 open");
+    await expect(weeklyGoal(page)).toContainText("3 of 8");
   });
 });
 
 test.describe("the weekly goal", () => {
   test("is an invitation with no number until one is set", async ({ page }) => {
     await openAsPro(page);
-    const goal = panel(page, "Weekly goal");
+    const goal = weeklyGoal(page);
     await expect(goal).not.toContainText(/\d/);
 
     await goal.getByRole("button", { name: "Set a goal" }).click();
@@ -377,12 +391,14 @@ test.describe("the weekly goal", () => {
     await expect(goal).not.toContainText(/\d/);
   });
 
-  test("offers a free account nothing it would be refused", async ({ page }) => {
+  test("is one of the things Pro adds, and not a panel of its own, before one is set", async ({
+    page,
+  }) => {
     await registerThroughTheForm(page, anEmail());
     await page.goto("/analytics");
 
-    await expect(panel(page, "Weekly goal")).toContainText("Setting a goal is part of Pro.");
-    await expect(panel(page, "Weekly goal").getByRole("button")).toHaveCount(0);
+    await expect(panel(page, "Insights")).toContainText("A weekly goal");
+    await expect(weeklyGoal(page)).toHaveCount(0);
   });
 
   test("stays readable and clearable after a downgrade", async ({ page }) => {
@@ -391,20 +407,21 @@ test.describe("the weekly goal", () => {
     await seedAnalytics(email, { goal: { target: 8, applied: 9 } });
     await page.goto("/analytics");
 
-    const goal = panel(page, "Weekly goal");
+    const goal = weeklyGoal(page);
     await expect(goal).toContainText("9 of 8");
     await expect(goal).toContainText("goal met");
     await expect(goal.getByRole("button", { name: "Change goal" })).toHaveCount(0);
 
     await goal.getByRole("button", { name: "Clear goal" }).click();
-    await expect(goal).toContainText("Setting a goal is part of Pro.");
+    await expect(goal).toHaveCount(0);
+    await expect(panel(page, "Insights")).toContainText("A weekly goal");
   });
 
   test("keeps what was typed when it could not be saved", async ({ page }) => {
     const email = await openAsPro(page);
     await failCalls(email, ["set-goal"]);
 
-    const goal = panel(page, "Weekly goal");
+    const goal = weeklyGoal(page);
     await goal.getByRole("button", { name: "Set a goal" }).click();
     await goal.getByLabel("Applications a week").fill("8");
     await goal.getByRole("button", { name: "Save goal" }).click();
@@ -450,7 +467,142 @@ test.describe("the weekly goal", () => {
     await expect(trend).toContainText("Your weekly goal covers all campaigns");
     await expect(trend.locator(".recharts-line-dot")).toHaveCount(6);
     await expect(trend.locator(".recharts-reference-line")).toHaveCount(0);
-    await expect(panel(page, "Weekly goal")).toContainText("5 of 8");
+    await expect(weeklyGoal(page)).toContainText("5 of 8");
+  });
+});
+
+test.describe("reading order", () => {
+  test("starts with the answer, and ends with what it was made from", async ({ page }) => {
+    await openAsPro(page, { goal: { target: 8, applied: 5 } });
+
+    await expect(panelTitles(page)).toHaveText([
+      "How far applications got",
+      "Where applications are now",
+      "Replies",
+      "Applications a week",
+      "Source",
+      "Work mode",
+      "Custom field",
+    ]);
+
+    // On the first screen, and before any figure.
+    const sentence = page.getByText("Interview is where the search stalls");
+    const box = await sentence.boundingBox();
+    expect(box!.y + box!.height).toBeLessThan(360);
+  });
+
+  test("starts a free account with its own figures", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedApplications(email, [{}]);
+    await page.goto("/analytics");
+
+    await expect(panelTitles(page)).toHaveText(["Where applications are now", "Insights"]);
+  });
+
+  test("keeps the goal when the chart it sits in could not be read", async ({ page }) => {
+    const email = await openAsPro(page, { goal: { target: 8, applied: 3 } });
+    await failCalls(email, ["analytics-insights"]);
+    await page.reload();
+
+    await expect(panelTitles(page)).toHaveText([
+      "Where applications are now",
+      "Weekly goal",
+      "Insights",
+      "Custom field",
+    ]);
+    await expect(weeklyGoal(page)).toContainText("3 of 8");
+  });
+});
+
+test.describe("the way to the applications behind a figure", () => {
+  const SEARCH = [
+    { role: "Waiting", stage: "Applied" },
+    { role: "Screened", stage: "Screening" },
+    { role: "Refused early", stage: "Rejected", closedFrom: "Applied" },
+    { role: "Refused late", stage: "Rejected", closedFrom: "Interview" },
+    { role: "Silent late", stage: "Ghosted", closedFrom: "Interview" },
+  ];
+
+  async function rolesListed(page: Page): Promise<string[]> {
+    const table = page.getByRole("table", { name: "Applications" });
+    await expect(table).toBeVisible();
+    const roles = SEARCH.map(({ role }) => role);
+    const text = await table.innerText();
+    return roles.filter((role) => text.includes(role));
+  }
+
+  test("leads from the stall to the ones that stopped there", async ({ page }) => {
+    const email = await openAsPro(page);
+    await seedApplications(email, SEARCH);
+    await page.reload();
+
+    await page.getByRole("link", { name: "See the 4 that stopped" }).click();
+    await expect(page).toHaveURL(/\/applications\?/);
+    expect(await rolesListed(page)).toEqual(["Refused late", "Silent late"]);
+  });
+
+  test("leads from the ones waiting and from how they ended", async ({ page }) => {
+    const email = await openAsPro(page);
+    await seedApplications(email, SEARCH);
+    await page.reload();
+
+    const applied = panel(page, "How far applications got")
+      .getByRole("listitem")
+      .filter({ hasText: /^Applied/ });
+    await applied.getByRole("link", { name: /^7 still waiting/ }).click();
+    expect(await rolesListed(page)).toEqual(["Waiting"]);
+
+    await page.goBack();
+    await applied.getByRole("link", { name: /^Rejected/ }).click();
+    expect(await rolesListed(page)).toEqual(["Refused early"]);
+  });
+
+  test("leads from a stage, and from all the open and all the closed", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedApplications(email, SEARCH);
+    await page.goto("/analytics");
+
+    const now = panel(page, "Where applications are now");
+    await now.getByRole("link", { name: "2 open" }).click();
+    expect(await rolesListed(page)).toEqual(["Waiting", "Screened"]);
+
+    await page.goBack();
+    await now.getByRole("link", { name: "3 closed" }).click();
+    expect(await rolesListed(page)).toEqual(["Refused early", "Refused late", "Silent late"]);
+
+    await page.goBack();
+    await now.getByRole("link", { name: /^Ghosted/ }).click();
+    expect(await rolesListed(page)).toEqual(["Silent late"]);
+
+    // Nothing is at Offer, so there is nowhere for its name to lead.
+    await page.goBack();
+    await expect(now.getByText("Offer", { exact: true }).first()).toBeVisible();
+    await expect(now.getByRole("link", { name: /^Offer/ })).toHaveCount(0);
+  });
+
+  test("keeps to the campaign it was read in, and says which that is", async ({ page }) => {
+    const email = await openAsPro(page, { goal: { target: 8, applied: 5 } });
+    const second = await seedCampaign(email, "Contracting");
+    await seedApplications(email, [
+      ...SEARCH,
+      { role: "Contract refused", stage: "Rejected", closedFrom: "Applied", campaignId: second },
+    ]);
+    await page.goto(`/analytics?campaignId=${second}`);
+
+    await expect(page.getByText(/^Contracting: 20 applications since /)).toBeVisible();
+    for (const title of ["How far applications got", "Where applications are now", "Source"]) {
+      await expect(panel(page, title)).toContainText("Contracting");
+    }
+    // The goal is the account's, whichever campaign is being read.
+    await expect(weeklyGoal(page)).toContainText("in all campaigns");
+
+    await panel(page, "Where applications are now").getByRole("link", { name: "1 closed" }).click();
+    await expect(page).toHaveURL(new RegExp(`campaignId=${second}`));
+    await expect(page.getByRole("table", { name: "Applications" })).toContainText(
+      "Contract refused",
+    );
   });
 });
 
@@ -579,7 +731,7 @@ test.describe("accessibility", () => {
         ],
       });
       await page.reload();
-      await expect(page.locator("svg.recharts-surface")).toHaveCount(6);
+      await expect(page.locator("svg.recharts-surface")).toHaveCount(7);
 
       // Opened, because a closed table is not in the tree to be judged.
       for (const toggle of await page.getByText("Show as a table").all()) await toggle.click();

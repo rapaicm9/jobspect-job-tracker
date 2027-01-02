@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOT_RECORDED, SHOWN_SLICES, toBreakdown } from "@/features/analytics/breakdown";
 import { formatDays, formatShare, shareOf } from "@/features/analytics/format";
 import { toWeeklyGoal } from "@/features/analytics/goal";
-import { describePipeline, describeUnplaced, toOverview } from "@/features/analytics/pipeline";
+import {
+  describeGroup,
+  describeUnplaced,
+  toGroups,
+  toOverview,
+} from "@/features/analytics/pipeline";
 import {
   describeStall,
   FEWEST_TO_NAME_A_STALL,
@@ -76,10 +81,30 @@ describe("the pipeline snapshot", () => {
     expect(overview.unplaced).toBe(0);
   });
 
-  it("describes an empty one in words", () => {
-    expect(describePipeline(toOverview({ totalApplied: 0, pipeline: [] }))).toBe(
-      "No application has a stage yet.",
+  it("tells what is still going on from what is over", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const { open, closed, unknown } = toGroups(
+      toOverview({
+        totalApplied: 11,
+        pipeline: [
+          { stage: "Applied", count: 3 },
+          { stage: "Offer", count: 1 },
+          { stage: "Accepted", count: 1 },
+          { stage: "Ghosted", count: 4 },
+          { stage: "Parked", count: 2 },
+        ],
+      }),
     );
+
+    expect([open.count, closed.count, unknown]).toEqual([4, 5, 2]);
+    expect(describeGroup(open)).toBe("Applied 3, Screening 0, Interview 0, Offer 1.");
+    expect(closed.stages.map(({ stage }) => stage)).toEqual([
+      "Accepted",
+      "Rejected",
+      "Withdrawn",
+      "Ghosted",
+    ]);
   });
 });
 

@@ -9,7 +9,15 @@ import { BarShape } from "./bar-shape";
 import { labelOf } from "./labels";
 import { atLeastOne, type BarDatum } from "./types";
 
-export default function BarCanvas({ data }: { data: BarDatum[] }) {
+export interface BarCanvasProps {
+  data: BarDatum[];
+  /** What a full-width bar stands for, where two charts are read against each other. */
+  max?: number;
+  /** Leaves out the names, where they stand beside the chart as text. */
+  unnamed?: boolean;
+}
+
+export default function BarCanvas({ data, max, unnamed = false }: BarCanvasProps) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -18,12 +26,13 @@ export default function BarCanvas({ data }: { data: BarDatum[] }) {
         accessibilityLayer={false}
         barCategoryGap={6}
         // Room for the value beside the longest bar.
-        margin={{ top: 0, right: 88, bottom: 0, left: 0 }}
+        margin={{ top: 0, right: unnamed ? 36 : 88, bottom: 0, left: 0 }}
       >
-        <XAxis type="number" hide domain={[0, atLeastOne]} allowDecimals={false} />
+        <XAxis type="number" hide domain={[0, max ?? atLeastOne]} allowDecimals={false} />
         <YAxis
           type="category"
           dataKey="id"
+          hide={unnamed}
           width={128}
           axisLine={false}
           tickLine={false}

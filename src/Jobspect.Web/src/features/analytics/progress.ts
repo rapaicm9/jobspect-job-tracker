@@ -46,8 +46,11 @@ export interface StageProgress {
   ended: EndedCount[];
 }
 
+/** Turned down, or never heard from again. Withdrawing is the user's own choice. */
+export const STOPS = ["Rejected", "Ghosted"] as const satisfies Stage[];
+
 function isStop({ outcome }: EndedCount): boolean {
-  return outcome === "Rejected" || outcome === "Ghosted";
+  return (STOPS as readonly string[]).includes(outcome);
 }
 
 function sum(counts: EndedCount[]): number {

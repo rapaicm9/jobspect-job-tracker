@@ -15,7 +15,8 @@ export interface Insights {
   /** The earliest applied date behind the figures. */
   since: string | null;
   progress: StageProgress[];
-  rates: { response: number | null; interview: number | null; offer: number | null };
+  /** How many heard back, and what part of everything applied to that is. */
+  replied: { count: number; share: number | null };
   toFirstResponse: Duration;
   toOffer: Duration;
   /** Only the stages an application has left. */
@@ -29,9 +30,9 @@ export interface Insights {
 /** The response fields this reads. Structural, so the DTO satisfies it. */
 export interface InsightsResponse {
   firstApplied: string | null;
-  funnel: { total: number };
+  funnel: { total: number; responded: number };
   stages: StageProgressResponse[];
-  rates: Insights["rates"];
+  rates: { response: number | null };
   timing: {
     medianDaysToFirstResponse: number | null;
     firstResponseSamples: number;
@@ -56,7 +57,7 @@ export function toInsights({
     total: funnel.total,
     since: firstApplied,
     progress: toProgress(stages, funnel.total),
-    rates: { response: rates.response, interview: rates.interview, offer: rates.offer },
+    replied: { count: funnel.responded, share: rates.response },
     toFirstResponse: {
       days: timing.medianDaysToFirstResponse,
       samples: timing.firstResponseSamples,

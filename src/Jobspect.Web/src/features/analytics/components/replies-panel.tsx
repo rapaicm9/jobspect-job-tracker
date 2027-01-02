@@ -1,0 +1,59 @@
+import { Panel, PanelNote } from "@/ui/panel";
+
+import { applications, formatDays, formatShare } from "../format";
+import type { Duration, Insights } from "../insights";
+import type { Scope } from "../scope";
+
+import { ScopeName } from "./scope-name";
+
+/** The sample beside the median, which is what says how far to believe it. */
+function from({ days, samples }: Duration): string | undefined {
+  return days === null ? undefined : `from ${applications(samples)}`;
+}
+
+export function RepliesPanel({ insights, scope }: { insights: Insights; scope: Scope | null }) {
+  const { total, replied, toFirstResponse, toOffer } = insights;
+
+  return (
+    <Panel title="Replies" action={<ScopeName scope={scope} />}>
+      <div className="flex flex-col gap-4">
+        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+          <Reply
+            name="Got a reply"
+            value={formatShare(replied.share)}
+            note={`${String(replied.count)} of ${applications(total)}`}
+          />
+          <Reply
+            name="To a first reply"
+            value={formatDays(toFirstResponse.days)}
+            note={from(toFirstResponse)}
+          />
+          <Reply name="To an offer" value={formatDays(toOffer.days)} note={from(toOffer)} />
+        </dl>
+        <PanelNote>
+          A rejection counts as a reply. Being ghosted or withdrawing does not. Times are medians,
+          so one very late reply does not move them.
+        </PanelNote>
+      </div>
+    </Panel>
+  );
+}
+
+/** An absent figure is said in words, never as a zero, and keeps its place. */
+function Reply({ name, value, note }: { name: string; value: string | null; note?: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 max-sm:flex-row max-sm:items-baseline max-sm:justify-between max-sm:gap-4">
+      <dt className="text-sm text-muted-foreground">{name}</dt>
+      <dd className="max-sm:text-right">
+        {value === null ? (
+          <span className="text-sm text-muted-foreground">Not enough data</span>
+        ) : (
+          <span className="font-medium text-foreground tabular-nums">{value}</span>
+        )}
+        {note !== undefined && (
+          <span className="block text-xs text-muted-foreground tabular-nums">{note}</span>
+        )}
+      </dd>
+    </div>
+  );
+}

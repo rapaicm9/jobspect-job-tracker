@@ -11,9 +11,9 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 
+import type { BarCanvasProps } from "./bar-canvas";
 import type { SplitCanvasProps } from "./split-canvas";
 import type { TimeCanvasProps } from "./time-canvas";
-import type { BarDatum } from "./types";
 
 function Waiting() {
   return <Skeleton className="size-full" />;
@@ -74,11 +74,14 @@ function heightOf(rows: unknown[]): string | undefined {
   return HEIGHT_BY_ROWS[Math.min(rows.length, HEIGHT_BY_ROWS.length - 1)];
 }
 
-/** Horizontal bars, one row each, labelled on both ends. */
-export function Bars({ data }: { data: BarDatum[] }) {
+/**
+ * Horizontal bars, one row each, labelled on both ends. Without their names they
+ * are as tall as whatever holds the names is.
+ */
+export function Bars(props: BarCanvasProps) {
   return (
-    <div className={cn("w-full", heightOf(data))}>
-      <BarCanvas data={data} />
+    <div className={cn("w-full", props.unnamed ? "h-full" : heightOf(props.data))}>
+      <BarCanvas {...props} />
     </div>
   );
 }

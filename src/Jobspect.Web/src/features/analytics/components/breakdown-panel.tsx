@@ -3,6 +3,9 @@ import { SplitBars } from "@/ui/charts/charts";
 import { Panel, PanelNote } from "@/ui/panel";
 
 import type { Breakdown, Slice } from "../breakdown";
+import type { Scope } from "../scope";
+
+import { ScopeName } from "./scope-name";
 
 function sentAndReplied({ count, replied }: Slice): string {
   return `${String(count)} sent, ${String(replied)} replied`;
@@ -17,13 +20,14 @@ export interface BreakdownPanelProps {
   title: string;
   noun: string;
   breakdown: Breakdown;
+  scope: Scope | null;
 }
 
-export function BreakdownPanel({ title, noun, breakdown }: BreakdownPanelProps) {
+export function BreakdownPanel({ title, noun, breakdown, scope }: BreakdownPanelProps) {
   const { all, shown, hidden } = breakdown;
 
   return (
-    <Panel title={title}>
+    <Panel title={title} action={<ScopeName scope={scope} />}>
       {all.length === 0 ? (
         <PanelNote>Nothing recorded yet.</PanelNote>
       ) : (
