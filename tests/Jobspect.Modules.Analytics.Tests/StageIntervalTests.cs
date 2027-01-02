@@ -29,8 +29,11 @@ public sealed class StageIntervalTests
         DateTimeOffset? screening = null,
         DateTimeOffset? interview = null,
         DateTimeOffset? offer = null,
-        DateTimeOffset? closed = null) =>
-        new(Applied, null, screening, interview, offer, closed, null, null);
+        DateTimeOffset? closed = null,
+        string? stage = null,
+        string? outcome = null,
+        string? closedFrom = null) =>
+        new(Applied, null, screening, interview, offer, closed, stage, outcome, closedFrom, null, null);
 
     /// <summary>One whose submission has not been delivered yet, so it has no applied date.</summary>
     private static ApplicationTimeline Unsubmitted(
@@ -38,7 +41,7 @@ public sealed class StageIntervalTests
         DateTimeOffset? interview = null,
         DateTimeOffset? offer = null,
         DateTimeOffset? closed = null) =>
-        new(null, null, screening, interview, offer, closed, null, null);
+        new(null, null, screening, interview, offer, closed, null, null, null, null, null);
 
     [Fact]
     public void A_straight_walk_yields_one_interval_per_stage_left()
@@ -90,6 +93,29 @@ public sealed class StageIntervalTests
 
         intervals.ShouldHaveSingleItem().Stage.ShouldBe("Applied");
         intervals[0].Duration.ShouldBe(TimeSpan.FromDays(28));
+    }
+
+    [Fact]
+    public void Giving_up_on_a_reply_is_not_a_length_of_time_anything_took()
+    {
+        // Ghosted is closed on the day the user stopped waiting. That measures the
+        // user, and only the stage it cuts short is left out.
+        var intervals = StageIntervals.Of(Timeline(
+            screening: Day(4), closed: Day(30), outcome: "Ghosted", closedFrom: "Screening")).ToArray();
+
+        intervals.ShouldHaveSingleItem().Stage.ShouldBe("Applied");
+        intervals[0].Duration.ShouldBe(TimeSpan.FromDays(2));
+    }
+
+    [Fact]
+    public void A_stage_it_was_moved_back_out_of_ends_nothing()
+    {
+        // In Screening, moved to Interview by mistake and straight back. The
+        // screening is still going on.
+        var intervals = StageIntervals.Of(Timeline(
+            screening: Day(4), interview: Day(9), stage: "Screening")).ToArray();
+
+        intervals.ShouldHaveSingleItem().Stage.ShouldBe("Applied");
     }
 
     [Fact]

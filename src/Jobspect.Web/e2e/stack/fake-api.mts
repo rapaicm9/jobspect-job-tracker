@@ -301,7 +301,7 @@ const listCalls = new Map<string, number>();
  */
 interface AnalyticsSeed {
   insights?: AnalyticsInsightsResponse;
-  goal?: { target: number; applied: number };
+  goal?: { target: number; applied: number; targetSince?: string };
   charts?: CustomFieldChartResponse[];
 }
 
@@ -368,6 +368,7 @@ function weeklyGoal(userId: string): WeeklyGoalResponse {
     target: goal?.target ?? null,
     applied: goal?.applied ?? null,
     weekStart: currentWeek(),
+    targetSince: goal === undefined ? null : (goal.targetSince ?? currentWeek()),
   };
 }
 
@@ -375,6 +376,14 @@ function emptyInsights(total: number): AnalyticsInsightsResponse {
   const none = total === 0 ? null : 0;
 
   return {
+    firstApplied: null,
+    stages: ["Applied", "Screening", "Interview", "Offer"].map((stage, index) => ({
+      stage,
+      reached: index === 0 ? total : 0,
+      wentFurther: 0,
+      stillThere: index === 0 ? total : 0,
+      ended: [],
+    })),
     funnel: { total, responded: 0, reachedScreening: 0, reachedInterview: 0, reachedOffer: 0 },
     rates: { response: none, interview: none, offer: none },
     timing: {

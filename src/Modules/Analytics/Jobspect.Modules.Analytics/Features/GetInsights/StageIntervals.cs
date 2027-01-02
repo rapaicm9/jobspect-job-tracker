@@ -54,13 +54,19 @@ internal static class StageIntervals
     /// Every moment this application is known to have arrived somewhere. Closing
     /// carries no stage of its own - it ends the interval before it and starts
     /// nothing - so it is the one entry that can only ever be a boundary.
+    /// <para>
+    /// Except a ghosting, which is no boundary at all. It happens on the day the
+    /// user stops waiting, so an interval ending on it would measure their patience
+    /// and report it as how long the stage takes.
+    /// </para>
     /// </summary>
     private static IEnumerable<(string? Stage, DateTimeOffset? At)> Checkpoints(ApplicationTimeline timeline)
     {
-        yield return (PipelineStages.Applied, timeline.AppliedAt);
-        yield return (PipelineStages.Screening, timeline.ReachedScreeningAt);
-        yield return (PipelineStages.Interview, timeline.ReachedInterviewAt);
-        yield return (PipelineStages.Offer, timeline.ReachedOfferAt);
-        yield return (null, timeline.ClosedAt);
+        foreach (var stage in PipelineStages.Live)
+        {
+            yield return (stage, timeline.ReachedAt(stage));
+        }
+
+        yield return (null, timeline.Outcome == PipelineStages.Ghosted ? null : timeline.ClosedAt);
     }
 }

@@ -102,8 +102,10 @@ internal sealed class ApplicationFacts
     /// would mean this module asserting knowledge of a pipeline it does not own,
     /// and a stage name it did not recognise would throw on the delivery path.
     /// Stored as it arrived, an unknown stage is simply reported as itself. The
-    /// funnel does not read this column at all - it reads the reached-at timestamps
-    /// below - so nothing downstream depends on knowing the full set.
+    /// funnel is built from the reached-at timestamps below and asks this column one
+    /// thing, whether the application was moved back out of a stage it had reached.
+    /// A name it does not know answers nothing, so nothing downstream depends on
+    /// knowing the full set.
     /// </para>
     /// </summary>
     public string? Stage { get; set; }

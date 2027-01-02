@@ -67,14 +67,16 @@ internal sealed record PipelineStageCountView(string Stage, int Count);
 /// contract, not laxity: an account with no goal is shown neither a target nor a
 /// count.
 /// </summary>
-internal sealed record WeeklyGoalView(int? Target, int? Applied, DateOnly WeekStart);
+internal sealed record WeeklyGoalView(int? Target, int? Applied, DateOnly WeekStart, DateOnly? TargetSince);
 
 /// <summary>
 /// The paid dashboard as a client sees it - declared here, not shared with the
 /// module, so a contract change breaks these tests rather than retargeting them.
 /// </summary>
 internal sealed record AnalyticsInsights(
+    DateOnly? FirstApplied,
     FunnelView Funnel,
+    IReadOnlyList<StageProgressView> Stages,
     RatesView Rates,
     TimingView Timing,
     IReadOnlyList<TrendPointView> Trend,
@@ -82,6 +84,11 @@ internal sealed record AnalyticsInsights(
 
 internal sealed record FunnelView(
     int Total, int Responded, int ReachedScreening, int ReachedInterview, int ReachedOffer);
+
+internal sealed record StageProgressView(
+    string Stage, int Reached, int WentFurther, int StillThere, IReadOnlyList<StageOutcomeView> Ended);
+
+internal sealed record StageOutcomeView(string Outcome, int Count);
 
 internal sealed record RatesView(double? Response, double? Interview, double? Offer);
 
@@ -99,7 +106,7 @@ internal sealed record TrendPointView(DateOnly WeekStarting, int Count);
 internal sealed record BreakdownsView(
     IReadOnlyList<BreakdownSliceView> Source, IReadOnlyList<BreakdownSliceView> WorkMode);
 
-internal sealed record BreakdownSliceView(string? Value, int Count);
+internal sealed record BreakdownSliceView(string? Value, int Count, int Responded);
 
 /// <summary>
 /// A custom-field panel as a client sees it - declared here, not shared with the

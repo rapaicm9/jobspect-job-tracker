@@ -24,4 +24,9 @@ namespace Jobspect.Modules.Analytics.Features;
 /// because no client can compute it: it depends on the timezone this server holds
 /// for the user and on where this module cuts a week.
 /// </param>
-internal sealed record WeeklyGoalResponse(int? Target, int? Applied, DateOnly WeekStart);
+/// <param name="TargetSince">
+/// The Monday of the week the target was last changed, or null when no goal is
+/// set. The weeks before it were not worked towards this number, so a client that
+/// draws the target against them would be inventing a history of missing it.
+/// </param>
+internal sealed record WeeklyGoalResponse(int? Target, int? Applied, DateOnly WeekStart, DateOnly? TargetSince);

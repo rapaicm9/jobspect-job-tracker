@@ -1,6 +1,9 @@
 using System.Net;
 using Jobspect.IntegrationTests.Infrastructure;
+using Jobspect.Modules.Analytics.Persistence;
 using Jobspect.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Jobspect.IntegrationTests;
@@ -78,6 +81,24 @@ public sealed class AnalyticsWeeklyGoalTests(ApiFixture fixture)
         await SetAsync(tokens, 3);
 
         (await ReadAsync(tokens)).Target.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_target_says_which_week_it_has_stood_since()
+    {
+        var tokens = await fixture.RegisterProWithDefaultCampaignAsync(_client, Ct);
+        (await ReadAsync(tokens)).TargetSince.ShouldBeNull();
+
+        var set = await SetAsync(tokens, 8);
+        set.TargetSince.ShouldBe(set.WeekStart);
+
+        // Three weeks pass. There is no clock in the host to move, so the row is.
+        await AgeGoalAsync(tokens, TimeSpan.FromDays(21));
+        (await ReadAsync(tokens)).TargetSince.ShouldBe(set.WeekStart.AddDays(-21));
+
+        // Saving the same number again is not a change, and a new number is.
+        (await SetAsync(tokens, 8)).TargetSince.ShouldBe(set.WeekStart.AddDays(-21));
+        (await SetAsync(tokens, 5)).TargetSince.ShouldBe(set.WeekStart);
     }
 
     [Fact]
@@ -201,6 +222,17 @@ public sealed class AnalyticsWeeklyGoalTests(ApiFixture fixture)
     {
         (await _client.GetWeeklyGoalAsync(accessToken: null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await _client.ClearWeeklyGoalAsync(accessToken: null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private async Task AgeGoalAsync(AuthTokens tokens, TimeSpan by)
+    {
+        using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AnalyticsDbContext>();
+        var owner = UserId.From(tokens.UserId);
+
+        await db.WeeklyGoals
+            .Where(goal => goal.OwnerId == owner)
+            .ExecuteUpdateAsync(goal => goal.SetProperty(g => g.UpdatedAt, g => g.UpdatedAt - by), Ct);
     }
 
     private async Task<WeeklyGoalView> SetAsync(AuthTokens tokens, int target) =>

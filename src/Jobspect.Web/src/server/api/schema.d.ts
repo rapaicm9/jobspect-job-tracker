@@ -545,7 +545,10 @@ export interface components {
             note: null | string;
         };
         AnalyticsInsightsResponse: {
+            /** Format: date */
+            firstApplied: null | string;
             funnel: components["schemas"]["FunnelResponse"];
+            stages: components["schemas"]["StageProgressResponse"][];
             rates: components["schemas"]["RatesResponse"];
             timing: components["schemas"]["TimingResponse"];
             trend: components["schemas"]["TrendPoint"][];
@@ -643,6 +646,8 @@ export interface components {
             value: null | string;
             /** Format: int32 */
             count: number;
+            /** Format: int32 */
+            responded: number;
         };
         BreakdownsResponse: {
             source: components["schemas"]["BreakdownSlice"][];
@@ -957,6 +962,21 @@ export interface components {
             /** Format: int32 */
             samples: number;
         };
+        StageOutcomeCount: {
+            outcome: string;
+            /** Format: int32 */
+            count: number;
+        };
+        StageProgressResponse: {
+            stage: string;
+            /** Format: int32 */
+            reached: number;
+            /** Format: int32 */
+            wentFurther: number;
+            /** Format: int32 */
+            stillThere: number;
+            ended: components["schemas"]["StageOutcomeCount"][];
+        };
         TimingResponse: {
             /** Format: double */
             medianDaysToFirstResponse: null | number;
@@ -1076,6 +1096,8 @@ export interface components {
             applied: null | number;
             /** Format: date */
             weekStart: string;
+            /** Format: date */
+            targetSince: null | string;
         };
         /** @enum {unknown} */
         WorkMode: "Onsite" | "Hybrid" | "Remote";

@@ -22,18 +22,18 @@ internal sealed class WeeklyGoalReader(
         var timezoneId = await profileQuery.GetTimezoneAsync(ownerId, cancellationToken);
         var weekStart = IsoWeek.WeekStarting(LocalDate.TodayIn(timeProvider.GetUtcNow(), timezoneId));
 
-        var target = await dbContext.WeeklyGoals
+        var goal = await dbContext.WeeklyGoals
             .AsNoTracking()
             .Where(goal => goal.OwnerId == ownerId)
-            .Select(goal => (int?)goal.Target)
+            .Select(goal => new { goal.Target, goal.UpdatedAt })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (target is null)
+        if (goal is null)
         {
             // No goal, so no progress - see WeeklyGoalResponse.Applied. The week is
             // still reported: a client showing "set a goal" wants to say which week
             // it would be for.
-            return new WeeklyGoalResponse(null, null, weekStart);
+            return new WeeklyGoalResponse(null, null, weekStart, null);
         }
 
         var weekEnd = weekStart.AddDays(6);
@@ -52,6 +52,10 @@ internal sealed class WeeklyGoalReader(
                     && facts.AppliedDate <= weekEnd,
                 cancellationToken);
 
-        return new WeeklyGoalResponse(target, applied, weekStart);
+        return new WeeklyGoalResponse(
+            goal.Target,
+            applied,
+            weekStart,
+            IsoWeek.WeekStarting(LocalDate.TodayIn(goal.UpdatedAt, timezoneId)));
     }
 }

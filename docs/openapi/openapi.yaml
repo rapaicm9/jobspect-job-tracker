@@ -2508,15 +2508,26 @@ components:
             - string
     AnalyticsInsightsResponse:
       required:
+        - firstApplied
         - funnel
+        - stages
         - rates
         - timing
         - trend
         - breakdowns
       type: object
       properties:
+        firstApplied:
+          type:
+            - 'null'
+            - string
+          format: date
         funnel:
           $ref: '#/components/schemas/FunnelResponse'
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageProgressResponse'
         rates:
           $ref: '#/components/schemas/RatesResponse'
         timing:
@@ -2785,6 +2796,7 @@ components:
       required:
         - value
         - count
+        - responded
       type: object
       properties:
         value:
@@ -2792,6 +2804,9 @@ components:
             - 'null'
             - string
         count:
+          type: integer
+          format: int32
+        responded:
           type: integer
           format: int32
     BreakdownsResponse:
@@ -3660,6 +3675,41 @@ components:
         samples:
           type: integer
           format: int32
+    StageOutcomeCount:
+      required:
+        - outcome
+        - count
+      type: object
+      properties:
+        outcome:
+          type: string
+        count:
+          type: integer
+          format: int32
+    StageProgressResponse:
+      required:
+        - stage
+        - reached
+        - wentFurther
+        - stillThere
+        - ended
+      type: object
+      properties:
+        stage:
+          type: string
+        reached:
+          type: integer
+          format: int32
+        wentFurther:
+          type: integer
+          format: int32
+        stillThere:
+          type: integer
+          format: int32
+        ended:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageOutcomeCount'
     TimingResponse:
       required:
         - medianDaysToFirstResponse
@@ -3977,6 +4027,7 @@ components:
         - target
         - applied
         - weekStart
+        - targetSince
       type: object
       properties:
         target:
@@ -3991,6 +4042,11 @@ components:
           format: int32
         weekStart:
           type: string
+          format: date
+        targetSince:
+          type:
+            - 'null'
+            - string
           format: date
     WorkMode:
       enum:

@@ -33,6 +33,8 @@ internal static class PipelineStages
 
     public const string Offer = "Offer";
 
+    public const string Ghosted = "Ghosted";
+
     private const string Accepted = "Accepted";
 
     private const string Rejected = "Rejected";
@@ -43,6 +45,9 @@ internal static class PipelineStages
     /// ranked against each other, so there is no honest sequence to put them in.
     /// </summary>
     private static readonly string[] Ordered = [Applied, Screening, Interview, Offer];
+
+    /// <summary>The four live stages, in order.</summary>
+    public static IReadOnlyList<string> Live => Ordered;
 
     /// <summary>
     /// Where a stage sorts in a snapshot. The pipeline in its own order first, then

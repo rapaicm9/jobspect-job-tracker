@@ -38,13 +38,16 @@ internal sealed class SetWeeklyGoalHandler(
         //
         // created_at is left to the column default on insert and untouched on
         // update, so it goes on saying when the account first set itself a goal.
+        // updated_at follows the number: saving the same target again is not a
+        // change, and the week it has stood since is read off this column.
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
-            INSERT INTO analytics.weekly_goals (owner_id, target, updated_at)
+            INSERT INTO analytics.weekly_goals AS g (owner_id, target, updated_at)
             VALUES ({ownerId.Value}, {request.Target!.Value}, {timeProvider.GetUtcNow()})
             ON CONFLICT (owner_id) DO UPDATE SET
                 target     = excluded.target,
-                updated_at = excluded.updated_at
+                updated_at = CASE WHEN g.target = excluded.target
+                                  THEN g.updated_at ELSE excluded.updated_at END
             """,
             cancellationToken);
 

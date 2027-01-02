@@ -57,13 +57,20 @@ internal sealed class GetInsightsHandler(AnalyticsDbContext dbContext, IEntitlem
                 facts.ReachedInterviewAt,
                 facts.ReachedOfferAt,
                 facts.ClosedAt,
+                facts.Stage,
+                facts.Outcome,
+                facts.ClosedFrom,
                 facts.Source,
                 facts.WorkMode))
             .ToListAsync(cancellationToken);
 
+        var funnel = Funnel(timelines);
+
         return new AnalyticsInsightsResponse(
-            Funnel(timelines),
-            Rates(timelines),
+            timelines.Min(timeline => timeline.AppliedDate),
+            funnel,
+            PipelineProgress.Of(timelines),
+            Rates(funnel),
             Timing(timelines),
             Trend(timelines),
             new BreakdownsResponse(
@@ -74,28 +81,24 @@ internal sealed class GetInsightsHandler(AnalyticsDbContext dbContext, IEntitlem
     private static FunnelResponse Funnel(List<ApplicationTimeline> timelines) =>
         new(
             timelines.Count,
-            timelines.Count(timeline => timeline.FirstResponseAt is not null),
-            timelines.Count(timeline => timeline.ReachedScreeningAt is not null),
-            timelines.Count(timeline => timeline.ReachedInterviewAt is not null),
-            timelines.Count(timeline => timeline.ReachedOfferAt is not null));
+            timelines.Count(timeline => timeline.RespondedAt is not null),
+            timelines.Count(timeline => timeline.HasReached(PipelineStages.Screening)),
+            timelines.Count(timeline => timeline.HasReached(PipelineStages.Interview)),
+            timelines.Count(timeline => timeline.HasReached(PipelineStages.Offer)));
 
-    private static RatesResponse Rates(List<ApplicationTimeline> timelines)
-    {
-        var total = timelines.Count;
-
-        return new RatesResponse(
-            DurationStatistics.Rate(timelines.Count(t => t.FirstResponseAt is not null), total),
-            DurationStatistics.Rate(timelines.Count(t => t.ReachedInterviewAt is not null), total),
-            DurationStatistics.Rate(timelines.Count(t => t.ReachedOfferAt is not null), total));
-    }
+    private static RatesResponse Rates(FunnelResponse funnel) =>
+        new(
+            DurationStatistics.Rate(funnel.Responded, funnel.Total),
+            DurationStatistics.Rate(funnel.ReachedInterview, funnel.Total),
+            DurationStatistics.Rate(funnel.ReachedOffer, funnel.Total));
 
     private static TimingResponse Timing(List<ApplicationTimeline> timelines)
     {
         var (toFirstResponse, responseSamples) =
-            DurationStatistics.MedianDays(Elapsed(timelines, timeline => timeline.FirstResponseAt));
+            DurationStatistics.MedianDays(Elapsed(timelines, timeline => timeline.RespondedAt));
 
         var (toOffer, offerSamples) =
-            DurationStatistics.MedianDays(Elapsed(timelines, timeline => timeline.ReachedOfferAt));
+            DurationStatistics.MedianDays(Elapsed(timelines, timeline => timeline.ReachedAt(PipelineStages.Offer)));
 
         // Grouped rather than looped over a fixed list of stages: an application
         // contributes only to stages it actually passed through, so the stages that
@@ -149,7 +152,8 @@ internal sealed class GetInsightsHandler(AnalyticsDbContext dbContext, IEntitlem
         List<ApplicationTimeline> timelines, Func<ApplicationTimeline, string?> value) =>
         [.. timelines
             .GroupBy(value)
-            .Select(group => new BreakdownSlice(group.Key, group.Count()))
+            .Select(group => new BreakdownSlice(
+                group.Key, group.Count(), group.Count(timeline => timeline.RespondedAt is not null)))
             .OrderByDescending(slice => slice.Count)
             .ThenBy(slice => slice.Value, StringComparer.Ordinal)];
 }

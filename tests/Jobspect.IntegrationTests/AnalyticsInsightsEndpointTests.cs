@@ -69,6 +69,7 @@ public sealed class AnalyticsInsightsEndpointTests(ApiFixture fixture)
         insights.Timing.FirstResponseSamples.ShouldBe(0);
         insights.Timing.TimeInStage.ShouldBeEmpty();
         insights.Trend.ShouldBeEmpty();
+        insights.FirstApplied.ShouldBeNull();
     }
 
     [Fact]
@@ -106,6 +107,56 @@ public sealed class AnalyticsInsightsEndpointTests(ApiFixture fixture)
         insights.Rates.Offer!.Value.ShouldBe(0.25, 0.0001);
 
         _ = untouched;
+    }
+
+    [Fact]
+    public async Task Each_stage_says_what_became_of_the_applications_that_reached_it()
+    {
+        var tokens = await fixture.RegisterProWithDefaultCampaignAsync(_client, Ct);
+
+        await CreateAsync(tokens);
+        var refused = await CreateAsync(tokens);
+        var silent = await CreateAsync(tokens);
+        var interviewed = await CreateAsync(tokens);
+
+        await TransitionAsync(tokens, refused, "Rejected");
+        await TransitionAsync(tokens, silent, "Screening");
+        await TransitionAsync(tokens, silent, "Ghosted");
+        await TransitionAsync(tokens, interviewed, "Interview");
+
+        var insights = await WaitForAsync(tokens, i =>
+            i.Stages.Sum(stage => stage.StillThere + stage.Ended.Sum(ended => ended.Count)) == 4
+            && i.Stages.Single(stage => stage.Stage == "Interview").StillThere == 1);
+
+        insights.Stages.Select(stage => stage.Stage).ShouldBe(["Applied", "Screening", "Interview", "Offer"]);
+
+        // Four sent: one refused, one still waiting, two that went further - one of
+        // them past Screening without stopping there.
+        var applied = insights.Stages[0];
+        (applied.Reached, applied.WentFurther, applied.StillThere).ShouldBe((4, 2, 1));
+        applied.Ended.ShouldHaveSingleItem().ShouldBe(new StageOutcomeView("Rejected", 1));
+
+        var screening = insights.Stages[1];
+        (screening.Reached, screening.WentFurther, screening.StillThere).ShouldBe((1, 0, 0));
+        screening.Ended.ShouldHaveSingleItem().ShouldBe(new StageOutcomeView("Ghosted", 1));
+    }
+
+    [Fact]
+    public async Task A_stage_stepped_back_from_leaves_the_funnel_and_the_rates()
+    {
+        var tokens = await fixture.RegisterProWithDefaultCampaignAsync(_client, Ct);
+        var application = await CreateAsync(tokens);
+
+        await TransitionAsync(tokens, application, "Interview");
+        await WaitForAsync(tokens, i => i.Funnel.ReachedInterview == 1);
+
+        await TransitionAsync(tokens, application, "Applied");
+        var insights = await WaitForAsync(tokens, i => i.Funnel.ReachedInterview == 0);
+
+        insights.Funnel.Responded.ShouldBe(0);
+        insights.Rates.Interview!.Value.ShouldBe(0);
+        insights.Timing.FirstResponseSamples.ShouldBe(0);
+        insights.Stages[0].StillThere.ShouldBe(1);
     }
 
     [Fact]
@@ -155,11 +206,12 @@ public sealed class AnalyticsInsightsEndpointTests(ApiFixture fixture)
         var tokens = await fixture.RegisterProWithDefaultCampaignAsync(_client, Ct);
 
         await CreateAsync(tokens, source: "LinkedIn");
-        await CreateAsync(tokens, source: "LinkedIn");
+        var answered = await CreateAsync(tokens, source: "LinkedIn");
         await CreateAsync(tokens, source: "Referral");
         await CreateAsync(tokens);
+        await TransitionAsync(tokens, answered, "Rejected");
 
-        var insights = await WaitForAsync(tokens, i => i.Funnel.Total == 4);
+        var insights = await WaitForAsync(tokens, i => i.Funnel is { Total: 4, Responded: 1 });
 
         // The not-recorded slice is present and named null. Unlike the pipeline
         // snapshot's missing stage, this is a fact about what the user filled in,
@@ -170,6 +222,10 @@ public sealed class AnalyticsInsightsEndpointTests(ApiFixture fixture)
         // Largest slice first.
         insights.Breakdowns.Source[0].Value.ShouldBe("LinkedIn");
         insights.Breakdowns.Source[0].Count.ShouldBe(2);
+
+        // And how many of each heard back, a refusal being an answer.
+        insights.Breakdowns.Source[0].Responded.ShouldBe(1);
+        insights.Breakdowns.Source.Skip(1).ShouldAllBe(slice => slice.Responded == 0);
     }
 
     [Fact]
@@ -189,6 +245,9 @@ public sealed class AnalyticsInsightsEndpointTests(ApiFixture fixture)
         insights.Trend[0].Count.ShouldBe(2);
         insights.Trend[1].WeekStarting.ShouldBe(new DateOnly(2026, 3, 9));
         insights.Trend[1].Count.ShouldBe(1);
+
+        // The day itself, where the trend only knows its week.
+        insights.FirstApplied.ShouldBe(new DateOnly(2026, 3, 3));
     }
 
     [Fact]
