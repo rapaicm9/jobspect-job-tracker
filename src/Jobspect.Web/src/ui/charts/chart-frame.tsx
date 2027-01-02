@@ -8,7 +8,14 @@ export interface ChartTable {
   caption: string;
   /** The first column heads each row; the rest are figures. */
   columns: string[];
-  rows: { key: string; cells: string[] }[];
+  rows: TableRowData[];
+  /** Rows kept behind a press of their own, and what to call them. */
+  further?: { name: string; rows: TableRowData[] };
+}
+
+interface TableRowData {
+  key: string;
+  cells: string[];
 }
 
 export interface ChartFrameProps {
@@ -61,53 +68,77 @@ export function OnlyTheLatest({ what }: { what: "weeks" | "months" }) {
   return <span className="@xl:hidden"> On a narrow screen only the latest {what} are drawn.</span>;
 }
 
-/** The figures of a chart, behind a press. */
-export function FiguresTable({ caption, columns, rows }: ChartTable) {
-  const [first, ...figures] = columns;
+const TOGGLE =
+  "flex min-h-(--target-min) w-fit cursor-pointer list-none items-center gap-1 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring";
 
+/** The figures of a chart, behind a press. */
+export function FiguresTable({ caption, columns, rows, further }: ChartTable) {
   return (
-    <details className="group">
-      <summary className="flex list-none gap-1 min-h-(--target-min) w-fit cursor-pointer items-center rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-ring">
+    <details className="group/table">
+      <summary className={TOGGLE}>
         <ChevronRight
           aria-hidden="true"
-          className="size-4 transition-transform group-open:rotate-90"
+          className="size-4 transition-transform group-open/table:rotate-90"
         />
-        <span className="group-open:hidden">Show as a table</span>
-        <span className="hidden group-open:inline">Hide the table</span>
+        <span className="group-open/table:hidden">Show as a table</span>
+        <span className="hidden group-open/table:inline">Hide the table</span>
         {/* There is one of these under most charts, and a list of them has to tell them
             apart. */}
         <span className="sr-only">: {caption}</span>
       </summary>
-      {/* No wider than a name and its figure can be read across. */}
-      <Table
-        aria-label={caption}
-        className={cn("tabular-nums", figures.length > 1 ? "max-w-xl" : "max-w-md")}
-      >
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">{first}</TableHead>
-            {figures.map((column) => (
-              <TableHead key={column} scope="col" className="text-right">
-                {column}
-              </TableHead>
+
+      <Rows caption={caption} columns={columns} rows={rows} />
+
+      {further !== undefined && further.rows.length > 0 && (
+        <details className="group/further mt-2">
+          <summary className={TOGGLE}>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 transition-transform group-open/further:rotate-90"
+            />
+            <span className="group-open/further:hidden">Show {further.name}</span>
+            <span className="hidden group-open/further:inline">Hide {further.name}</span>
+          </summary>
+          <Rows caption={`${caption}, ${further.name}`} columns={columns} rows={further.rows} />
+        </details>
+      )}
+    </details>
+  );
+}
+
+function Rows({ caption, columns, rows }: Omit<ChartTable, "further">) {
+  const [first, ...figures] = columns;
+
+  return (
+    // No wider than a name and its figure can be read across.
+    <Table
+      aria-label={caption}
+      className={cn("tabular-nums", figures.length > 1 ? "max-w-xl" : "max-w-md")}
+    >
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">{first}</TableHead>
+          {figures.map((column) => (
+            <TableHead key={column} scope="col" className="text-right">
+              {column}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map(({ key, cells: [label, ...values] }) => (
+          <TableRow key={key}>
+            <TableHead scope="row" className="font-normal whitespace-normal">
+              {label}
+            </TableHead>
+            {values.map((value, index) => (
+              <TableCell key={figures[index]} className="text-right">
+                {value}
+              </TableCell>
             ))}
           </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(({ key, cells: [label, ...values] }) => (
-            <TableRow key={key}>
-              <TableHead scope="row" className="font-normal whitespace-normal">
-                {label}
-              </TableHead>
-              {values.map((value, index) => (
-                <TableCell key={figures[index]} className="text-right">
-                  {value}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </details>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

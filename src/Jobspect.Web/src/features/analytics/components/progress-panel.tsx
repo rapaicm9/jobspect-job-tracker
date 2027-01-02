@@ -37,7 +37,7 @@ export function ProgressPanel({ steps, scope, times }: ProgressPanelProps) {
     <Panel title="How far applications got" action={<ScopeName scope={scope} />}>
       <figure className="flex flex-col gap-5">
         <figcaption className="flex flex-col items-start gap-1">
-          <span className="text-lg font-semibold tracking-tight text-pretty text-foreground sm:text-2xl">
+          <span className="text-lg font-semibold tracking-tight text-balance text-foreground sm:text-2xl">
             {describeStall(steps, stall)}
           </span>
           {stall !== null && (

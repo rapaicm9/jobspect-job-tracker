@@ -159,6 +159,33 @@ test.describe("the charts", () => {
     expect(errors).toEqual([]);
   });
 
+  test("draw a bar of one as long among the open as among the closed", async ({ page }) => {
+    const email = anEmail();
+    await registerThroughTheForm(page, email);
+    await seedApplications(email, [
+      { stage: "Applied" },
+      ...Array.from({ length: 1000 }, () => ({ stage: "Rejected" as const })),
+    ]);
+
+    await page.goto("/analytics");
+    const charts = panel(page, "Where applications are now").locator("svg.recharts-surface");
+    await expect(charts).toHaveCount(2);
+
+    // Side by side, then one over the other. A longer figure may not take from its bars.
+    for (const width of [1280, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(async () => {
+          const [open, closed] = await Promise.all([
+            charts.first().boundingBox(),
+            charts.last().boundingBox(),
+          ]);
+          return Math.abs((open?.width ?? 0) - (closed?.width ?? Infinity));
+        })
+        .toBeLessThan(0.5);
+    }
+  });
+
   test("cost nothing on a screen that has none", async ({ page }) => {
     const withRecharts: string[] = [];
     const reading: Promise<void>[] = [];
@@ -357,7 +384,7 @@ test.describe("insights", () => {
 
     const trend = panel(page, "Applications a week");
     await expect(trend.locator(".recharts-line-dot")).toHaveCount(6);
-    await expect(trend).toContainText("The last point is this week so far.");
+    await expect(trend).toContainText("The hollow point is this week so far.");
 
     await seedAnalytics(email, { insights: { ...INSIGHTS, trend: INSIGHTS.trend.slice(-1) } });
     await page.reload();
@@ -894,6 +921,47 @@ test.describe("in words", () => {
     const dates = trend.locator(".recharts-cartesian-axis-tick-value");
     await expect(dates.first()).toHaveText(dayAndMonth(monday(5)));
     await expect(dates.last()).toHaveText(dayAndMonth(monday(0)));
+  });
+
+  test("a week that is not over does not look like one that went badly", async ({ page }) => {
+    const email = await openAsPro(page);
+    const trend = panel(page, "Applications a week");
+    await expect(trend.locator(".recharts-line-dot")).toHaveCount(6);
+
+    await expect(trend.locator("[data-point=unfinished]")).toHaveCount(1);
+    await expect(trend.locator(".recharts-line.unfinished path")).toHaveCount(1);
+
+    // Without the goal nobody knows which week it is, and every point is drawn alike.
+    await failCalls(email, ["analytics-goal"]);
+    await page.reload();
+    await expect(trend.locator(".recharts-line-dot").first()).toBeVisible();
+    await expect(trend.locator("[data-point=unfinished]")).toHaveCount(0);
+    await expect(trend).not.toContainText("hollow");
+  });
+
+  test("its table starts with this week, and keeps a long history back", async ({ page }) => {
+    await openAsPro(page, {
+      insights: {
+        ...INSIGHTS,
+        trend: Array.from({ length: 40 }, (_, index) => ({
+          weekStarting: monday(39 - index),
+          count: index + 1,
+        })),
+      },
+    });
+    const trend = panel(page, "Applications a week");
+
+    await trend.locator("summary").first().click();
+    const rows = trend.getByRole("row");
+    const countIn = (row: number) => rows.nth(row).getByRole("cell");
+    await expect(rows).toHaveCount(1 + 26);
+    await expect(countIn(1)).toHaveText("40");
+    await expect(countIn(26)).toHaveText("15");
+
+    await trend.getByText("Show 14 earlier weeks").click();
+    await expect(rows).toHaveCount(1 + 26 + 1 + 14);
+    await expect(countIn(28)).toHaveText("14");
+    await expect(countIn(41)).toHaveText("1");
   });
 
   test("a point says which week it is", async ({ page }) => {

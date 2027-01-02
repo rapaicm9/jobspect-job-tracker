@@ -11,6 +11,11 @@ export interface BarRow extends BarDatum {
 
 export interface BarRowsProps {
   rows: BarRow[];
+  /**
+   * What a full-width bar stands for, in a chart that is read against another one. Its
+   * names and figures then get columns of a fixed width as well, because bars on one
+   * scale have to have the same room to be of one length.
+   */
   max?: number;
   tall?: boolean;
 }
@@ -26,7 +31,14 @@ export function BarRows({ rows, max, tall = false }: BarRowsProps) {
   return (
     <div className="@container">
       <div data-bar-rows className="relative grid @sm:grid-cols-[auto_1fr] @sm:gap-x-3">
-        <dl className="grid text-sm @sm:grid-cols-[auto_auto] @sm:gap-x-3">
+        <dl
+          className={cn(
+            "grid text-sm @sm:gap-x-3",
+            max === undefined
+              ? "@sm:grid-cols-[auto_auto]"
+              : "@sm:grid-cols-[4.5rem_minmax(2.25rem,auto)]",
+          )}
+        >
           {rows.map(({ id, name, value }) => (
             <div
               key={id}

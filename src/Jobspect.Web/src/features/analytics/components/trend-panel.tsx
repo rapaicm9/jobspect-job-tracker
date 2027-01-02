@@ -13,8 +13,10 @@ import { FEWEST_WEEKS_FOR_A_LINE, toTrend, type WeekResponse } from "../trend";
 import { ScopeName } from "./scope-name";
 import { WeeklyGoal } from "./weekly-goal";
 
-function weekCount(count: number): string {
-  return count === 1 ? "1 week" : `${String(count)} weeks`;
+/** "1 week", "50 earlier weeks". */
+function weekCount(count: number, which?: "earlier" | "later"): string {
+  const kind = which === undefined ? "" : `${which} `;
+  return `${String(count)} ${kind}${count === 1 ? "week" : "weeks"}`;
 }
 
 function nameOfWeek({ weekStarting }: { weekStarting: string }): string {
@@ -85,8 +87,8 @@ function Trend({ points, goal, scoped }: TrendProps) {
   }
 
   const beyond = [
-    earlier > 0 && `${weekCount(earlier)} from before`,
-    later > 0 && `${weekCount(later)} after this one`,
+    earlier.length > 0 && weekCount(earlier.length, "earlier"),
+    later > 0 && weekCount(later, "later"),
   ].filter((part) => part !== false);
 
   const most = weeks.reduce((best, week) => (week.count > best.count ? week : best));
@@ -98,13 +100,18 @@ function Trend({ points, goal, scoped }: TrendProps) {
     .filter((sentence) => sentence !== false)
     .join(" ");
 
+  const toRow = ({ weekStarting, count }: WeekResponse) => ({
+    key: weekStarting,
+    cells: [formatDate(weekStarting) ?? weekStarting, String(count)],
+  });
   const table: ChartTable = {
     caption: "Applications sent each week",
     columns: ["Week starting", "Applications"],
-    rows: listed.map(({ weekStarting, count }) => ({
-      key: weekStarting,
-      cells: [formatDate(weekStarting) ?? weekStarting, String(count)],
-    })),
+    rows: listed.map(toRow),
+    further: {
+      name: weekCount(earlier.length, "earlier"),
+      rows: earlier.map(toRow),
+    },
   };
 
   return (
@@ -113,7 +120,7 @@ function Trend({ points, goal, scoped }: TrendProps) {
       caption={
         <>
           Each date is the Monday the week began.
-          {current !== undefined && " The last point is this week so far."}
+          {current !== undefined && " The hollow point is this week so far."}
           {target !== null &&
             scoped &&
             " Your weekly goal covers all campaigns, so this chart leaves it out."}
@@ -130,9 +137,10 @@ function Trend({ points, goal, scoped }: TrendProps) {
       <OverTime
         shape="line"
         span="week"
-        data={weeks.map(({ weekStarting, count }) => ({
+        data={weeks.map(({ weekStarting, count, inProgress }) => ({
           label: nameOfWeek({ weekStarting }),
           value: count,
+          isUnfinished: inProgress,
         }))}
         reference={
           target === null || scoped

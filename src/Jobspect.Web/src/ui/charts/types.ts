@@ -20,6 +20,8 @@ export interface BarDatum {
 export interface TimeDatum {
   label: string;
   value: number;
+  /** Still being counted. Only the last can be. */
+  isUnfinished?: boolean;
 }
 
 /** An axis from zero to zero has no scale, so an all-zero chart gets one of 1. */

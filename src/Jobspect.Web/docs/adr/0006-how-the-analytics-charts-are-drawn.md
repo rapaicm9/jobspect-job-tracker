@@ -55,7 +55,14 @@ percentages, and under five it gives no typical time. It says how many there are
 
 Only the drawn window is filled in: 26 weeks, or 24 months. Both dates are typed by the user, and
 filling from the first of them could mean filling from the year 1. The table lists the drawn window,
-zeros included, and everything recorded outside it.
+zeros included and newest first. Whatever was recorded before it is behind a second press.
+
+### A week that is not over is drawn apart
+
+Its count is still going to move. As a point like the others, a Tuesday would end the line in a fall that
+has not happened. It is a hollow point at the end of a dashed stretch, and the caption says what it is.
+Which week is the current one comes from the goal, because it depends on the account's timezone. Without
+that every point is drawn alike and the caption says nothing about it.
 
 ### The stall is a share of what has left a stage
 
@@ -149,3 +156,6 @@ getting worse.
   drew the applications without an answer as a bar, which was often the longest, and a number field was
   given in quartiles. Those without an answer are a count beside the chart, as they already were for
   numbers and dates, and a number field says what the middle one is and what half of them are between.
+- **2027-01-02 — a week that is not over.** It was a point like the others, and it is drawn apart. The
+  table ran oldest first, so after a year and a half this week was the last of 76 rows. It runs newest
+  first, and keeps what came before the chart behind a press.

@@ -90,7 +90,7 @@ describe("a custom-field chart", () => {
         { periodStart: "2026-12-01", count: 0 },
         { periodStart: "2027-01-01", count: 1 },
       ],
-      earlier: 0,
+      earlier: [],
     });
   });
 
@@ -106,7 +106,7 @@ describe("a custom-field chart", () => {
     );
 
     expect(chart.kind === "date" && chart.months.length).toBe(CHARTED_MONTHS);
-    expect(chart.kind === "date" && chart.earlier).toBe(1);
+    expect(chart.kind === "date" && chart.earlier).toHaveLength(1);
   });
 
   it("does not guess when the payload disagrees with the type, or the type is new", () => {

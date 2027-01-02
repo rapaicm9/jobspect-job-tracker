@@ -70,7 +70,16 @@ function Drawing({
   const room = width - margin.left - margin.right;
   // The latest that fit. The table has the rest.
   const shown = Math.max(2, Math.floor(room / (LEAST_PER_POINT * rem)) + 1);
-  const data = all.slice(-shown);
+  const last = Math.min(shown, all.length) - 1;
+  // Two lines that meet, because one line cannot be solid and then dashed.
+  const data = all.slice(-shown).map((datum, index, { length }) => {
+    const isOpen = all.at(-1)?.isUnfinished === true;
+    return {
+      ...datum,
+      settled: isOpen && index === length - 1 ? null : datum.value,
+      unfinished: isOpen && index >= length - 2 ? datum.value : null,
+    };
+  });
   const reference =
     asked === undefined
       ? undefined
@@ -97,7 +106,8 @@ function Drawing({
         position={{ y: -8 }}
         allowEscapeViewBox={{ x: false, y: true }}
         content={({ active, payload, label }) => {
-          const count = payload[0]?.value;
+          // The line the point is not on has nothing to say about it.
+          const count = payload.find(({ value }) => typeof value === "number")?.value;
           if (!active || count === undefined) return null;
 
           return (
@@ -111,10 +121,15 @@ function Drawing({
     </>
   );
 
-  const values = (
+  /** `only` is the one point to print, on a line that shares the others. */
+  const values = (dataKey: string, only?: number) => (
     <LabelList
-      dataKey="value"
-      content={(props: LabelProps) => <Figure {...props} data={data} rem={rem} height={height} />}
+      dataKey={dataKey}
+      content={(props: LabelProps) =>
+        only === undefined || props.index === only ? (
+          <Figure {...props} data={data} rem={rem} height={height} />
+        ) : null
+      }
     />
   );
 
@@ -154,14 +169,43 @@ function Drawing({
         />
       )}
       <Line
-        dataKey="value"
+        dataKey="settled"
         type="linear"
         stroke="var(--chart-series)"
         strokeWidth={2}
         dot={{ r: 3, fill: "var(--chart-series)" }}
         isAnimationActive={false}
       >
-        {values}
+        {values("settled")}
+      </Line>
+      <Line
+        className="unfinished"
+        dataKey="unfinished"
+        type="linear"
+        stroke="var(--chart-series)"
+        strokeWidth={2}
+        strokeDasharray="4 4"
+        dot={({ key, cx, cy, index }: DotProps) =>
+          // Asked for every point, the ones that are not on this line included.
+          index === last && typeof cy === "number" ? (
+            <circle
+              key={key}
+              className="recharts-line-dot"
+              data-point="unfinished"
+              cx={cx}
+              cy={cy}
+              r={3.5}
+              fill="var(--card)"
+              stroke="var(--chart-series)"
+              strokeWidth={2}
+            />
+          ) : (
+            <g key={key} />
+          )
+        }
+        isAnimationActive={false}
+      >
+        {values("unfinished", last)}
       </Line>
     </LineChart>
   ) : (
@@ -174,7 +218,7 @@ function Drawing({
         radius={2}
         isAnimationActive={false}
       >
-        {values}
+        {values("value")}
       </Bar>
     </BarChart>
   );
@@ -193,6 +237,13 @@ function datesFor(data: TimeDatum[], fit: number): string[] {
   return at.flatMap((index) => data[index]?.label ?? []);
 }
 
+interface DotProps {
+  key?: React.Key | null;
+  cx?: number;
+  cy?: number;
+  index?: number;
+}
+
 interface FigureProps extends LabelProps {
   data: TimeDatum[];
   rem: number;
@@ -205,9 +256,9 @@ interface FigureProps extends LabelProps {
  * its point, because the axis is under it.
  */
 function Figure({ x, y, width, value, index, data, rem, height }: FigureProps) {
-  if (index === undefined) return null;
+  if (index === undefined || typeof value !== "number") return null;
 
-  const at = Number(value);
+  const at = value;
   const before = data[index - 1]?.value;
   const after = data[index + 1]?.value;
   const isLow = before !== undefined && after !== undefined && before > at && after > at;

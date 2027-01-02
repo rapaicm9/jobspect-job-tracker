@@ -8,7 +8,7 @@ import { OverTime } from "@/ui/charts/charts";
 import { Panel, PanelNote, PanelUnavailable } from "@/ui/panel";
 
 import { SHOWN_SLICES } from "../breakdown";
-import { isChartable, type CustomFieldChart } from "../custom-field-chart";
+import { isChartable, type CustomFieldChart, type MonthCount } from "../custom-field-chart";
 import type { Failures } from "../failures";
 import { applications, FEWEST_FOR_A_MEDIAN } from "../format";
 import { readCustomFieldChart } from "../queries/read-custom-field-chart";
@@ -183,7 +183,11 @@ function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null 
         return <PanelNote>None of {of} has an answer for this.</PanelNote>;
       }
 
-      const answered = chart.recorded.reduce((sum, { count }) => sum + count, 0);
+      const { answered, earlier } = chart;
+      const toRow = ({ periodStart, count }: MonthCount) => ({
+        key: periodStart,
+        cells: [formatMonth(periodStart) ?? periodStart, String(count)],
+      });
 
       return (
         <ChartFrame
@@ -191,17 +195,21 @@ function Chart({ chart, scope }: { chart: CustomFieldChart; scope: Scope | null 
           caption={
             <>
               {answered} of {of} answered.
-              {chart.earlier > 0 && " Earlier months are in the table."}
+              {earlier.length > 0 && " Earlier months are in the table."}
               {chart.months.length > FITS_ANYWHERE && <OnlyTheLatest what="months" />}
             </>
           }
           table={{
             caption: `${chart.label} by month`,
             columns: ["Month", "Applications"],
-            rows: chart.recorded.map(({ periodStart, count }) => ({
-              key: periodStart,
-              cells: [formatMonth(periodStart) ?? periodStart, String(count)],
-            })),
+            rows: chart.months.toReversed().map(toRow),
+            further: {
+              name:
+                earlier.length === 1
+                  ? "1 earlier month"
+                  : `${String(earlier.length)} earlier months`,
+              rows: earlier.map(toRow),
+            },
           }}
         >
           <OverTime

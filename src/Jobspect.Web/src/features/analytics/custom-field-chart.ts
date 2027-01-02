@@ -50,7 +50,8 @@ export type CustomFieldChart = { label: string; applications: number } &
       }
     /** Null when nobody answered: there is nothing to summarise. */
     | { kind: "number"; figures: NumberFigures | null }
-    | { kind: "date"; months: MonthCount[]; recorded: MonthCount[]; earlier: number }
+    /** `earlier` is newest first, and only the months something was recorded in. */
+    | { kind: "date"; answered: number; months: MonthCount[]; earlier: MonthCount[] }
     /** A type this build does not know, or a payload that disagrees with its type. */
     | { kind: "unreadable" }
   );
@@ -83,7 +84,7 @@ function fillMonths(periods: MonthCount[]) {
 
   const first = monthIndex(recorded[0]?.periodStart ?? "");
   const last = monthIndex(recorded.at(-1)?.periodStart ?? "");
-  if (first === null || last === null) return { months: [], recorded, earlier: 0 };
+  if (first === null || last === null) return { answered: 0, months: [], earlier: [] };
 
   const counts = new Map(recorded.map((period) => [period.periodStart, period.count]));
   const from = Math.max(first, last - CHARTED_MONTHS + 1);
@@ -95,9 +96,9 @@ function fillMonths(periods: MonthCount[]) {
   });
 
   return {
+    answered: recorded.reduce((sum, { count }) => sum + count, 0),
     months,
-    recorded,
-    earlier: recorded.filter((period) => period.periodStart < monthStart(from)).length,
+    earlier: recorded.filter((period) => period.periodStart < monthStart(from)).toReversed(),
   };
 }
 
